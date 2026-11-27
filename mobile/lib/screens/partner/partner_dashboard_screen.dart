@@ -30,6 +30,16 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   List<Map<String, dynamic>> _completedJobs = [];
   Map<String, dynamic> _partnerProfile = {};
 
+  final List<Map<String, dynamic>> _workingHours = [
+    {'day': 'monday', 'label': 'Monday', 'short': 'MO', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'tuesday', 'label': 'Tuesday', 'short': 'TU', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'wednesday', 'label': 'Wednesday', 'short': 'WE', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'thursday', 'label': 'Thursday', 'short': 'TH', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'friday', 'label': 'Friday', 'short': 'FR', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'saturday', 'label': 'Saturday', 'short': 'SA', 'enabled': true, 'start': '09:00', 'end': '18:00'},
+    {'day': 'sunday', 'label': 'Sunday', 'short': 'SU', 'enabled': false, 'start': '09:00', 'end': '18:00'},
+  ];
+
   int _jobsFilterIndex = 1; // 0: Requests, 1: Upcoming, 2: Active, 3: Completed
   final TextEditingController _jobsSearchController = TextEditingController();
   String _jobsSearchQuery = '';
@@ -102,6 +112,20 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
           _isOnline = availRes['isOnline'] == true ||
               availRes['online'] == true ||
               availRes['available'] == true;
+          if (availRes['workingHours'] is List && (availRes['workingHours'] as List).isNotEmpty) {
+            final serverHours = (availRes['workingHours'] as List).whereType<Map>().toList();
+            for (final item in _workingHours) {
+              final match = serverHours.cast<Map?>().firstWhere(
+                    (s) => s != null && s['day']?.toString().toLowerCase() == item['day'],
+                    orElse: () => null,
+                  );
+              if (match != null) {
+                item['enabled'] = match['isAvailable'] ?? match['enabled'] ?? item['enabled'];
+                if (match['startTime'] != null) item['start'] = match['startTime'].toString();
+                if (match['endTime'] != null) item['end'] = match['endTime'].toString();
+              }
+            }
+          }
         }
         _gateMessage = gateMsg;
         _isLoading = false;
@@ -268,7 +292,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildTopBar() {
-    if (_tabIndex == 1) {
+    if (_tabIndex == 1 || _tabIndex == 2) {
+      final title = _tabIndex == 1 ? 'My Jobs' : 'Availability';
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: const BoxDecoration(
@@ -284,9 +309,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               constraints: const BoxConstraints(),
             ),
             const SizedBox(width: 6),
-            const Text(
-              'My Jobs',
-              style: TextStyle(
+            Text(
+              title,
+              style: const TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w800,
                 color: Color(0xFF4338CA),
@@ -1755,44 +1780,315 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     );
   }
 
+  String _format12h(String hhmm) {
+    final parts = hhmm.split(':');
+    final h = int.tryParse(parts.isNotEmpty ? parts[0] : '9') ?? 9;
+    final m = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
+    final suffix = h >= 12 ? 'PM' : 'AM';
+    final h12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+    return '${h12.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} $suffix';
+  }
+
+  int _hoursBetween(String start, String end) {
+    final sParts = start.split(':');
+    final eParts = end.split(':');
+    final sh = int.tryParse(sParts.isNotEmpty ? sParts[0] : '9') ?? 9;
+    final eh = int.tryParse(eParts.isNotEmpty ? eParts[0] : '18') ?? 18;
+    return (eh - sh).clamp(0, 24);
+  }
+
+  Future<void> _toggleWorkingDay(int index) async {
+    setState(() {
+      _workingHours[index]['enabled'] = !(_workingHours[index]['enabled'] == true);
+    });
+    if (context.read<AuthProvider>().isAuthenticated) {
+      await ApiService.patch(ApiConstants.partnerAvailability, {
+        'workingHours': _workingHours
+            .map((w) => {
+                  'day': w['day'],
+                  'isAvailable': w['enabled'] == true,
+                  'startTime': w['start'],
+                  'endTime': w['end'],
+                })
+            .toList(),
+      });
+    }
+  }
+
   Widget _buildAvailabilityTab() {
+    final weekdayIndex = (DateTime.now().weekday - 1).clamp(0, 6);
+    final todaySlot = _workingHours[weekdayIndex];
+    final todayEnabled = todaySlot['enabled'] == true;
+    final todayRange = todayEnabled
+        ? '${_format12h(todaySlot['start'].toString())} – ${_format12h(todaySlot['end'].toString())}'
+        : 'Day off';
+
+    int totalWeeklyHours = 0;
+    for (final w in _workingHours) {
+      if (w['enabled'] == true) {
+        totalWeeklyHours += _hoursBetween(w['start'].toString(), w['end'].toString());
+      }
+    }
+
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          _buildSectionCard(
-            title: 'Work Availability',
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // 1. Your status card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _isOnline ? 'You are Online' : 'You are Offline',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.power_settings_new_rounded,
+                        size: 20,
+                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Your status',
+                          style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                         ),
+                        const SizedBox(height: 1),
+                        Text(
+                          _isOnline ? 'You are Online' : 'You are Offline',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _isOnline
+                      ? "Customers can see you and you'll receive new job requests."
+                      : "Customers can't see you, so you won't get new jobs.",
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _isOnline ? const Color(0xFFFEF2F2) : const Color(0xFF4F46E5),
+                      foregroundColor: _isOnline ? const Color(0xFFDC2626) : Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: _isOnline
+                            ? const BorderSide(color: Color(0xFFFCA5A5))
+                            : BorderSide.none,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _isOnline
-                            ? 'Receiving new service requests in your area.'
-                            : 'Toggle online to start receiving job requests.',
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                      ),
-                    ],
+                    ),
+                    child: Text(
+                      _isOnline ? 'Go Offline' : 'Go Online',
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
-                Switch(
-                  value: _isOnline,
-                  activeTrackColor: const Color(0xFF10B981),
-                  onChanged: _togglingOnline ? null : _toggleOnline,
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 2. Today you work card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Today you work',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                 ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF4338CA)),
+                    const SizedBox(width: 8),
+                    Text(
+                      todayRange,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ],
+                ),
+                if (!_isOnline) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFED7AA)),
+                    ),
+                    child: const Text(
+                      'These are your working hours, but you are offline. Tap Go Online to get jobs.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF9A3412),
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 3. My working hours card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'My working hours',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        '$totalWeeklyHours hrs / week',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF4338CA),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...List.generate(_workingHours.length, (i) {
+                  final w = _workingHours[i];
+                  final enabled = w['enabled'] == true;
+                  final hrs = enabled
+                      ? _hoursBetween(w['start'].toString(), w['end'].toString())
+                      : 0;
+                  final rangeText = enabled
+                      ? '${_format12h(w['start'].toString())} – ${_format12h(w['end'].toString())}'
+                      : 'Day off';
+
+                  return InkWell(
+                    onTap: () => _toggleWorkingDay(i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        border: i < _workingHours.length - 1
+                            ? const Border(bottom: BorderSide(color: Color(0xFFF1F5F9)))
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: enabled ? const Color(0xFFEEF2FF) : const Color(0xFFF1F5F9),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                w['short'].toString(),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: enabled ? const Color(0xFF4338CA) : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  w['label'].toString(),
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: enabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  rangeText,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: enabled ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            enabled ? '${hrs}h' : 'Off',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: enabled ? const Color(0xFF4338CA) : const Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
               ],
             ),
           ),

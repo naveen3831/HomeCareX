@@ -217,7 +217,13 @@ void main() {
     // Switch to Availability tab
     await tester.tap(find.text('Availability'));
     await tester.pumpAndSettle();
-    expect(find.text('Work Availability'), findsOneWidget);
+    expect(find.text('Your status'), findsOneWidget);
+    expect(find.text('You are Offline'), findsOneWidget);
+    expect(find.text('Go Online'), findsOneWidget);
+    expect(find.text('Today you work'), findsOneWidget);
+    expect(find.text('My working hours'), findsOneWidget);
+    expect(find.text('54 hrs / week'), findsOneWidget);
+    expect(find.text('Monday'), findsOneWidget);
 
     // Switch to Profile tab
     await tester.tap(find.text('Profile'));
