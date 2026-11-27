@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
+import '../partner/partner_dashboard_screen.dart';
 import '../profile/legal_document_screen.dart';
 import 'forgot_password_screen.dart';
 import 'partner_register_screen.dart';
@@ -99,7 +100,14 @@ class _LoginScreenState extends State<LoginScreen> {
             backgroundColor: Color(0xFF10B981),
           ),
         );
-        if (widget.onLoginSuccess != null) {
+        if (auth.isPartner) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => const PartnerDashboardScreen(),
+            ),
+            (route) => false,
+          );
+        } else if (widget.onLoginSuccess != null) {
           widget.onLoginSuccess!();
         } else {
           Navigator.of(context).pushAndRemoveUntil(

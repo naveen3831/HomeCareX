@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/services/storage_service.dart';
+import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
+import '../partner/partner_dashboard_screen.dart';
 
 /// Premium Onboarding Screen matching the luxury editorial design format.
 class OnboardingScreen extends StatefulWidget {
@@ -76,8 +79,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         MaterialPageRoute(builder: (_) => const LoginScreen()),
       );
     } else {
+      final isPartner = context.read<AuthProvider>().isPartner;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+        MaterialPageRoute(
+          builder: (_) => isPartner
+              ? const PartnerDashboardScreen()
+              : const MainNavigationScreen(),
+        ),
       );
     }
   }

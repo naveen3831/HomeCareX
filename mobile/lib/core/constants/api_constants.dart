@@ -42,4 +42,12 @@ class ApiConstants {
   static const String sessions = '/auth/sessions';
   static const String logoutAll = '/auth/logout-all';
   static const String addresses = '/addresses';
+
+  // Partner endpoints
+  static const String partnerDashboard = '/partner/dashboard';
+  static const String partnerJobs = '/partner/jobs';
+  static const String partnerJobRequests = '/partner/job-requests';
+  static const String partnerProfile = '/partner/profile';
+  static const String partnerAvailability = '/partner/availability';
+  static const String partnerNotifications = '/partner/notifications';
 }

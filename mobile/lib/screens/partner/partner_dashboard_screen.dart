@@ -1,0 +1,1290 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/services/api_service.dart';
+import '../../providers/auth_provider.dart';
+import '../auth/login_screen.dart';
+
+class PartnerDashboardScreen extends StatefulWidget {
+  final bool skipInitialFetch;
+
+  const PartnerDashboardScreen({
+    super.key,
+    this.skipInitialFetch = false,
+  });
+
+  @override
+  State<PartnerDashboardScreen> createState() => _PartnerDashboardScreenState();
+}
+
+class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
+  int _tabIndex = 0;
+  bool _isLoading = true;
+  bool _isOnline = false;
+  bool _togglingOnline = false;
+  String? _gateMessage;
+
+  Map<String, dynamic> _dashboard = {};
+  List<Map<String, dynamic>> _requests = [];
+  List<Map<String, dynamic>> _jobs = [];
+  List<Map<String, dynamic>> _completedJobs = [];
+  Map<String, dynamic> _partnerProfile = {};
+
+  int _jobsFilterIndex = 0; // 0: Requests, 1: Active/Upcoming, 2: Completed
+  String? _mutatingJobId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.skipInitialFetch) {
+      _isLoading = false;
+    } else {
+      _loadDashboardData();
+    }
+  }
+
+  Future<void> _loadDashboardData() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _gateMessage = null;
+    });
+
+    try {
+      final results = await Future.wait([
+        ApiService.get(ApiConstants.partnerDashboard),
+        ApiService.get(ApiConstants.partnerJobRequests),
+        ApiService.get(ApiConstants.partnerJobs),
+        ApiService.get('${ApiConstants.partnerJobs}?scope=completed'),
+        ApiService.get(ApiConstants.partnerProfile),
+        ApiService.get(ApiConstants.partnerAvailability),
+      ]);
+
+      if (!mounted) return;
+
+      final dashRes = results[0];
+      final reqRes = results[1];
+      final jobsRes = results[2];
+      final completedRes = results[3];
+      final profileRes = results[4];
+      final availRes = results[5];
+
+      String? gateMsg;
+      if (dashRes == null && ApiService.lastError != null) {
+        gateMsg = ApiService.lastError;
+      }
+
+      setState(() {
+        _dashboard = dashRes is Map ? Map<String, dynamic>.from(dashRes) : {};
+        _requests = _parseJobList(reqRes);
+        _jobs = _parseJobList(jobsRes);
+        _completedJobs = _parseJobList(completedRes);
+        _partnerProfile = profileRes is Map ? Map<String, dynamic>.from(profileRes) : {};
+        if (availRes is Map) {
+          _isOnline = availRes['isOnline'] == true ||
+              availRes['online'] == true ||
+              availRes['available'] == true;
+        }
+        _gateMessage = gateMsg;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gateMessage = ApiService.lastError ?? 'Could not load partner dashboard.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  List<Map<String, dynamic>> _parseJobList(dynamic raw) {
+    if (raw is List) {
+      return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    }
+    if (raw is Map && raw['jobs'] is List) {
+      return (raw['jobs'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return [];
+  }
+
+  Future<void> _toggleOnline(bool value) async {
+    setState(() {
+      _togglingOnline = true;
+      _isOnline = value;
+    });
+
+    final res = await ApiService.patch(ApiConstants.partnerAvailability, {
+      'isOnline': value,
+      'online': value,
+    });
+
+    if (!mounted) return;
+    setState(() => _togglingOnline = false);
+    if (res == null && ApiService.lastError != null) {
+      setState(() => _isOnline = !value);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError!),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
+  }
+
+  Future<void> _acceptJob(String jobId) async {
+    setState(() => _mutatingJobId = jobId);
+    final res = await ApiService.post('${ApiConstants.partnerJobs}/$jobId/accept', {});
+    if (!mounted) return;
+    setState(() => _mutatingJobId = null);
+
+    if (res != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Job accepted! Added to your upcoming schedule.'),
+          backgroundColor: Color(0xFF059669),
+        ),
+      );
+      await _loadDashboardData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError ?? 'Could not accept job.'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
+  }
+
+  Future<void> _rejectJob(String jobId) async {
+    setState(() => _mutatingJobId = jobId);
+    final res = await ApiService.post('${ApiConstants.partnerJobs}/$jobId/reject', {
+      'reason': 'Unavailable at requested slot',
+    });
+    if (!mounted) return;
+    setState(() => _mutatingJobId = null);
+
+    if (res != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Job request declined.'),
+          backgroundColor: Color(0xFF475569),
+        ),
+      );
+      await _loadDashboardData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError ?? 'Could not decline job.'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleLogout() async {
+    final auth = context.read<AuthProvider>();
+    await auth.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  String _formatInr(num? value) {
+    final v = (value ?? 0).round();
+    return '₹$v';
+  }
+
+  num _numVal(dynamic v, [num fallback = 0]) {
+    if (v is num) return v;
+    if (v is String) return num.tryParse(v) ?? fallback;
+    return fallback;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final firstName = (auth.user?.name.trim().isNotEmpty == true)
+        ? auth.user!.name.trim().split(' ').first
+        : 'Partner';
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildTopBar(),
+            Expanded(
+              child: IndexedStack(
+                index: _tabIndex,
+                children: [
+                  _buildDashboardTab(firstName),
+                  _buildJobsTab(),
+                  _buildEarningsTab(),
+                  _buildProfileTab(auth),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  Widget _buildTopBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: Row(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/images/logo.png',
+                height: 24,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.home_rounded, color: Color(0xFFFF9548), size: 22),
+                    SizedBox(width: 4),
+                    Text(
+                      'HOMECAREX',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF0F172A),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFFC7D2FE)),
+                ),
+                child: const Text(
+                  'PARTNER',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4338CA),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          GestureDetector(
+            onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFCBD5E1),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _isOnline ? 'Online' : 'Offline',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _isOnline ? const Color(0xFF047857) : const Color(0xFF475569),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            onPressed: _loadDashboardData,
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh_rounded, size: 20, color: Color(0xFF475569)),
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDashboardTab(String firstName) {
+    final earningsMap = _dashboard['earnings'] is Map
+        ? Map<String, dynamic>.from(_dashboard['earnings'])
+        : <String, dynamic>{};
+    final perfMap = _dashboard['performance'] is Map
+        ? Map<String, dynamic>.from(_dashboard['performance'])
+        : <String, dynamic>{};
+
+    final todayEarn = _numVal(earningsMap['today'] ?? _dashboard['todayEarnings']);
+    final weekEarn = _numVal(earningsMap['week']);
+    final monthEarn = _numVal(earningsMap['month']);
+    final pendingEarn = earningsMap['pending'] != null ? _numVal(earningsMap['pending']) : null;
+
+    final ratingRaw = perfMap['rating'] ?? _dashboard['rating'];
+    final rating = ratingRaw != null && _numVal(ratingRaw) > 0 ? _numVal(ratingRaw).toDouble() : null;
+    final ratingCount = _numVal(perfMap['ratingCount']).toInt();
+    final acceptance = perfMap['acceptanceRate'] ?? _dashboard['acceptanceRate'];
+    final completion = perfMap['completionRate'] ?? _dashboard['completionRate'];
+    final onTime = perfMap['onTimeRate'];
+
+    final last7Days = (_dashboard['last7Days'] is List)
+        ? (_dashboard['last7Days'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+
+    return RefreshIndicator(
+      onRefresh: _loadDashboardData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${_greeting()}, $firstName',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+                letterSpacing: -0.3,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (!_isOnline)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFED7AA)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, color: Color(0xFFEA580C), size: 18),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Go online to receive new job requests.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF9A3412),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            if (_gateMessage != null && _dashboard.isEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFC7D2FE)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.verified_user_outlined, color: Color(0xFF4338CA), size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _gateMessage!,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF312E81),
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else ...[
+              // 1. Incoming Job Request
+              if (_requests.isNotEmpty) ...[
+                _buildRequestCard(_requests.first),
+                if (_requests.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 12),
+                    child: InkWell(
+                      onTap: () => setState(() {
+                        _tabIndex = 1;
+                        _jobsFilterIndex = 0;
+                      }),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF7ED),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${_requests.length - 1} more pending ${_requests.length - 1 == 1 ? 'request' : 'requests'}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFC2410C),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 12),
+              ],
+
+              // 2. Today's Schedule
+              _buildSectionCard(
+                title: "Today's schedule",
+                actionLabel: 'All jobs',
+                onAction: () => setState(() {
+                  _tabIndex = 1;
+                  _jobsFilterIndex = 1;
+                }),
+                child: _jobs.isEmpty
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'Nothing booked for today.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                        ),
+                      )
+                    : Column(
+                        children: _jobs.take(3).map((job) => _buildJobListTile(job)).toList(),
+                      ),
+              ),
+              const SizedBox(height: 12),
+
+              // 3. Earnings Summary
+              _buildSectionCard(
+                title: 'Earnings',
+                actionLabel: 'Details',
+                onAction: () => setState(() => _tabIndex = 2),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _buildStatBox(
+                            label: 'Today',
+                            value: _formatInr(todayEarn),
+                            highlighted: true,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildStatBox(
+                            label: 'This week',
+                            value: _formatInr(weekEarn),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _buildStatBox(
+                            label: 'This month',
+                            value: _formatInr(monthEarn),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (pendingEarn != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Payout pending',
+                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                            ),
+                            Text(
+                              _formatInr(pendingEarn),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (last7Days.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _buildMiniEarningsChart(last7Days),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // 4. Performance Card
+              _buildSectionCard(
+                title: 'Performance',
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.star_rounded, color: Color(0xFFF97316), size: 22),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rating == null ? 'No reviews yet' : '${rating.toStringAsFixed(1)} / 5',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              if (rating != null && ratingCount > 0)
+                                Text(
+                                  '$ratingCount ${ratingCount == 1 ? 'review' : 'reviews'}',
+                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _buildProgressMeter('Acceptance', acceptance, const Color(0xFF4338CA)),
+                    const SizedBox(height: 10),
+                    _buildProgressMeter('Completion', completion, const Color(0xFF10B981)),
+                    const SizedBox(height: 10),
+                    _buildProgressMeter('On time', onTime, const Color(0xFFF97316)),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRequestCard(Map<String, dynamic> job) {
+    final id = (job['id'] ?? job['_id'] ?? '').toString();
+    final service = (job['service'] ?? job['serviceName'] ?? 'Service Request').toString();
+    final customer = (job['customer'] ?? job['customerName'] ?? 'Customer').toString();
+    final location = (job['location'] ?? job['address'] ?? 'Hyderabad').toString();
+    final amount = _numVal(job['amount'] ?? job['partnerEarning']);
+    final busy = _mutatingJobId == id;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFED7AA), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFEA580C).withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'NEW JOB REQUEST',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFEA580C),
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              if (amount > 0)
+                Text(
+                  _formatInr(amount),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            service,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$customer • $location',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : () => _rejectJob(id),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF475569),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Decline', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: busy ? null : () => _acceptJob(id),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4338CA),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: busy
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Accept Job', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildJobListTile(Map<String, dynamic> job) {
+    final service = (job['service'] ?? job['serviceName'] ?? 'Service').toString();
+    final customer = (job['customer'] ?? job['customerName'] ?? 'Customer').toString();
+    final location = (job['location'] ?? job['address'] ?? '').toString();
+    final amount = _numVal(job['amount'] ?? job['partnerEarning']);
+    final status = (job['status'] ?? '').toString();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF2FF),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.work_outline_rounded, color: Color(0xFF4338CA), size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  service,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  location.isNotEmpty ? '$customer • $location' : customer,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+                if (status.isNotEmpty)
+                  Text(
+                    status.replaceAll('_', ' ').toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF059669),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (amount > 0)
+            Text(
+              _formatInr(amount),
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildJobsTab() {
+    final List<Map<String, dynamic>> currentList = _jobsFilterIndex == 0
+        ? _requests
+        : _jobsFilterIndex == 1
+            ? _jobs
+            : _completedJobs;
+
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              _buildFilterChip('Requests (${_requests.length})', 0),
+              const SizedBox(width: 8),
+              _buildFilterChip('Scheduled (${_jobs.length})', 1),
+              const SizedBox(width: 8),
+              _buildFilterChip('Completed (${_completedJobs.length})', 2),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadDashboardData,
+            child: currentList.isEmpty
+                ? ListView(
+                    children: const [
+                      SizedBox(height: 80),
+                      Center(
+                        child: Text(
+                          'No jobs in this category yet.',
+                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: currentList.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (_, index) {
+                      final job = currentList[index];
+                      if (_jobsFilterIndex == 0) {
+                        return _buildRequestCard(job);
+                      }
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: _buildJobListTile(job),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String label, int index) {
+    final selected = _jobsFilterIndex == index;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _jobsFilterIndex = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF4338CA) : const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : const Color(0xFF475569),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEarningsTab() {
+    final earningsMap = _dashboard['earnings'] is Map
+        ? Map<String, dynamic>.from(_dashboard['earnings'])
+        : <String, dynamic>{};
+    final todayEarn = _numVal(earningsMap['today'] ?? _dashboard['todayEarnings']);
+    final weekEarn = _numVal(earningsMap['week']);
+    final monthEarn = _numVal(earningsMap['month']);
+    final totalEarn = _numVal(earningsMap['total']);
+    final pendingEarn = _numVal(earningsMap['pending']);
+
+    return RefreshIndicator(
+      onRefresh: _loadDashboardData,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _buildSectionCard(
+            title: 'Earnings Summary',
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatBox(
+                        label: 'Today',
+                        value: _formatInr(todayEarn),
+                        highlighted: true,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildStatBox(
+                        label: 'This Week',
+                        value: _formatInr(weekEarn),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatBox(
+                        label: 'This Month',
+                        value: _formatInr(monthEarn),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildStatBox(
+                        label: 'Lifetime Total',
+                        value: _formatInr(totalEarn),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Pending Payout',
+                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      ),
+                      Text(
+                        _formatInr(pendingEarn),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileTab(AuthProvider auth) {
+    final user = auth.user;
+    final joined = _partnerProfile['joined'] is Map
+        ? Map<String, dynamic>.from(_partnerProfile['joined'])
+        : <String, dynamic>{};
+    final skills = joined['skills'] is List
+        ? (joined['skills'] as List).map((e) => e.toString()).toList()
+        : <String>[];
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: const Color(0xFFEEF2FF),
+                child: Text(
+                  (user?.name.isNotEmpty == true ? user!.name[0] : 'P').toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4338CA),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user?.name ?? 'Service Partner',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    if (user?.email.isNotEmpty == true)
+                      Text(
+                        user!.email,
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                      ),
+                    if (user?.phone.isNotEmpty == true)
+                      Text(
+                        user!.phone,
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (skills.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildSectionCard(
+            title: 'Your Skills',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: skills
+                  .map(
+                    (s) => Chip(
+                      label: Text(s, style: const TextStyle(fontSize: 12)),
+                      backgroundColor: const Color(0xFFEEF2FF),
+                      side: BorderSide.none,
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: OutlinedButton.icon(
+            onPressed: _handleLogout,
+            icon: const Icon(Icons.logout_rounded, size: 18),
+            label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.w700)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFDC2626),
+              side: const BorderSide(color: Color(0xFFFCA5A5)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionCard({
+    required String title,
+    String? actionLabel,
+    VoidCallback? onAction,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              if (actionLabel != null && onAction != null)
+                GestureDetector(
+                  onTap: onAction,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        actionLabel,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF4338CA),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF4338CA)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatBox({
+    required String label,
+    required String value,
+    bool highlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: highlighted ? const Color(0xFF4338CA) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: highlighted ? const Color(0xFFE0E7FF) : const Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: highlighted ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniEarningsChart(List<Map<String, dynamic>> days) {
+    num maxAmt = 1;
+    for (final d in days) {
+      final amt = _numVal(d['amount']);
+      if (amt > maxAmt) maxAmt = amt;
+    }
+
+    return SizedBox(
+      height: 72,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: List.generate(days.length, (i) {
+          final amt = _numVal(days[i]['amount']);
+          final ratio = (amt / maxAmt).clamp(0.08, 1.0);
+          final isLast = i == days.length - 1;
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Container(
+                height: 60 * ratio,
+                decoration: BoxDecoration(
+                  color: isLast ? const Color(0xFFF97316) : const Color(0xFFC7D2FE),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildProgressMeter(String label, dynamic rawVal, Color barColor) {
+    final num? val = rawVal == null ? null : _numVal(rawVal);
+    final int? pct = val?.round().clamp(0, 100);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+            Text(
+              pct == null ? 'No data' : '$pct%',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: pct == null ? 0 : pct / 100.0,
+            minHeight: 6,
+            backgroundColor: const Color(0xFFF1F5F9),
+            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomNav() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: BottomNavigationBar(
+        currentIndex: _tabIndex,
+        onTap: (i) => setState(() => _tabIndex = i),
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.white,
+        selectedItemColor: const Color(0xFF4338CA),
+        unselectedItemColor: const Color(0xFF64748B),
+        selectedFontSize: 11.5,
+        unselectedFontSize: 11.5,
+        elevation: 0,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.dashboard_rounded),
+            label: 'Dashboard',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.work_outline_rounded),
+            label: 'Jobs',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'Earnings',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_outline_rounded),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
