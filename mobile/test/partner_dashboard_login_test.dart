@@ -162,7 +162,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('HomeCareX'), findsOneWidget);
+    expect(find.text('HomeCareX'), findsNothing);
     expect(find.text('Set your service area'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Go online to receive new job requests.'), findsOneWidget);
