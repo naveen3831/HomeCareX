@@ -322,8 +322,13 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildTopBar() {
-    if (_tabIndex == 1 || _tabIndex == 2) {
-      final title = _tabIndex == 1 ? 'My Jobs' : 'Availability';
+    if (_tabIndex >= 1 && _tabIndex <= 4) {
+      final title = switch (_tabIndex) {
+        1 => 'My Jobs',
+        2 => 'Availability',
+        3 => 'Earnings',
+        _ => 'Profile',
+      };
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: const BoxDecoration(
@@ -347,6 +352,22 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                 color: Color(0xFF4338CA),
               ),
             ),
+            if (_tabIndex == 4) ...[
+              const Spacer(),
+              IconButton(
+                onPressed: () => _showProfileDetailSheet(
+                  'Notifications',
+                  'You are up to date with all partner notifications.',
+                ),
+                icon: const Icon(
+                  Icons.notifications_none,
+                  color: Color(0xFFF97316),
+                  size: 22,
+                ),
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(),
+              ),
+            ],
           ],
         ),
       );
@@ -1408,30 +1429,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => setState(() => _tabIndex = 0),
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.arrow_back, size: 20, color: Color(0xFF334155)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Earnings',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF4338CA),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           // Hero Total earned card
           Container(
             clipBehavior: Clip.antiAlias,
@@ -2252,45 +2251,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
-          // Header
-          Row(
-            children: [
-              InkWell(
-                onTap: () => setState(() => _tabIndex = 0),
-                borderRadius: BorderRadius.circular(20),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.arrow_back, size: 20, color: Color(0xFF334155)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Profile',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF4338CA),
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                onPressed: () => _showProfileDetailSheet(
-                  'Notifications',
-                  'You are up to date with all partner notifications.',
-                ),
-                icon: const Icon(
-                  Icons.notifications_none,
-                  color: Color(0xFFF97316),
-                  size: 22,
-                ),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           // Profile Summary Card
           Container(
             padding: const EdgeInsets.all(16),
