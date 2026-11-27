@@ -162,16 +162,31 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('PARTNER'), findsOneWidget);
+    expect(find.text('HomeCareX'), findsOneWidget);
+    expect(find.text('Set your service area'), findsOneWidget);
+    expect(find.text('Offline'), findsOneWidget);
     expect(find.textContaining('Suresh'), findsOneWidget);
     expect(find.text("Today's schedule"), findsOneWidget);
+    expect(find.text('Need help?'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
+    expect(find.text('Help'), findsOneWidget);
     expect(find.text('Earnings'), findsWidgets);
+    expect(find.text('Payout pending'), findsOneWidget);
     expect(find.text('Performance'), findsOneWidget);
+
+    // 5-tab bottom navigation bar
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Availability'), findsOneWidget);
 
     // Switch to Jobs tab
     await tester.tap(find.text('Jobs'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Requests ('), findsOneWidget);
+
+    // Switch to Availability tab
+    await tester.tap(find.text('Availability'));
+    await tester.pumpAndSettle();
+    expect(find.text('Work Availability'), findsOneWidget);
 
     // Switch to Profile tab
     await tester.tap(find.text('Profile'));

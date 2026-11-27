@@ -231,6 +231,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                 children: [
                   _buildDashboardTab(firstName),
                   _buildJobsTab(),
+                  _buildAvailabilityTab(),
                   _buildEarningsTab(),
                   _buildProfileTab(auth),
                 ],
@@ -244,6 +245,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildTopBar() {
+    final joined = _partnerProfile['joined'] is Map
+        ? Map<String, dynamic>.from(_partnerProfile['joined'])
+        : <String, dynamic>{};
+    final addr = joined['address'] is Map
+        ? Map<String, dynamic>.from(joined['address'])
+        : <String, dynamic>{};
+    final city = (addr['city'] ?? '').toString().trim();
+    final serviceAreaText = city.isNotEmpty ? city : 'Set your service area';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: const BoxDecoration(
@@ -252,75 +262,85 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
       ),
       child: Row(
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                'assets/images/logo.png',
-                height: 24,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.home_rounded, color: Color(0xFFFF9548), size: 22),
-                    SizedBox(width: 4),
-                    Text(
-                      'HOMECAREX',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFF0F172A),
-                        letterSpacing: 0.4,
-                      ),
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _tabIndex = 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image.asset(
+                    'assets/images/logo.png',
+                    height: 28,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.home_rounded,
+                      color: Color(0xFFFF9548),
+                      size: 26,
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FF),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFFC7D2FE)),
-                ),
-                child: const Text(
-                  'PARTNER',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF4338CA),
-                    letterSpacing: 0.5,
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'HomeCareX',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF4338CA),
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 12,
+                              color: Color(0xFFEA580C),
+                            ),
+                            const SizedBox(width: 2),
+                            Flexible(
+                              child: Text(
+                                serviceAreaText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           GestureDetector(
             onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
               decoration: BoxDecoration(
-                color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFF1F5F9),
+                color: _isOnline ? const Color(0xFFECFDF5) : Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFCBD5E1),
+                  color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   Text(
                     _isOnline ? 'Online' : 'Offline',
                     style: TextStyle(
@@ -329,15 +349,34 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                       color: _isOnline ? const Color(0xFF047857) : const Color(0xFF475569),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: _isOnline ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           IconButton(
-            onPressed: _loadDashboardData,
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded, size: 20, color: Color(0xFF475569)),
+            onPressed: _showNotificationsSheet,
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_none_rounded, size: 22, color: Color(0xFFEA580C)),
             padding: const EdgeInsets.all(6),
             constraints: const BoxConstraints(),
           ),
@@ -517,11 +556,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               ),
               const SizedBox(height: 12),
 
-              // 3. Earnings Summary
+              // 3. Need help? (SOS + Help)
+              _buildHelpSafetyCard(),
+              const SizedBox(height: 12),
+
+              // 4. Earnings Summary
               _buildSectionCard(
                 title: 'Earnings',
                 actionLabel: 'Details',
-                onAction: () => setState(() => _tabIndex = 2),
+                onAction: () => setState(() => _tabIndex = 3),
                 child: Column(
                   children: [
                     Row(
@@ -549,33 +592,31 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                         ),
                       ],
                     ),
-                    if (pendingEarn != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Payout pending',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                            ),
-                            Text(
-                              _formatInr(pendingEarn),
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                          ],
-                        ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ],
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Payout pending',
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                          Text(
+                            _formatInr(pendingEarn ?? 0),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (last7Days.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _buildMiniEarningsChart(last7Days),
@@ -1250,6 +1291,274 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     );
   }
 
+  Widget _buildHelpSafetyCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Need help?',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              RichText(
+                text: const TextSpan(
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                  children: [
+                    TextSpan(text: 'Emergency? Call '),
+                    TextSpan(
+                      text: '112',
+                      style: TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontWeight: FontWeight.w700,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: _showSosConfirmDialog,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: const Text(
+                      'SOS',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton.icon(
+                    onPressed: _showHelpDialog,
+                    icon: const Icon(Icons.headset_mic_rounded, size: 17),
+                    label: const Text(
+                      'Help',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSosConfirmDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626)),
+            SizedBox(width: 8),
+            Text('Send SOS Alert?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ],
+        ),
+        content: const Text(
+          'This notifies HomeCareX Safety Support immediately. For life-threatening emergencies, call 112.',
+          style: TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ApiService.post('/partner/safety/sos', {});
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('SOS alert sent to HomeCareX Safety Team.'),
+                  backgroundColor: Color(0xFFDC2626),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Trigger SOS'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showHelpDialog() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Partner Help & Support',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 10),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.phone_in_talk_rounded, color: Color(0xFF4338CA)),
+              title: Text('Partner Support Line', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              subtitle: Text('Call 9390212000 (9 AM – 8 PM)'),
+            ),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.mail_outline_rounded, color: Color(0xFF4338CA)),
+              title: Text('Email Support', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              subtitle: Text('support@homecarex.in'),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4338CA),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Close'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showNotificationsSheet() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Partner Notifications',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _requests.isEmpty
+                  ? 'You are all caught up. New job requests will appear here when you are online.'
+                  : 'You have ${_requests.length} pending job request(s).',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4338CA),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAvailabilityTab() {
+    return RefreshIndicator(
+      onRefresh: _loadDashboardData,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _buildSectionCard(
+            title: 'Work Availability',
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _isOnline ? 'You are Online' : 'You are Offline',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _isOnline
+                            ? 'Receiving new service requests in your area.'
+                            : 'Toggle online to start receiving job requests.',
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _isOnline,
+                  activeTrackColor: const Color(0xFF10B981),
+                  onChanged: _togglingOnline ? null : _toggleOnline,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBottomNav() {
     return Container(
       decoration: const BoxDecoration(
@@ -1263,17 +1572,22 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         backgroundColor: Colors.white,
         selectedItemColor: const Color(0xFF4338CA),
         unselectedItemColor: const Color(0xFF64748B),
-        selectedFontSize: 11.5,
-        unselectedFontSize: 11.5,
+        selectedFontSize: 11,
+        unselectedFontSize: 11,
         elevation: 0,
         items: const [
           BottomNavigationBarItem(
-            icon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home_rounded),
+            label: 'Home',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.work_outline_rounded),
             label: 'Jobs',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_today_outlined),
+            label: 'Availability',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.account_balance_wallet_outlined),
