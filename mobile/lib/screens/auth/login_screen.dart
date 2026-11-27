@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
+import '../partner/partner_dashboard_screen.dart';
 import '../partner/partner_onboarding_screen.dart';
 import '../profile/legal_document_screen.dart';
 import 'forgot_password_screen.dart';
@@ -58,15 +59,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _continueAsGuest(BuildContext context) {
-    if (widget.onBackToHome != null) {
-      widget.onBackToHome!();
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const MainNavigationScreen(),
-        ),
-      );
-    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const PartnerDashboardScreen(),
+      ),
+    );
   }
 
   Future<void> _handleLogin() async {

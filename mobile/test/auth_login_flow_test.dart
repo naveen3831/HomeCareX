@@ -7,6 +7,7 @@ import 'package:homecarex_mobile/core/services/api_service.dart';
 import 'package:homecarex_mobile/providers/auth_provider.dart';
 import 'package:homecarex_mobile/screens/auth/login_screen.dart';
 import 'package:homecarex_mobile/screens/auth/partner_register_screen.dart';
+import 'package:homecarex_mobile/screens/partner/partner_dashboard_screen.dart';
 
 class _MockSuccessAuthProvider extends AuthProvider {
   @override
@@ -120,7 +121,7 @@ void main() {
     expect(find.text('Please agree to the Terms & Conditions and Privacy Policy to continue.'), findsNothing);
   });
 
-  testWidgets('LoginScreen displays Guest option in header on right side and calls onBackToHome when tapped', (tester) async {
+  testWidgets('LoginScreen displays Guest option in header on right side and opens PartnerDashboardScreen when tapped', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
@@ -129,7 +130,6 @@ void main() {
     });
 
     final auth = AuthProvider();
-    bool backToHomeCalled = false;
 
     await tester.pumpWidget(
       MultiProvider(
@@ -141,9 +141,7 @@ void main() {
             useMaterial3: true,
             splashFactory: NoSplash.splashFactory,
           ),
-          home: LoginScreen(
-            onBackToHome: () => backToHomeCalled = true,
-          ),
+          home: const LoginScreen(),
         ),
       ),
     );
@@ -156,7 +154,7 @@ void main() {
     await tester.tap(find.text('Guest'));
     await tester.pumpAndSettle();
 
-    expect(backToHomeCalled, isTrue);
+    expect(find.byType(PartnerDashboardScreen), findsOneWidget);
   });
 
   testWidgets('LoginScreen invokes onLoginSuccess upon successful sign in', (tester) async {
