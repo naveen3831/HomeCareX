@@ -4,6 +4,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
+import 'partner_services_screen.dart';
 
 class PartnerDashboardScreen extends StatefulWidget {
   final bool skipInitialFetch;
@@ -2709,7 +2710,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               icon: Icons.handyman_outlined,
               title: 'My services',
               subtitle: 'What you offer and your training',
-              onTap: () => _showProfileDetailSheet('My services', 'Active services: $servicesText'),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => PartnerServicesScreen(
+                      initialSkills: skills.isNotEmpty ? skills : const ['General Service'],
+                    ),
+                  ),
+                );
+              },
             ),
             _ProfileMenuItem(
               icon: Icons.location_on_outlined,
