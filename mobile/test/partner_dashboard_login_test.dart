@@ -205,7 +205,14 @@ void main() {
     // Switch to Jobs tab
     await tester.tap(find.text('Jobs'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Requests ('), findsOneWidget);
+    expect(find.text('My Jobs'), findsOneWidget);
+    expect(find.text('Search by service, customer or ID'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+    expect(find.text('Upcoming'), findsOneWidget);
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('No upcoming jobs found'), findsOneWidget);
+    expect(find.text('There are no jobs in this category yet.'), findsOneWidget);
 
     // Switch to Availability tab
     await tester.tap(find.text('Availability'));

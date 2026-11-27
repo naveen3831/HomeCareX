@@ -30,8 +30,17 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   List<Map<String, dynamic>> _completedJobs = [];
   Map<String, dynamic> _partnerProfile = {};
 
-  int _jobsFilterIndex = 0; // 0: Requests, 1: Active/Upcoming, 2: Completed
+  int _jobsFilterIndex = 1; // 0: Requests, 1: Upcoming, 2: Active, 3: Completed
+  final TextEditingController _jobsSearchController = TextEditingController();
+  String _jobsSearchQuery = '';
+  String _jobsSortBy = 'newest';
   String? _mutatingJobId;
+
+  @override
+  void dispose() {
+    _jobsSearchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -259,6 +268,35 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildTopBar() {
+    if (_tabIndex == 1) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: () => setState(() => _tabIndex = 0),
+              icon: const Icon(Icons.arrow_back_rounded, size: 22, color: Color(0xFF0F172A)),
+              padding: const EdgeInsets.all(6),
+              constraints: const BoxConstraints(),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              'My Jobs',
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF4338CA),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final joined = _partnerProfile['joined'] is Map
         ? Map<String, dynamic>.from(_partnerProfile['joined'])
         : <String, dynamic>{};
@@ -882,65 +920,246 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Widget _buildJobsTab() {
-    final List<Map<String, dynamic>> currentList = _jobsFilterIndex == 0
+    const activeStatuses = {'en_route', 'arrived', 'in_progress', 'started'};
+    final activeJobs = _jobs
+        .where((j) => activeStatuses.contains((j['status'] ?? '').toString().toLowerCase()))
+        .toList();
+    final upcomingJobs = _jobs
+        .where((j) => !activeStatuses.contains((j['status'] ?? '').toString().toLowerCase()))
+        .toList();
+
+    final List<Map<String, dynamic>> rawList = _jobsFilterIndex == 0
         ? _requests
         : _jobsFilterIndex == 1
-            ? _jobs
-            : _completedJobs;
+            ? upcomingJobs
+            : _jobsFilterIndex == 2
+                ? activeJobs
+                : _completedJobs;
 
-    return Column(
-      children: [
-        Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Row(
+    final q = _jobsSearchQuery.trim().toLowerCase();
+    final currentList = rawList.where((j) {
+      if (q.isEmpty) return true;
+      final service = (j['service'] ?? j['serviceName'] ?? '').toString().toLowerCase();
+      final customer = (j['customer'] ?? j['customerName'] ?? '').toString().toLowerCase();
+      final id = (j['id'] ?? j['_id'] ?? '').toString().toLowerCase();
+      return service.contains(q) || customer.contains(q) || id.contains(q);
+    }).toList();
+
+    if (_jobsSortBy == 'highest') {
+      currentList.sort((a, b) => _numVal(b['amount'] ?? b['partnerEarning']).compareTo(_numVal(a['amount'] ?? a['partnerEarning'])));
+    }
+
+    final String emptyTitle = _jobsFilterIndex == 0
+        ? 'No job requests found'
+        : _jobsFilterIndex == 1
+            ? 'No upcoming jobs found'
+            : _jobsFilterIndex == 2
+                ? 'No active jobs found'
+                : 'No completed jobs found';
+
+    return RefreshIndicator(
+      onRefresh: _loadDashboardData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          // Search input + Filter icon button
+          Row(
             children: [
-              _buildFilterChip('Requests (${_requests.length})', 0),
-              const SizedBox(width: 8),
-              _buildFilterChip('Scheduled (${_jobs.length})', 1),
-              const SizedBox(width: 8),
-              _buildFilterChip('Completed (${_completedJobs.length})', 2),
+              Expanded(
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: TextField(
+                    controller: _jobsSearchController,
+                    onChanged: (val) => setState(() => _jobsSearchQuery = val),
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                    decoration: InputDecoration(
+                      hintText: 'Search by service, customer or ID',
+                      hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19, color: Color(0xFF94A3B8)),
+                      suffixIcon: _jobsSearchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 17, color: Color(0xFF94A3B8)),
+                              onPressed: () {
+                                _jobsSearchController.clear();
+                                setState(() => _jobsSearchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _showJobsFilterSheet,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _jobsSortBy != 'newest'
+                            ? const Color(0xFF4338CA)
+                            : const Color(0xFFE2E8F0),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.filter_alt_outlined,
+                      size: 20,
+                      color: _jobsSortBy != 'newest'
+                          ? const Color(0xFF4338CA)
+                          : const Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
-        ),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _loadDashboardData,
-            child: currentList.isEmpty
-                ? ListView(
-                    children: const [
-                      SizedBox(height: 80),
-                      Center(
-                        child: Text(
-                          'No jobs in this category yet.',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                        ),
-                      ),
-                    ],
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: currentList.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (_, index) {
-                      final job = currentList[index];
-                      if (_jobsFilterIndex == 0) {
-                        return _buildRequestCard(job);
-                      }
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                        ),
-                        child: _buildJobListTile(job),
-                      );
-                    },
-                  ),
+          const SizedBox(height: 14),
+
+          // 4-tab segmented pill bar: Requests | Upcoming | Active | Completed
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              children: [
+                _buildFilterChip('Requests', 0),
+                _buildFilterChip('Upcoming', 1),
+                _buildFilterChip('Active', 2),
+                _buildFilterChip('Completed', 3),
+              ],
+            ),
           ),
+          const SizedBox(height: 16),
+
+          if (currentList.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEEF2FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.access_time_rounded,
+                      color: Color(0xFF4338CA),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    emptyTitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'There are no jobs in this category yet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...currentList.map((job) {
+              if (_jobsFilterIndex == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _buildRequestCard(job),
+                );
+              }
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: _buildJobListTile(job),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  void _showJobsFilterSheet() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Sort & Filter Jobs',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                _jobsSortBy == 'newest' ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: const Color(0xFF4338CA),
+              ),
+              title: const Text('Newest first', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+              onTap: () {
+                setState(() => _jobsSortBy = 'newest');
+                Navigator.pop(ctx);
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                _jobsSortBy == 'highest' ? Icons.radio_button_checked : Icons.radio_button_off,
+                color: const Color(0xFF4338CA),
+              ),
+              title: const Text('Highest earning first', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+              onTap: () {
+                setState(() => _jobsSortBy = 'highest');
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -948,19 +1167,20 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     final selected = _jobsFilterIndex == index;
     return Expanded(
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _jobsFilterIndex = index),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xFF4338CA) : const Color(0xFFF1F5F9),
-            borderRadius: BorderRadius.circular(8),
+            color: selected ? const Color(0xFF4338CA) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
               color: selected ? Colors.white : const Color(0xFF475569),
             ),
           ),
