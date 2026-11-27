@@ -13,9 +13,18 @@ function safeReturnUrl(raw: string | null): string | null {
   return raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : null;
 }
 
+/** Mobile responsive breakpoint (< 768px matches Tailwind `md`). */
+function isMobileViewport(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth < 768;
+}
+
 /** A returnUrl is only honoured when it belongs to the role's own area. */
 function destinationFor(user: AuthUser, returnUrl: string | null): string {
   const area = ADMIN_ROLES.includes(user.role) ? '/admin' : `/${user.role}`;
+  if (isMobileViewport() && user.role === 'customer') {
+    if (returnUrl && returnUrl.startsWith(`${area}/book`)) return returnUrl;
+    return user.home || area;
+  }
   if (returnUrl && (returnUrl === area || returnUrl.startsWith(`${area}/`))) return returnUrl;
   return user.home || area;
 }
