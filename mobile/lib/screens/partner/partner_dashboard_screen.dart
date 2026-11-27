@@ -2161,6 +2161,268 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     );
   }
 
+  Future<void> _showEditProfileSheet(
+    AuthProvider auth,
+    String currentName,
+    String currentPhone,
+    String email,
+  ) async {
+    final nameController = TextEditingController(text: currentName);
+    final phoneController = TextEditingController(
+      text: currentPhone.replaceFirst(RegExp(r'^\+91\s*'), ''),
+    );
+    String? nameError;
+    String? phoneError;
+    bool isSaving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomInset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Edit profile',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Update the details customers and support see.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Full name',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: nameController,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      hintText: 'Enter full name',
+                      errorText: nameError,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Mobile number',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      hintText: '10-digit mobile number',
+                      errorText: phoneError,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFF4F46E5), width: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  RichText(
+                    text: TextSpan(
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                      children: [
+                        const TextSpan(text: 'Email '),
+                        TextSpan(
+                          text: email,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF334155),
+                          ),
+                        ),
+                        const TextSpan(text: " can't be changed here."),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(ctx).pop(),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F172A),
+                            side: const BorderSide(color: Color(0xFFE2E8F0)),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'Cancel',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final trimmedName = nameController.text.trim();
+                                  final trimmedPhone = phoneController.text.trim();
+                                  String? nextNameErr;
+                                  String? nextPhoneErr;
+                                  if (trimmedName.length < 2) {
+                                    nextNameErr = 'Enter your full name (at least 2 characters).';
+                                  } else if (trimmedName.length > 60) {
+                                    nextNameErr = 'Name is too long (max 60 characters).';
+                                  }
+                                  if (trimmedPhone.isNotEmpty &&
+                                      !RegExp(r'^[6-9]\d{9}$').hasMatch(trimmedPhone)) {
+                                    nextPhoneErr = 'Enter a valid 10-digit mobile number.';
+                                  }
+                                  if (nextNameErr != null || nextPhoneErr != null) {
+                                    setSheetState(() {
+                                      nameError = nextNameErr;
+                                      phoneError = nextPhoneErr;
+                                    });
+                                    return;
+                                  }
+
+                                  setSheetState(() {
+                                    nameError = null;
+                                    phoneError = null;
+                                    isSaving = true;
+                                  });
+
+                                  if (auth.isAuthenticated) {
+                                    await ApiService.patch(
+                                      ApiConstants.partnerProfile,
+                                      {
+                                        'name': trimmedName,
+                                        'phone': trimmedPhone,
+                                      },
+                                    );
+                                  }
+
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _partnerProfile['name'] = trimmedName;
+                                    _partnerProfile['phone'] = trimmedPhone;
+                                  });
+                                  if (ctx.mounted) {
+                                    Navigator.of(ctx).pop();
+                                  }
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Profile updated.'),
+                                      backgroundColor: Color(0xFF15803D),
+                                    ),
+                                  );
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF4F46E5),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: isSaving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Save',
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+    phoneController.dispose();
+  }
+
   void _showProfileDetailSheet(String title, String body) {
     showModalBottomSheet<void>(
       context: context,
@@ -2210,11 +2472,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
             ? Map<String, dynamic>.from(joined['bankDetails'])
             : <String, dynamic>{});
 
-    final displayName = (user?.name.isNotEmpty == true)
-        ? user!.name
-        : (_partnerProfile['name']?.toString().isNotEmpty == true
-            ? _partnerProfile['name'].toString()
-            : 'Service Partner');
+    final displayName = (_partnerProfile['name']?.toString().trim().isNotEmpty == true)
+        ? _partnerProfile['name'].toString().trim()
+        : (user?.name.isNotEmpty == true ? user!.name : 'Service Partner');
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'P';
     final isVerified = _partnerProfile.isEmpty ||
         _partnerProfile['isVerified'] == true ||
@@ -2227,9 +2487,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         (_dashboard['completedJobs'] as num?)?.toInt() ??
         _completedJobs.length;
 
-    final phone = (user?.phone.isNotEmpty == true)
-        ? user!.phone
-        : (_partnerProfile['phone']?.toString() ?? 'Not set');
+    final phone = (_partnerProfile['phone']?.toString().trim().isNotEmpty == true)
+        ? _partnerProfile['phone'].toString().trim()
+        : (user?.phone.isNotEmpty == true ? user!.phone : 'Not set');
     final email = (user?.email.isNotEmpty == true)
         ? user!.email
         : (_partnerProfile['email']?.toString() ?? 'Not set');
@@ -2335,9 +2595,11 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                       ),
                     ),
                     OutlinedButton(
-                      onPressed: () => _showProfileDetailSheet(
-                        'Edit Profile',
-                        'Contact support or update your onboarding details to modify verified profile information.',
+                      onPressed: () => _showEditProfileSheet(
+                        auth,
+                        displayName,
+                        phone == 'Not set' ? '' : phone,
+                        email,
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: const Color(0xFF4338CA),

@@ -260,6 +260,16 @@ void main() {
     expect(find.text('HomeCareX partner'), findsOneWidget);
     expect(find.text('Verified'), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Update the details customers and support see.'), findsOneWidget);
+    expect(find.text('Full name'), findsOneWidget);
+    expect(find.text('Mobile number'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     expect(find.text('Rating'), findsOneWidget);
     expect(find.text('Jobs done'), findsOneWidget);
     expect(find.text('Mobile'), findsOneWidget);
