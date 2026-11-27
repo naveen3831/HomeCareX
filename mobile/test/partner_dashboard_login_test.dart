@@ -255,8 +255,21 @@ void main() {
     expect(find.text('No earnings found'), findsOneWidget);
 
     // Switch to Profile tab
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
-    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('HomeCareX partner'), findsOneWidget);
+    expect(find.text('Verified'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Rating'), findsOneWidget);
+    expect(find.text('Jobs done'), findsOneWidget);
+    expect(find.text('Mobile'), findsOneWidget);
+    expect(find.text('MY PROFILE'), findsOneWidget);
+    expect(find.text('My services'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('MY WORK'), findsOneWidget);
+    expect(find.text('HELP AND SAFETY'), findsOneWidget);
+    expect(find.text('ACCOUNT'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
   });
 }

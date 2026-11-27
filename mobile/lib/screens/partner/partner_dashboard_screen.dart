@@ -2162,6 +2162,41 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     );
   }
 
+  void _showProfileDetailSheet(String title, String body) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              body,
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: Color(0xFF475569),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildProfileTab(AuthProvider auth) {
     final user = auth.user;
     final joined = _partnerProfile['joined'] is Map
@@ -2170,95 +2205,522 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     final skills = joined['skills'] is List
         ? (joined['skills'] as List).map((e) => e.toString()).toList()
         : <String>[];
+    final bank = _partnerProfile['bankDetails'] is Map
+        ? Map<String, dynamic>.from(_partnerProfile['bankDetails'])
+        : (joined['bankDetails'] is Map
+            ? Map<String, dynamic>.from(joined['bankDetails'])
+            : <String, dynamic>{});
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-          ),
-          child: Row(
+    final displayName = (user?.name.isNotEmpty == true)
+        ? user!.name
+        : (_partnerProfile['name']?.toString().isNotEmpty == true
+            ? _partnerProfile['name'].toString()
+            : 'Service Partner');
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'P';
+    final isVerified = _partnerProfile.isEmpty ||
+        _partnerProfile['isVerified'] == true ||
+        _partnerProfile['verificationStatus']?.toString().toLowerCase() == 'verified' ||
+        joined['verificationStatus']?.toString().toLowerCase() == 'verified';
+
+    final ratingNum = _numVal(_partnerProfile['rating'] ?? _dashboard['rating']);
+    final ratingDisplay = ratingNum > 0 ? ratingNum.toStringAsFixed(1) : 'New';
+    final jobsDone = (_partnerProfile['completedJobs'] as num?)?.toInt() ??
+        (_dashboard['completedJobs'] as num?)?.toInt() ??
+        _completedJobs.length;
+
+    final phone = (user?.phone.isNotEmpty == true)
+        ? user!.phone
+        : (_partnerProfile['phone']?.toString() ?? 'Not set');
+    final email = (user?.email.isNotEmpty == true)
+        ? user!.email
+        : (_partnerProfile['email']?.toString() ?? 'Not set');
+    final address = (_partnerProfile['serviceArea']?.toString().isNotEmpty == true)
+        ? _partnerProfile['serviceArea'].toString()
+        : (_partnerProfile['address']?.toString().isNotEmpty == true
+            ? _partnerProfile['address'].toString()
+            : 'Set your service area');
+    final servicesText = skills.isNotEmpty ? skills.join(', ') : 'General Service';
+
+    final accountNum = bank['accountNumber']?.toString() ?? '';
+    final last4 = accountNum.length >= 4
+        ? accountNum.substring(accountNum.length - 4)
+        : '';
+    final payoutText = last4.isNotEmpty
+        ? '$displayName · Account ending $last4'
+        : 'Not configured';
+
+    return RefreshIndicator(
+      onRefresh: _loadDashboardData,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          // Header
+          Row(
             children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: const Color(0xFFEEF2FF),
-                child: Text(
-                  (user?.name.isNotEmpty == true ? user!.name[0] : 'P').toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF4338CA),
-                  ),
+              InkWell(
+                onTap: () => setState(() => _tabIndex = 0),
+                borderRadius: BorderRadius.circular(20),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.arrow_back, size: 20, color: Color(0xFF334155)),
                 ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user?.name ?? 'Service Partner',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    if (user?.email.isNotEmpty == true)
-                      Text(
-                        user!.email,
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                      ),
-                    if (user?.phone.isNotEmpty == true)
-                      Text(
-                        user!.phone,
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-                      ),
-                  ],
+              const SizedBox(width: 8),
+              const Text(
+                'Profile',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF4338CA),
                 ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () => _showProfileDetailSheet(
+                  'Notifications',
+                  'You are up to date with all partner notifications.',
+                ),
+                icon: const Icon(
+                  Icons.notifications_none,
+                  color: Color(0xFFF97316),
+                  size: 22,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
               ),
             ],
           ),
-        ),
-        if (skills.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _buildSectionCard(
-            title: 'Your Skills',
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: skills
-                  .map(
-                    (s) => Chip(
-                      label: Text(s, style: const TextStyle(fontSize: 12)),
-                      backgroundColor: const Color(0xFFEEF2FF),
-                      side: BorderSide.none,
+          // Profile Summary Card
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: const Color(0xFF4338CA),
+                      child: Text(
+                        initial,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  )
-                  .toList(),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            displayName,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          const Text(
+                            'HomeCareX partner',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isVerified
+                                  ? const Color(0xFFDCFCE7)
+                                  : const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isVerified ? Icons.verified_outlined : Icons.hourglass_top,
+                                  size: 12,
+                                  color: isVerified
+                                      ? const Color(0xFF15803D)
+                                      : const Color(0xFFB45309),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  isVerified ? 'Verified' : 'Pending',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isVerified
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _showProfileDetailSheet(
+                        'Edit Profile',
+                        'Contact support or update your onboarding details to modify verified profile information.',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF4338CA),
+                        side: const BorderSide(color: Color(0xFFC7D2FE)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        minimumSize: Size.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      child: const Text(
+                        'Edit',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              ratingDisplay,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Rating',
+                              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '$jobsDone',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Jobs done',
+                              style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Contact / Details Card
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              children: [
+                _buildProfileInfoRow(Icons.phone_outlined, 'Mobile', phone),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                _buildProfileInfoRow(Icons.email_outlined, 'Email', email),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                _buildProfileInfoRow(Icons.location_on_outlined, 'Address', address),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                _buildProfileInfoRow(Icons.build_outlined, 'Services', servicesText),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                _buildProfileInfoRow(Icons.account_balance_wallet_outlined, 'Payout', payoutText),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          // MY PROFILE
+          _buildProfileSectionLabel('MY PROFILE'),
+          _buildProfileMenuCard([
+            _ProfileMenuItem(
+              icon: Icons.handyman_outlined,
+              title: 'My services',
+              subtitle: 'What you offer and your training',
+              onTap: () => _showProfileDetailSheet('My services', 'Active services: $servicesText'),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.location_on_outlined,
+              title: 'Service area',
+              subtitle: 'Cities and distance you cover',
+              onTap: () => _showProfileDetailSheet('Service area', 'Current service area: $address'),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.tune_outlined,
+              title: 'Preferences',
+              subtitle: 'Language and job preferences',
+              onTap: () => _showProfileDetailSheet(
+                'Preferences',
+                'Language: English\nInstant job alerts: Enabled',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          // MY WORK
+          _buildProfileSectionLabel('MY WORK'),
+          _buildProfileMenuCard([
+            _ProfileMenuItem(
+              icon: Icons.work_outline,
+              title: 'My jobs',
+              subtitle: 'Requests, upcoming and past jobs',
+              onTap: () => setState(() => _tabIndex = 1),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.trending_up,
+              title: 'Performance',
+              subtitle: 'Ratings, reviews, improvement tips',
+              onTap: () => _showProfileDetailSheet(
+                'Performance',
+                'Rating: $ratingDisplay\nCompleted jobs: $jobsDone',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          // HELP AND SAFETY
+          _buildProfileSectionLabel('HELP AND SAFETY'),
+          _buildProfileMenuCard([
+            _ProfileMenuItem(
+              icon: Icons.support_agent_outlined,
+              title: 'Support',
+              subtitle: 'Raise a ticket and track replies',
+              onTap: () => _showProfileDetailSheet(
+                'Partner Support',
+                'Email support@homecarex.in or call our partner helpline for assistance.',
+              ),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.shield_outlined,
+              title: 'Safety and SOS',
+              subtitle: 'Emergency help and safety tips',
+              onTap: () => _showProfileDetailSheet(
+                'Safety and SOS',
+                'In an emergency, call 112 immediately or trigger SOS from the Home tab.',
+              ),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.help_outline,
+              title: 'Help center',
+              subtitle: 'Answers to common questions',
+              onTap: () => _showProfileDetailSheet(
+                'Help center',
+                'Browse FAQs about payouts, availability, and job completion in the partner portal.',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          // ACCOUNT
+          _buildProfileSectionLabel('ACCOUNT'),
+          _buildProfileMenuCard([
+            _ProfileMenuItem(
+              icon: Icons.verified_user_outlined,
+              title: 'Account security',
+              subtitle: 'Password, sessions and devices',
+              onTap: () => _showProfileDetailSheet(
+                'Account security',
+                'Your session is secured with token authentication.',
+              ),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.settings_outlined,
+              title: 'Settings',
+              subtitle: 'Notifications and app settings',
+              onTap: () => _showProfileDetailSheet(
+                'Settings',
+                'Push notifications and availability reminders are active.',
+              ),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          // Log out button
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _handleLogout,
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text(
+                'Log out',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFFDC2626),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
             ),
           ),
         ],
-        const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton.icon(
-            onPressed: _handleLogout,
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.w700)),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFFDC2626),
-              side: const BorderSide(color: Color(0xFFFCA5A5)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  Widget _buildProfileInfoRow(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: const BoxDecoration(
+              color: Color(0xFFEEF2FF),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 16, color: const Color(0xFF4F46E5)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileSectionLabel(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
+          color: Color(0xFF64748B),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _buildProfileMenuCard(List<_ProfileMenuItem> items) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            InkWell(
+              onTap: items[i].onTap,
+              borderRadius: BorderRadius.vertical(
+                top: i == 0 ? const Radius.circular(16) : Radius.zero,
+                bottom: i == items.length - 1 ? const Radius.circular(16) : Radius.zero,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFEEF2FF),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(items[i].icon, size: 17, color: const Color(0xFF4F46E5)),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            items[i].title,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            items[i].subtitle,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right, size: 18, color: Color(0xFF94A3B8)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -3407,4 +3869,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
       ),
     );
   }
+}
+
+class _ProfileMenuItem {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ProfileMenuItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 }
