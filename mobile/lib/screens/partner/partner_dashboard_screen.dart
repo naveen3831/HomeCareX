@@ -45,6 +45,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
   Future<void> _loadDashboardData() async {
     if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated) {
+      setState(() {
+        _isLoading = false;
+        _gateMessage = null;
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _gateMessage = null;
