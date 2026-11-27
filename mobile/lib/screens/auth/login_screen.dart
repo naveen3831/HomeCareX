@@ -59,10 +59,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _continueAsGuest(BuildContext context) {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => const PartnerDashboardScreen(),
       ),
+      (route) => false,
     );
   }
 
