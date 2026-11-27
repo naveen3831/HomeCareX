@@ -119,7 +119,7 @@ void main() {
     // Verify Step 2 rendered
     expect(find.text('Section B: Identity Proof'), findsOneWidget);
     expect(find.text('Step 2 of 5'), findsWidgets);
-    expect(find.text('Upload ID Document (Optional)'), findsOneWidget);
+    expect(find.text('Upload ID Document'), findsOneWidget);
     expect(find.text('Tap to select document (PDF, PNG, JPG)'), findsOneWidget);
     expect(find.text('Maximum size: 5MB'), findsOneWidget);
 

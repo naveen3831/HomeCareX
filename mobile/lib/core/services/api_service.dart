@@ -71,6 +71,7 @@ class ApiService {
     String endpoint,
     Map<String, dynamic> body, {
     Map<String, String>? headers,
+    Duration? timeout,
   }) async {
     lastError = null;
     final reqHeaders = await _headers(headers);
@@ -81,7 +82,9 @@ class ApiService {
       final base = candidates[i];
       try {
         final uri = Uri.parse('$base$endpoint');
-        final response = await http.post(uri, headers: reqHeaders, body: encoded).timeout(_timeout);
+        final response = await http
+            .post(uri, headers: reqHeaders, body: encoded)
+            .timeout(timeout ?? _timeout);
         final res = _handleResponse(response);
         if (response.statusCode >= 200 && response.statusCode < 300) {
           _activeBaseUrl = base;

@@ -174,10 +174,19 @@ class AuthProvider extends ChangeNotifier {
     try {
       final body = Map<String, dynamic>.from(partnerData);
       body['role'] = 'partner';
-      final res = await ApiService.post(ApiConstants.register, body);
+      final res = await ApiService.post(
+        ApiConstants.register,
+        body,
+        timeout: const Duration(seconds: 30),
+      );
       _isLoading = false;
+      if (res != null) {
+        notifyListeners();
+        return true;
+      }
+      _errorMessage = ApiService.lastError ?? 'Partner registration failed. Please try again.';
       notifyListeners();
-      return res != null;
+      return false;
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');
       _isLoading = false;
