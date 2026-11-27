@@ -340,49 +340,64 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
-            onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
-              decoration: BoxDecoration(
-                color: _isOnline ? const Color(0xFFECFDF5) : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _isOnline ? 'Online' : 'Offline',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _isOnline ? const Color(0xFF047857) : const Color(0xFF475569),
-                    ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                decoration: BoxDecoration(
+                  color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
                   ),
-                  const SizedBox(width: 6),
-                  Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: _isOnline ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
-                      shape: BoxShape.circle,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _isOnline ? 'Online' : 'Offline',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: _isOnline ? const Color(0xFF047857) : const Color(0xFF475569),
+                      ),
                     ),
-                    child: Center(
-                      child: Container(
-                        width: 14,
-                        height: 14,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
+                    const SizedBox(width: 8),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 34,
+                      height: 20,
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: AnimatedAlign(
+                        duration: const Duration(milliseconds: 200),
+                        alignment: _isOnline ? Alignment.centerRight : Alignment.centerLeft,
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x1F000000),
+                                blurRadius: 2,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
