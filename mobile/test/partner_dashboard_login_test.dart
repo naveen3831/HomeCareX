@@ -273,6 +273,8 @@ void main() {
     expect(find.text('Rating'), findsOneWidget);
     expect(find.text('Jobs done'), findsOneWidget);
     expect(find.text('Mobile'), findsOneWidget);
+    expect(find.text('ID and address proof'), findsOneWidget);
+    expect(find.text('2 documents · verified'), findsOneWidget);
     expect(find.text('MY PROFILE'), findsOneWidget);
     expect(find.text('My services'), findsOneWidget);
     await tester.tap(find.text('My services'));

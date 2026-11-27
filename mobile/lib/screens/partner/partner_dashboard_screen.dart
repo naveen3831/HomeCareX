@@ -2700,6 +2700,67 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                 _buildProfileInfoRow(Icons.build_outlined, 'Services', servicesText),
                 const Divider(height: 1, color: Color(0xFFF1F5F9)),
                 _buildProfileInfoRow(Icons.account_balance_wallet_outlined, 'Payout', payoutText),
+                const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                InkWell(
+                  onTap: () => _showProfileDetailSheet(
+                    'ID and address proof',
+                    '• Government ID proof — Verified\n• Address proof — Verified',
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEEF2FF),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.description_outlined,
+                            size: 16,
+                            color: Color(0xFF4F46E5),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'ID and address proof',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isVerified
+                                    ? '2 documents · verified'
+                                    : '2 documents · pending review',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: isVerified
+                                      ? const Color(0xFF0D9488)
+                                      : const Color(0xFFB45309),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
