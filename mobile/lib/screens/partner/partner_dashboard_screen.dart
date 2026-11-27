@@ -39,6 +39,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     {'day': 'saturday', 'label': 'Saturday', 'short': 'SA', 'enabled': true, 'start': '09:00', 'end': '18:00'},
     {'day': 'sunday', 'label': 'Sunday', 'short': 'SU', 'enabled': false, 'start': '09:00', 'end': '18:00'},
   ];
+  final Set<String> _blackoutDates = {};
 
   int _jobsFilterIndex = 1; // 0: Requests, 1: Upcoming, 2: Active, 3: Completed
   final TextEditingController _jobsSearchController = TextEditingController();
@@ -2016,6 +2017,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                 ...List.generate(_workingHours.length, (i) {
                   final w = _workingHours[i];
                   final enabled = w['enabled'] == true;
+                  final isTodayRow = i == weekdayIndex;
                   final hrs = enabled
                       ? _hoursBetween(w['start'].toString(), w['end'].toString())
                       : 0;
@@ -2025,10 +2027,13 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
                   return InkWell(
                     onTap: () => _toggleWorkingDay(i),
+                    borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                       decoration: BoxDecoration(
-                        border: i < _workingHours.length - 1
+                        color: isTodayRow ? const Color(0xFFEEF2FF).withValues(alpha: 0.7) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        border: !isTodayRow && i < _workingHours.length - 1
                             ? const Border(bottom: BorderSide(color: Color(0xFFF1F5F9)))
                             : null,
                       ),
@@ -2038,7 +2043,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: enabled ? const Color(0xFFEEF2FF) : const Color(0xFFF1F5F9),
+                              color: isTodayRow
+                                  ? Colors.white
+                                  : (enabled ? const Color(0xFFEEF2FF) : const Color(0xFFF1F5F9)),
                               shape: BoxShape.circle,
                             ),
                             child: Center(
@@ -2057,13 +2064,36 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  w['label'].toString(),
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: enabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
-                                  ),
+                                Row(
+                                  children: [
+                                    Text(
+                                      w['label'].toString(),
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: enabled ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                    if (isTodayRow) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFC7D2FE),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'TODAY',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF3730A3),
+                                            letterSpacing: 0.3,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -2089,10 +2119,389 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                     ),
                   );
                 }),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: ElevatedButton.icon(
+                    onPressed: _showEditWorkingHoursSheet,
+                    icon: const Icon(Icons.access_time_rounded, size: 17),
+                    label: const Text(
+                      'Change working hours',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+
+          // 4. Two quick cards: Days I can't work | My schedule
+          Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: _pickBlackoutDate,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFFFF7ED),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.block_rounded, size: 17, color: Color(0xFFEA580C)),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            "Days I can't work",
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _blackoutDates.isEmpty
+                                ? 'None coming up'
+                                : '${_blackoutDates.length} day${_blackoutDates.length == 1 ? '' : 's'} off',
+                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Add a day off ›',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFEA580C),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => setState(() {
+                      _tabIndex = 1;
+                      _jobsFilterIndex = 1;
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEEF2FF),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 16,
+                              color: Color(0xFF4338CA),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'My schedule',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Month view with jobs',
+                            style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Open ›',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF4338CA),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 5. Next 30 days card
+          _buildNext30DaysCard(),
         ],
+      ),
+    );
+  }
+
+  Widget _buildNext30DaysCard() {
+    int workingDays = 0;
+    int weeklyOffDays = 0;
+    int blockedDays = 0;
+    final now = DateTime.now();
+
+    for (int offset = 0; offset < 30; offset++) {
+      final d = now.add(Duration(days: offset));
+      final key =
+          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final dayIdx = (d.weekday - 1).clamp(0, 6);
+      final dayEnabled = _workingHours[dayIdx]['enabled'] == true;
+
+      if (_blackoutDates.contains(key)) {
+        blockedDays++;
+      } else if (!dayEnabled) {
+        weeklyOffDays++;
+      } else {
+        workingDays++;
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Next 30 days',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 10,
+              child: Row(
+                children: [
+                  if (workingDays > 0)
+                    Expanded(
+                      flex: workingDays,
+                      child: Container(color: const Color(0xFF4F46E5)),
+                    ),
+                  if (weeklyOffDays > 0)
+                    Expanded(
+                      flex: weeklyOffDays,
+                      child: Container(color: const Color(0xFFCBD5E1)),
+                    ),
+                  if (blockedDays > 0)
+                    Expanded(
+                      flex: blockedDays,
+                      child: Container(color: const Color(0xFFEA580C)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _buildDayCountStat(
+                  count: workingDays,
+                  label: 'Working',
+                  dotColor: const Color(0xFF4F46E5),
+                  countColor: const Color(0xFF4338CA),
+                ),
+              ),
+              Expanded(
+                child: _buildDayCountStat(
+                  count: weeklyOffDays,
+                  label: 'Weekly off',
+                  dotColor: const Color(0xFF94A3B8),
+                  countColor: const Color(0xFF0F172A),
+                ),
+              ),
+              Expanded(
+                child: _buildDayCountStat(
+                  count: blockedDays,
+                  label: 'Blocked',
+                  dotColor: const Color(0xFFEA580C),
+                  countColor: const Color(0xFFEA580C),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDayCountStat({
+    required int count,
+    required String label,
+    required Color dotColor,
+    required Color countColor,
+  }) {
+    return Column(
+      children: [
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: countColor,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickBlackoutDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: now.add(const Duration(days: 1)),
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 90)),
+    );
+    if (picked == null || !mounted) return;
+
+    final key =
+        '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    setState(() => _blackoutDates.add(key));
+
+    if (context.read<AuthProvider>().isAuthenticated) {
+      await ApiService.post('/partner/blackout-dates', {'date': key});
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Added $key as a day off.'),
+        backgroundColor: const Color(0xFF4338CA),
+      ),
+    );
+  }
+
+  void _showEditWorkingHoursSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Change working hours',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Tap any day to toggle whether you work that day.',
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 12),
+              ...List.generate(_workingHours.length, (i) {
+                final w = _workingHours[i];
+                final enabled = w['enabled'] == true;
+                return SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    w['label'].toString(),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    enabled
+                        ? '${_format12h(w['start'].toString())} – ${_format12h(w['end'].toString())}'
+                        : 'Day off',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  value: enabled,
+                  activeTrackColor: const Color(0xFF4F46E5),
+                  onChanged: (_) async {
+                    await _toggleWorkingDay(i);
+                    setSheetState(() {});
+                  },
+                );
+              }),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

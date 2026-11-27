@@ -224,6 +224,17 @@ void main() {
     expect(find.text('My working hours'), findsOneWidget);
     expect(find.text('54 hrs / week'), findsOneWidget);
     expect(find.text('Monday'), findsOneWidget);
+    expect(find.text('TODAY'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('Change working hours'), findsOneWidget);
+    expect(find.text("Days I can't work"), findsOneWidget);
+    expect(find.text('Add a day off ›'), findsOneWidget);
+    expect(find.text('My schedule'), findsOneWidget);
+    expect(find.text('Next 30 days'), findsOneWidget);
+    expect(find.text('Working'), findsOneWidget);
+    expect(find.text('Weekly off'), findsOneWidget);
+    expect(find.text('Blocked'), findsOneWidget);
 
     // Switch to Profile tab
     await tester.tap(find.text('Profile'));
