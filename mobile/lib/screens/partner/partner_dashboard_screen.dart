@@ -120,6 +120,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   }
 
   Future<void> _toggleOnline(bool value) async {
+    final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
+    if (!isAuthenticated) {
+      setState(() => _isOnline = value);
+      return;
+    }
+
     setState(() {
       _togglingOnline = true;
       _isOnline = value;
@@ -127,7 +133,6 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
     final res = await ApiService.patch(ApiConstants.partnerAvailability, {
       'isOnline': value,
-      'online': value,
     });
 
     if (!mounted) return;

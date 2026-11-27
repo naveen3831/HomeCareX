@@ -165,6 +165,30 @@ void main() {
     expect(find.text('HomeCareX'), findsOneWidget);
     expect(find.text('Set your service area'), findsOneWidget);
     expect(find.text('Offline'), findsOneWidget);
+    expect(find.text('Go online to receive new job requests.'), findsOneWidget);
+
+    // Toggle Offline -> Online in guest/preview mode
+    auth.setUser(null);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Online'), findsOneWidget);
+    expect(find.text('Go online to receive new job requests.'), findsNothing);
+
+    // Toggle Online -> Offline
+    await tester.tap(find.text('Online'));
+    await tester.pumpAndSettle();
+    expect(find.text('Offline'), findsOneWidget);
+
+    auth.setUser(UserModel(
+      id: 'partner_2',
+      name: 'Suresh Verma',
+      email: 'suresh@partner.com',
+      phone: '9876543211',
+      role: 'partner',
+    ));
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('Suresh'), findsOneWidget);
     expect(find.text("Today's schedule"), findsOneWidget);
     expect(find.text('Need help?'), findsOneWidget);
