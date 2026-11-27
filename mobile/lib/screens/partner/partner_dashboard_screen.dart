@@ -47,6 +47,14 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   String _jobsSortBy = 'newest';
   String? _mutatingJobId;
 
+  Map<String, dynamic> _earningsSummary = {};
+  List<Map<String, dynamic>> _earningsItems = [];
+  Map<String, dynamic> _earningsTotals = {};
+  double _walletBalance = 0;
+  String _earningsPeriod = 'month'; // 'today', 'week', 'month', 'all', 'custom'
+  String _earningsStatus = 'all'; // 'all', 'pending', 'settled'
+  DateTimeRange? _customEarningsRange;
+
   @override
   void dispose() {
     _jobsSearchController.dispose();
@@ -87,6 +95,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         ApiService.get('${ApiConstants.partnerJobs}?scope=completed'),
         ApiService.get(ApiConstants.partnerProfile),
         ApiService.get(ApiConstants.partnerAvailability),
+        ApiService.get(ApiConstants.partnerEarningsSummary),
+        ApiService.get('${ApiConstants.partnerEarnings}?page=1&limit=50'),
+        ApiService.get(ApiConstants.wallet),
       ]);
 
       if (!mounted) return;
@@ -97,6 +108,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
       final completedRes = results[3];
       final profileRes = results[4];
       final availRes = results[5];
+      final earnSummaryRes = results[6];
+      final earnLedgerRes = results[7];
+      final walletRes = results[8];
 
       String? gateMsg;
       if (dashRes == null && ApiService.lastError != null) {
@@ -109,6 +123,21 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         _jobs = _parseJobList(jobsRes);
         _completedJobs = _parseJobList(completedRes);
         _partnerProfile = profileRes is Map ? Map<String, dynamic>.from(profileRes) : {};
+        _earningsSummary = earnSummaryRes is Map ? Map<String, dynamic>.from(earnSummaryRes) : {};
+        if (earnLedgerRes is Map) {
+          _earningsItems = earnLedgerRes['items'] is List
+              ? (earnLedgerRes['items'] as List)
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+              : [];
+          _earningsTotals = earnLedgerRes['totals'] is Map
+              ? Map<String, dynamic>.from(earnLedgerRes['totals'])
+              : {};
+        }
+        if (walletRes is Map) {
+          _walletBalance = _numVal(walletRes['balance'] ?? walletRes['availableBalance']).toDouble();
+        }
         if (availRes is Map) {
           _isOnline = availRes['isOnline'] == true ||
               availRes['online'] == true ||
@@ -1215,81 +1244,276 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     );
   }
 
+  String get _earningsPeriodLabel {
+    switch (_earningsPeriod) {
+      case 'today':
+        return 'Today';
+      case 'week':
+        return 'This week';
+      case 'month':
+        return 'This month';
+      case 'custom':
+        if (_customEarningsRange != null) {
+          final s = _customEarningsRange!.start;
+          final e = _customEarningsRange!.end;
+          return '${s.day}/${s.month} - ${e.day}/${e.month}';
+        }
+        return 'Custom';
+      case 'all':
+      default:
+        return 'All time';
+    }
+  }
+
+  List<Map<String, dynamic>> get _filteredEarningsItems {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final weekStart = todayStart.subtract(Duration(days: now.weekday - 1));
+    final monthStart = DateTime(now.year, now.month, 1);
+
+    return _earningsItems.where((item) {
+      final status = (item['status'] ?? '').toString().toLowerCase();
+      if (_earningsStatus == 'pending' && status != 'pending') return false;
+      if (_earningsStatus == 'settled' && status != 'settled' && status != 'paid' && status != 'paid_out') {
+        return false;
+      }
+
+      final rawDate = item['earnedAt']?.toString();
+      final dt = rawDate != null ? DateTime.tryParse(rawDate)?.toLocal() : null;
+      if (_earningsPeriod == 'today' && dt != null && dt.isBefore(todayStart)) {
+        return false;
+      }
+      if (_earningsPeriod == 'week' && dt != null && dt.isBefore(weekStart)) {
+        return false;
+      }
+      if (_earningsPeriod == 'month' && dt != null && dt.isBefore(monthStart)) {
+        return false;
+      }
+      if (_earningsPeriod == 'custom' && _customEarningsRange != null && dt != null) {
+        final start = DateTime(
+          _customEarningsRange!.start.year,
+          _customEarningsRange!.start.month,
+          _customEarningsRange!.start.day,
+        );
+        final end = DateTime(
+          _customEarningsRange!.end.year,
+          _customEarningsRange!.end.month,
+          _customEarningsRange!.end.day,
+          23,
+          59,
+          59,
+        );
+        if (dt.isBefore(start) || dt.isAfter(end)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  Future<void> _pickCustomEarningsRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 2),
+      lastDate: now,
+      initialDateRange: _customEarningsRange ??
+          DateTimeRange(
+            start: DateTime(now.year, now.month, 1),
+            end: now,
+          ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _customEarningsRange = picked;
+      _earningsPeriod = 'custom';
+    });
+  }
+
+  void _showEarningsInfoSheet({
+    required String title,
+    required String amount,
+    required String subtitle,
+    required Color accentColor,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              amount,
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: accentColor,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildEarningsTab() {
     final earningsMap = _dashboard['earnings'] is Map
         ? Map<String, dynamic>.from(_dashboard['earnings'])
         : <String, dynamic>{};
-    final todayEarn = _numVal(earningsMap['today'] ?? _dashboard['todayEarnings']);
-    final weekEarn = _numVal(earningsMap['week']);
-    final monthEarn = _numVal(earningsMap['month']);
-    final totalEarn = _numVal(earningsMap['total']);
-    final pendingEarn = _numVal(earningsMap['pending']);
+    final todayEarn = _numVal(
+      _earningsSummary['today'] ?? earningsMap['today'] ?? _dashboard['todayEarnings'],
+    );
+    final weekEarn = _numVal(_earningsSummary['week'] ?? earningsMap['week']);
+    final monthEarn = _numVal(_earningsSummary['month'] ?? earningsMap['month']);
+    final totalEarn = _numVal(_earningsSummary['total'] ?? earningsMap['total']);
+    final pendingEarn = _numVal(_earningsSummary['pending'] ?? earningsMap['pending']);
+
+    final filteredItems = _filteredEarningsItems;
+    double filteredNet = 0;
+    double filteredGross = 0;
+    double filteredFees = 0;
+    for (final item in filteredItems) {
+      filteredNet += _numVal(item['net']);
+      filteredGross += _numVal(item['gross']);
+      filteredFees += _numVal(item['commission']);
+    }
+    if (filteredItems.isEmpty && _earningsPeriod == 'all' && _earningsStatus == 'all') {
+      filteredNet = _numVal(_earningsTotals['net']).toDouble();
+      filteredGross = _numVal(_earningsTotals['gross']).toDouble();
+      filteredFees = _numVal(_earningsTotals['commission']).toDouble();
+    }
+    final filteredCount = filteredItems.isNotEmpty
+        ? filteredItems.length
+        : (_earningsPeriod == 'all' && _earningsStatus == 'all'
+            ? (_earningsTotals['count'] as num?)?.toInt() ?? 0
+            : 0);
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _buildSectionCard(
-            title: 'Earnings Summary',
-            child: Column(
+          Row(
+            children: [
+              InkWell(
+                onTap: () => setState(() => _tabIndex = 0),
+                borderRadius: BorderRadius.circular(20),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.arrow_back, size: 20, color: Color(0xFF334155)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'Earnings',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF4338CA),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Hero Total earned card
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF4F46E5).withValues(alpha: 0.22),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Stack(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStatBox(
-                        label: 'Today',
-                        value: _formatInr(todayEarn),
-                        highlighted: true,
-                      ),
+                Positioned(
+                  right: -18,
+                  top: -22,
+                  child: Container(
+                    width: 110,
+                    height: 110,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.10),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildStatBox(
-                        label: 'This Week',
-                        value: _formatInr(weekEarn),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStatBox(
-                        label: 'This Month',
-                        value: _formatInr(monthEarn),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _buildStatBox(
-                        label: 'Lifetime Total',
-                        value: _formatInr(totalEarn),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                ),
+                Positioned(
+                  right: 36,
+                  bottom: -34,
+                  child: Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Pending Payout',
-                        style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.account_balance_wallet_outlined,
+                            size: 14,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Total earned',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 6),
                       Text(
-                        _formatInr(pendingEarn),
+                        _formatInr(totalEarn),
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 28,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'All time, after commission',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.white.withValues(alpha: 0.85),
                         ),
                       ),
                     ],
@@ -1297,6 +1521,641 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 12),
+          // Wallet + Payouts cards
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => _showEarningsInfoSheet(
+                    title: 'Wallet',
+                    amount: _formatInr(_walletBalance),
+                    subtitle: 'Available balance ready for withdrawal.',
+                    accentColor: const Color(0xFF059669),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF10B981), Color(0xFF0D9488)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Icon(
+                              Icons.north_east,
+                              size: 15,
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Wallet',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _formatInr(_walletBalance),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Available balance',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.88),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: () => _showEarningsInfoSheet(
+                    title: 'Payouts',
+                    amount: _formatInr(pendingEarn),
+                    subtitle: pendingEarn > 0
+                        ? 'Pending settlement for recent completed jobs.'
+                        : 'No payout due right now.',
+                    accentColor: const Color(0xFFEA580C),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF97316), Color(0xFFEA580C)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.account_balance_outlined,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                            Icon(
+                              Icons.north_east,
+                              size: 15,
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Payouts',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _formatInr(pendingEarn),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          pendingEarn > 0 ? 'Pending payout' : 'No payout due',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.white.withValues(alpha: 0.88),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // 3 small stat cards: Today, This week, This month
+          Row(
+            children: [
+              Expanded(
+                child: _buildEarningsPeriodStatCard(
+                  label: 'Today',
+                  value: _formatInr(todayEarn),
+                  bgColor: const Color(0xFFFFF7ED),
+                  borderColor: const Color(0xFFFFEDD5),
+                  iconColor: const Color(0xFFEA580C),
+                  icon: Icons.currency_rupee,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildEarningsPeriodStatCard(
+                  label: 'This week',
+                  value: _formatInr(weekEarn),
+                  bgColor: const Color(0xFFECFDF5),
+                  borderColor: const Color(0xFFD1FAE5),
+                  iconColor: const Color(0xFF059669),
+                  icon: Icons.calendar_view_week_outlined,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildEarningsPeriodStatCard(
+                  label: 'This month',
+                  value: _formatInr(monthEarn),
+                  bgColor: const Color(0xFFEEF2FF),
+                  borderColor: const Color(0xFFE0E7FF),
+                  iconColor: const Color(0xFF4F46E5),
+                  icon: Icons.calendar_today_outlined,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          // Earnings statement section
+          const Row(
+            children: [
+              Icon(Icons.receipt_long_outlined, size: 18, color: Color(0xFF4F46E5)),
+              SizedBox(width: 6),
+              Text(
+                'Earnings statement',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Period filter pills
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildEarningsPeriodChip('today', 'Today'),
+                const SizedBox(width: 8),
+                _buildEarningsPeriodChip('week', 'This week'),
+                const SizedBox(width: 8),
+                _buildEarningsPeriodChip('month', 'This month'),
+                const SizedBox(width: 8),
+                _buildEarningsPeriodChip('all', 'All time'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Status segmented control + Custom date picker
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildEarningsStatusChip('all', 'All'),
+                    _buildEarningsStatusChip('pending', 'Pending'),
+                    _buildEarningsStatusChip('settled', 'Paid out'),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              OutlinedButton.icon(
+                onPressed: _pickCustomEarningsRange,
+                icon: const Icon(Icons.date_range_outlined, size: 15),
+                label: Text(
+                  _earningsPeriod == 'custom' ? _earningsPeriodLabel : 'Custom',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _earningsPeriod == 'custom'
+                      ? const Color(0xFF4338CA)
+                      : const Color(0xFF334155),
+                  side: BorderSide(
+                    color: _earningsPeriod == 'custom'
+                        ? const Color(0xFF4F46E5)
+                        : const Color(0xFFE2E8F0),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  minimumSize: Size.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Period statement summary card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F3FF),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE0E7FF)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$_earningsPeriodLabel · You earned',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _formatInr(filteredNet),
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4338CA),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatementMiniBox('Jobs', '$filteredCount'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildStatementMiniBox('Gross', _formatInr(filteredGross)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildStatementMiniBox('Fees', _formatInr(filteredFees)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            filteredCount == 0
+                                ? 'No transactions to export for $_earningsPeriodLabel.'
+                                : 'Statement ready for $_earningsPeriodLabel ($filteredCount entries).',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.download_outlined, size: 17),
+                    label: const Text(
+                      'Download statement (PDF)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: filteredCount > 0
+                          ? const Color(0xFF4F46E5)
+                          : const Color(0xFFA5B4FC),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          // Transactions header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Transactions',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              Text(
+                '${filteredItems.length} entries',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (filteredItems.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 26),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEEF2FF),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.receipt_long_outlined,
+                      size: 20,
+                      color: Color(0xFF4F46E5),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No earnings found',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Try another date range or status. New jobs appear here once they are completed.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...filteredItems.map(_buildEarningTransactionCard),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEarningsPeriodStatCard({
+    required String label,
+    required String value,
+    required Color bgColor,
+    required Color borderColor,
+    required Color iconColor,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 14, color: iconColor),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEarningsPeriodChip(String value, String label) {
+    final selected = _earningsPeriod == value;
+    return InkWell(
+      onTap: () => setState(() => _earningsPeriod = value),
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF4F46E5) : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : const Color(0xFF334155),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEarningsStatusChip(String value, String label) {
+    final selected = _earningsStatus == value;
+    return InkWell(
+      onTap: () => setState(() => _earningsStatus = value),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 3,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatementMiniBox(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              color: Color(0xFF64748B),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEarningTransactionCard(Map<String, dynamic> item) {
+    final serviceName = item['serviceName']?.toString() ?? 'Service Job';
+    final status = (item['status'] ?? 'pending').toString();
+    final isSettled = status == 'settled';
+    final net = _numVal(item['net']);
+    final gross = _numVal(item['gross']);
+    final earnedAt = item['earnedAt']?.toString() ?? '';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  serviceName,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  earnedAt.isNotEmpty ? earnedAt.split('T').first : 'Completed job',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                _formatInr(net),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isSettled ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  isSettled ? 'Paid out' : 'Pending · Gross ${_formatInr(gross)}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSettled ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

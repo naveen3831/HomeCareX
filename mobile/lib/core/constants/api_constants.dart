@@ -49,6 +49,8 @@ class ApiConstants {
   static const String partnerJobRequests = '/partner/job-requests';
   static const String partnerProfile = '/partner/profile';
   static const String partnerAvailability = '/partner/availability';
+  static const String partnerEarnings = '/partner/earnings';
+  static const String partnerEarningsSummary = '/partner/earnings/summary';
   static const String partnerNotifications = '/partner/notifications';
   static const String partnerOnboarding = '/partner/onboarding';
   static String partnerOnboardingComplete(int step) => '/partner/onboarding/steps/$step/complete';

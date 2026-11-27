@@ -236,6 +236,24 @@ void main() {
     expect(find.text('Weekly off'), findsOneWidget);
     expect(find.text('Blocked'), findsOneWidget);
 
+    // Switch to Earnings tab
+    await tester.tap(find.text('Earnings').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Total earned'), findsOneWidget);
+    expect(find.text('All time, after commission'), findsOneWidget);
+    expect(find.text('Wallet'), findsOneWidget);
+    expect(find.text('Available balance'), findsOneWidget);
+    expect(find.text('Payouts'), findsOneWidget);
+    expect(find.text('No payout due'), findsOneWidget);
+    expect(find.text('Earnings statement'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('This month · You earned'), findsOneWidget);
+    expect(find.text('Download statement (PDF)'), findsOneWidget);
+    expect(find.text('Transactions'), findsOneWidget);
+    expect(find.text('0 entries'), findsOneWidget);
+    expect(find.text('No earnings found'), findsOneWidget);
+
     // Switch to Profile tab
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
