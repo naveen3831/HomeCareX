@@ -10,7 +10,7 @@ import 'bookings/bookings_screen.dart';
 import 'profile/profile_screen.dart';
 import 'cart/cart_screen.dart';
 import 'auth/login_screen.dart';
-import 'partner/partner_dashboard_screen.dart';
+import 'partner/partner_onboarding_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
@@ -112,7 +112,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (auth.isPartner) {
-      return const PartnerDashboardScreen();
+      return const PartnerOnboardingScreen();
     }
     final cartCount = context.watch<CartProvider>().itemCount;
 

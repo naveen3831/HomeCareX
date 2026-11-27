@@ -50,4 +50,6 @@ class ApiConstants {
   static const String partnerProfile = '/partner/profile';
   static const String partnerAvailability = '/partner/availability';
   static const String partnerNotifications = '/partner/notifications';
+  static const String partnerOnboarding = '/partner/onboarding';
+  static String partnerOnboardingComplete(int step) => '/partner/onboarding/steps/$step/complete';
 }

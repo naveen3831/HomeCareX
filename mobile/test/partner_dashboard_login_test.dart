@@ -8,6 +8,7 @@ import 'package:homecarex_mobile/core/services/storage_service.dart';
 import 'package:homecarex_mobile/providers/auth_provider.dart';
 import 'package:homecarex_mobile/screens/auth/login_screen.dart';
 import 'package:homecarex_mobile/screens/partner/partner_dashboard_screen.dart';
+import 'package:homecarex_mobile/screens/partner/partner_onboarding_screen.dart';
 
 class _MockPartnerLoginAuthProvider extends AuthProvider {
   @override
@@ -30,7 +31,7 @@ void main() {
     ApiService.resetActiveBaseUrl();
   });
 
-  testWidgets('Logging in with partner credentials opens PartnerDashboardScreen', (tester) async {
+  testWidgets('Logging in with partner credentials opens PartnerOnboardingScreen', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
@@ -69,9 +70,61 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(customerCallbackCalled, isFalse);
-    expect(find.byType(PartnerDashboardScreen), findsOneWidget);
-    expect(find.text('PARTNER'), findsOneWidget);
-    expect(find.textContaining('Ramesh'), findsOneWidget);
+    expect(find.byType(PartnerOnboardingScreen), findsOneWidget);
+  });
+
+  testWidgets('PartnerOnboardingScreen renders Step 4 matching web screenshot', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final auth = AuthProvider();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          home: const PartnerOnboardingScreen(
+            initialStatus: {
+              'eligible': true,
+              'totalSteps': 6,
+              'completedSteps': 3,
+              'currentStep': 4,
+              'completed': false,
+              'stage': 'training',
+              'approved': false,
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('HOW HOMECAREX WORKS'), findsOneWidget);
+    expect(find.text('Step 4 of 6'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Start the job safely'), findsOneWidget);
+    expect(find.text('A code and a photo prove you are on site.'), findsOneWidget);
+    expect(find.text('Listen'), findsOneWidget);
+    expect(find.text('Ask the customer for the 4-digit start code.'), findsOneWidget);
+    expect(find.text('Take a photo of the work area.'), findsOneWidget);
+    expect(find.text('You have 5 tries; wrong codes lock the job.'), findsOneWidget);
+    expect(find.text('Next step'), findsOneWidget);
+
+    // Tapping Cancel opens Leave the demo? dialog
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Leave the demo?'), findsOneWidget);
+    expect(find.text('Keep going'), findsOneWidget);
+    expect(find.text('Log out'), findsOneWidget);
   });
 
   testWidgets('PartnerDashboardScreen renders sections and switches bottom nav tabs', (tester) async {
