@@ -5,6 +5,7 @@ import '../../core/services/api_service.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 import 'partner_services_screen.dart';
+import 'partner_service_area_screen.dart';
 
 class PartnerDashboardScreen extends StatefulWidget {
   final bool skipInitialFetch;
@@ -2724,7 +2725,20 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
               icon: Icons.location_on_outlined,
               title: 'Service area',
               subtitle: 'Cities and distance you cover',
-              onTap: () => _showProfileDetailSheet('Service area', 'Current service area: $address'),
+              onTap: () async {
+                final updated = await Navigator.of(context).push<String>(
+                  MaterialPageRoute(
+                    builder: (_) => PartnerServiceAreaScreen(
+                      initialAddress: address,
+                    ),
+                  ),
+                );
+                if (updated != null && updated.isNotEmpty && mounted) {
+                  setState(() {
+                    _partnerProfile['serviceArea'] = updated;
+                  });
+                }
+              },
             ),
             _ProfileMenuItem(
               icon: Icons.tune_outlined,

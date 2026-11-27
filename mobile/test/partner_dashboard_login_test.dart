@@ -289,6 +289,15 @@ void main() {
     expect(find.text('Save changes'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await tester.pumpAndSettle();
+    expect(find.text('Service area'), findsOneWidget);
+    await tester.tap(find.text('Service area'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service Area'), findsOneWidget);
+    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('Service area not set'), findsOneWidget);
+    expect(find.text('Save service area'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('MY WORK'), findsOneWidget);
