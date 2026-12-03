@@ -20,6 +20,7 @@ class AuthProvider extends ChangeNotifier {
 
   UserModel? get user => _user;
   bool get isAuthenticated => _user != null;
+  bool get isPartner => _user?.role.toLowerCase() == 'partner';
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -62,11 +63,16 @@ class AuthProvider extends ChangeNotifier {
         return;
       }
 
-      final res = await ApiService.get(ApiConstants.profile);
+      final endpoint = isPartner ? ApiConstants.partnerProfile : ApiConstants.profile;
+      final res = await ApiService.get(endpoint);
       if (res is Map) {
         final profileMap = res['profile'] != null
             ? Map<String, dynamic>.from(res['profile'])
             : Map<String, dynamic>.from(res);
+        // Preserve role if partner profile omits it
+        if (isPartner && (profileMap['role'] == null || profileMap['role'].toString().isEmpty)) {
+          profileMap['role'] = 'partner';
+        }
         _user = UserModel.fromJson(profileMap);
         await StorageService.saveUser(_user!);
         notifyListeners();
@@ -158,6 +164,35 @@ class AuthProvider extends ChangeNotifier {
         }
       }
       return await login(email, password);
+    } catch (e) {
+      _errorMessage = e.toString().replaceAll('Exception: ', '');
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> registerPartner(Map<String, dynamic> partnerData) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final body = Map<String, dynamic>.from(partnerData);
+      body['role'] = 'partner';
+      final res = await ApiService.post(
+        ApiConstants.register,
+        body,
+        timeout: const Duration(seconds: 30),
+      );
+      _isLoading = false;
+      if (res != null) {
+        notifyListeners();
+        return true;
+      }
+      _errorMessage = ApiService.lastError ?? 'Partner registration failed. Please try again.';
+      notifyListeners();
+      return false;
     } catch (e) {
       _errorMessage = e.toString().replaceAll('Exception: ', '');
       _isLoading = false;

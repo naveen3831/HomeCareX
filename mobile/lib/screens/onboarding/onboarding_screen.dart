@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/services/storage_service.dart';
+import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
+import '../partner/partner_onboarding_screen.dart';
 
 /// Premium Onboarding Screen matching the luxury editorial design format.
 class OnboardingScreen extends StatefulWidget {
@@ -76,8 +79,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         MaterialPageRoute(builder: (_) => const LoginScreen()),
       );
     } else {
+      final isPartner = context.read<AuthProvider>().isPartner;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
+        MaterialPageRoute(
+          builder: (_) => isPartner
+              ? const PartnerOnboardingScreen()
+              : const MainNavigationScreen(),
+        ),
       );
     }
   }
@@ -408,27 +416,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ],
                   ),
-
-                  // Secondary Sign-In Button on last page
-                  if (_currentPage == _slides.length - 1 && !widget.isRevisit)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: GestureDetector(
-                        onTap: () => _completeOnboarding(toLogin: true),
-                        behavior: HitTestBehavior.opaque,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 4),
-                          child: Text(
-                            'Already have an account? Sign In',
-                            style: TextStyle(
-                              color: Color(0xFF8B6414),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),

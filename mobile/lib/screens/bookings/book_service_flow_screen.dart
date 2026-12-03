@@ -445,6 +445,7 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
             'name': widget.service.name,
             'price': widget.service.price,
             'quantity': _quantity,
+            'slot': _selectedSlot,
           }
         ],
         address: addressText,
@@ -453,6 +454,17 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
       );
       if (bookingProvider.bookings.isNotEmpty) {
         createdBookingId = bookingProvider.bookings.first.id;
+        if (_paymentMethod == 'online') {
+          await bookingProvider.markBookingPaid(
+            createdBookingId,
+            method: 'Razorpay',
+          );
+        } else {
+          await bookingProvider.markBookingPaid(
+            createdBookingId,
+            method: 'cod',
+          );
+        }
       }
     } catch (_) {}
 

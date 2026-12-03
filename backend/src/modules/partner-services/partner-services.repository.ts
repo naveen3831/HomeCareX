@@ -44,12 +44,16 @@ export const partnerServicesRepository = {
 
   findApprovedByIds(ids: string[]) {
     return ServiceModel.find({ _id: { $in: ids }, active: true })
-      .select("_id")
-      .lean<{ _id: Types.ObjectId }[]>();
+      .select("_id categoryId")
+      .lean<{ _id: Types.ObjectId; categoryId?: Types.ObjectId }[]>();
   },
 
-  saveServices(partnerId: Types.ObjectId, ids: string[]) {
-    return PartnerModel.updateOne({ _id: partnerId }, { $set: { services: ids } });
+  saveServices(partnerId: Types.ObjectId, ids: string[], categoryIds?: string[]) {
+    const update: Record<string, unknown> = { services: ids };
+    if (categoryIds) {
+      update.categories = categoryIds;
+    }
+    return PartnerModel.updateOne({ _id: partnerId }, { $set: update });
   },
 
   findArea(partnerId: Types.ObjectId) {

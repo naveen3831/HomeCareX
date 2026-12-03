@@ -112,15 +112,17 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchNotifications() async {
+  Future<void> fetchNotifications({bool silent = false}) async {
     if (!syncRemote) return;
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+    if (!silent) {
+      _isLoading = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
 
     try {
       final res = await ApiService.get(ApiConstants.customerNotifications);
-      if (res is List && res.isNotEmpty) {
+      if (res is List) {
         _notifications = res
             .map((item) => NotificationModel.fromJson(Map<String, dynamic>.from(item as Map)))
             .toList();
@@ -129,7 +131,9 @@ class NotificationProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('[NotificationProvider] fetchNotifications error: $e');
     } finally {
-      _isLoading = false;
+      if (!silent) {
+        _isLoading = false;
+      }
       notifyListeners();
     }
   }

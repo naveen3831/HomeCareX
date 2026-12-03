@@ -5,7 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:homecarex_mobile/core/services/storage_service.dart';
 import 'package:homecarex_mobile/core/services/api_service.dart';
 import 'package:homecarex_mobile/providers/auth_provider.dart';
+import 'package:homecarex_mobile/providers/catalog_provider.dart';
+import 'package:homecarex_mobile/providers/cart_provider.dart';
+import 'package:homecarex_mobile/providers/booking_provider.dart';
+import 'package:homecarex_mobile/providers/notification_provider.dart';
+import 'package:homecarex_mobile/providers/address_provider.dart';
 import 'package:homecarex_mobile/screens/auth/login_screen.dart';
+import 'package:homecarex_mobile/screens/auth/partner_register_screen.dart';
+import 'package:homecarex_mobile/screens/main_navigation_screen.dart';
 
 class _MockSuccessAuthProvider extends AuthProvider {
   @override
@@ -119,7 +126,7 @@ void main() {
     expect(find.text('Please agree to the Terms & Conditions and Privacy Policy to continue.'), findsNothing);
   });
 
-  testWidgets('LoginScreen displays Guest option in header on right side and calls onBackToHome when tapped', (tester) async {
+  testWidgets('LoginScreen displays Guest option in header on right side and opens MainNavigationScreen in guest mode when tapped', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
@@ -128,21 +135,23 @@ void main() {
     });
 
     final auth = AuthProvider();
-    bool backToHomeCalled = false;
 
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(create: (_) => CatalogProvider()),
+          ChangeNotifierProvider(create: (_) => CartProvider()),
+          ChangeNotifierProvider(create: (_) => BookingProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => AddressProvider()),
         ],
         child: MaterialApp(
           theme: ThemeData(
             useMaterial3: true,
             splashFactory: NoSplash.splashFactory,
           ),
-          home: LoginScreen(
-            onBackToHome: () => backToHomeCalled = true,
-          ),
+          home: const LoginScreen(),
         ),
       ),
     );
@@ -155,7 +164,8 @@ void main() {
     await tester.tap(find.text('Guest'));
     await tester.pumpAndSettle();
 
-    expect(backToHomeCalled, isTrue);
+    expect(find.byType(MainNavigationScreen), findsOneWidget);
+    expect(auth.isAuthenticated, isFalse);
   });
 
   testWidgets('LoginScreen invokes onLoginSuccess upon successful sign in', (tester) async {
@@ -200,5 +210,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(loginSuccessCalled, isTrue);
+  });
+
+  testWidgets('LoginScreen displays "Are you a service professional? Join as Partner →" and navigates to PartnerRegisterScreen on tap', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final auth = AuthProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: auth),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(
+            useMaterial3: true,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify presence of Partner link
+    expect(find.text('Are you a service professional? '), findsOneWidget);
+    expect(find.text('Join as Partner →'), findsOneWidget);
+
+    // Tap Join as Partner →
+    await tester.tap(find.text('Join as Partner →'));
+    await tester.pumpAndSettle();
+
+    // Verify PartnerRegisterScreen opened with matching header and Section A
+    expect(find.byType(PartnerRegisterScreen), findsOneWidget);
+    expect(find.text('Become a HomeCareX Partner'), findsOneWidget);
+    expect(find.text('Section A: Personal Information'), findsOneWidget);
+    expect(find.text('Step 1 of 5'), findsWidgets);
+    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('Date of Birth'), findsOneWidget);
+    expect(find.text('Gender'), findsOneWidget);
+    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Email Address'), findsOneWidget);
+    expect(find.text('Create Password'), findsOneWidget);
+    expect(find.text('Confirm Password'), findsOneWidget);
   });
 }

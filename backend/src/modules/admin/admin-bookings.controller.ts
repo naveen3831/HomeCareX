@@ -1017,10 +1017,11 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
         partner.serviceRadiusKm ??
         0;
 
-      const withinServiceRadius =
-        distanceKm !== null &&
-        radiusKm > 0 &&
-        distanceKm <= radiusKm;
+      const withinServiceRadius = hasServiceArea
+        ? distanceKm !== null &&
+          radiusKm > 0 &&
+          distanceKm <= radiusKm
+        : true;
 
       let slotAvailable = false;
 
@@ -1098,22 +1099,20 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
         );
       }
 
-      if (!hasServiceArea) {
-        eligibilityReasons.push(
-          'Partner service area or base location is not configured',
-        );
-      } else if (distanceKm === null) {
-        eligibilityReasons.push(
-          'Partner distance could not be calculated',
-        );
-      } else if (radiusKm <= 0) {
-        eligibilityReasons.push(
-          'Partner service radius is not configured',
-        );
-      } else if (!withinServiceRadius) {
-        eligibilityReasons.push(
-          'Booking is outside the partner service radius',
-        );
+      if (hasServiceArea) {
+        if (distanceKm === null) {
+          eligibilityReasons.push(
+            'Partner distance could not be calculated',
+          );
+        } else if (radiusKm <= 0) {
+          eligibilityReasons.push(
+            'Partner service radius is not configured',
+          );
+        } else if (!withinServiceRadius) {
+          eligibilityReasons.push(
+            'Booking is outside the partner service radius',
+          );
+        }
       }
 
       if (!slotAvailable) {
@@ -1134,7 +1133,6 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
         isAccountActive &&
         isOnline &&
         categoryMatches &&
-        hasServiceArea &&
         withinServiceRadius &&
         slotAvailable &&
         !hasConflict;
@@ -1410,30 +1408,26 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
       );
     }
 
-    if (!serviceArea?.baseLocation) {
-      throw new HttpError(
-        400,
-        'Partner service area is not configured',
-        'PARTNER_SERVICE_AREA_MISSING',
+    let distanceKm: number | null = null;
+
+    if (serviceArea?.baseLocation) {
+      distanceKm = this.calculateDistanceKm(
+        bookingCoordinates,
+        serviceArea.baseLocation,
       );
-    }
 
-    const distanceKm = this.calculateDistanceKm(
-      bookingCoordinates,
-      serviceArea.baseLocation,
-    );
+      const radiusKm =
+        serviceArea.radiusKm ??
+        partner.serviceRadiusKm ??
+        0;
 
-    const radiusKm =
-      serviceArea.radiusKm ??
-      partner.serviceRadiusKm ??
-      0;
-
-    if (radiusKm <= 0 || distanceKm > radiusKm) {
-      throw new HttpError(
-        400,
-        'Booking is outside the partner service radius',
-        'PARTNER_OUTSIDE_SERVICE_RADIUS',
-      );
+      if (radiusKm <= 0 || distanceKm > radiusKm) {
+        throw new HttpError(
+          400,
+          'Booking is outside the partner service radius',
+          'PARTNER_OUTSIDE_SERVICE_RADIUS',
+        );
+      }
     }
 
     let slotAvailable = false;
@@ -1527,7 +1521,7 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
         partnerId: partner._id.toString(),
         status: booking.status,
         reason: trimmedReason,
-        distanceKm: Number(distanceKm.toFixed(2)),
+        distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(2)) : null,
       },
     );
 
@@ -1545,7 +1539,7 @@ if (partner && Types.ObjectId.isValid(partner)) query.partnerId = new Types.Obje
         previousPartnerId,
         partnerId: partner._id.toString(),
         reason: trimmedReason,
-        distanceKm: Number(distanceKm.toFixed(2)),
+        distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(2)) : null,
       },
     });
   }

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
+import '../partner/partner_onboarding_screen.dart';
 import '../profile/legal_document_screen.dart';
 import 'forgot_password_screen.dart';
+import 'partner_register_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -56,15 +58,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _continueAsGuest(BuildContext context) {
-    if (widget.onBackToHome != null) {
-      widget.onBackToHome!();
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const MainNavigationScreen(),
-        ),
-      );
-    }
+    context.read<AuthProvider>().setUser(null);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => const MainNavigationScreen(),
+      ),
+      (route) => false,
+    );
   }
 
   Future<void> _handleLogin() async {
@@ -98,7 +98,14 @@ class _LoginScreenState extends State<LoginScreen> {
             backgroundColor: Color(0xFF10B981),
           ),
         );
-        if (widget.onLoginSuccess != null) {
+        if (auth.isPartner) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => const PartnerOnboardingScreen(),
+            ),
+            (route) => false,
+          );
+        } else if (widget.onLoginSuccess != null) {
           widget.onLoginSuccess!();
         } else {
           Navigator.of(context).pushAndRemoveUntil(
@@ -172,41 +179,44 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox.shrink(),
 
                           // Guest Option on Right Side of Header
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _continueAsGuest(context),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1),
-                                  ),
-                                ],
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Guest',
-                                    style: TextStyle(
-                                      color: Color(0xFF334155),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => _continueAsGuest(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.03),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
                                     ),
-                                  ),
-                                  SizedBox(width: 4),
-                                  Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 14,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ],
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Guest',
+                                      style: TextStyle(
+                                        color: Color(0xFF334155),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    SizedBox(width: 4),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 14,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -721,6 +731,40 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(
                         color: Color(0xFF2563EB),
                         fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Partner Registration Link: Are you a service professional? Join as Partner →
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text(
+                    'Are you a service professional? ',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const PartnerRegisterScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Join as Partner →',
+                      style: TextStyle(
+                        color: Color(0xFFEA580C),
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

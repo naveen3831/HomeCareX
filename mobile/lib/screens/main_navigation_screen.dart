@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/cart_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/booking_provider.dart';
+import '../providers/notification_provider.dart';
 import 'home/home_screen.dart';
 import 'catalog/categories_screen.dart';
 import 'catalog/services_screen.dart';
@@ -10,6 +13,7 @@ import 'bookings/bookings_screen.dart';
 import 'profile/profile_screen.dart';
 import 'cart/cart_screen.dart';
 import 'auth/login_screen.dart';
+import 'partner/partner_onboarding_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
@@ -23,15 +27,76 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   late final List<bool> _visited;
+  Timer? _pollTimer;
+  String? _lastSeenNotificationId;
+  bool _initializedNotificationTracker = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialIndex;
     _visited = List.generate(5, (i) => i == _currentIndex);
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshCustomerUpdates(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshCustomerUpdates();
+    }
+  }
+
+  Future<void> _refreshCustomerUpdates() async {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated || auth.isPartner) return;
+    final bookingProvider = context.read<BookingProvider>();
+    final notifProvider = context.read<NotificationProvider>();
+    await Future.wait([
+      bookingProvider.fetchBookings(silent: true),
+      notifProvider.fetchNotifications(silent: true),
+    ]);
+    if (!mounted) return;
+    final notifications = notifProvider.notifications;
+    if (notifications.isEmpty) {
+      _initializedNotificationTracker = true;
+      return;
+    }
+    final latest = notifications.first;
+    if (!_initializedNotificationTracker) {
+      _lastSeenNotificationId = latest.id;
+      _initializedNotificationTracker = true;
+      return;
+    }
+    if (latest.id != _lastSeenNotificationId && !latest.isRead) {
+      _lastSeenNotificationId = latest.id;
+      final msg = latest.message.isNotEmpty ? latest.message : latest.title;
+      if (msg.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: const Color(0xFF4338CA),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    }
   }
 
   void _onTabSelected(int index) {
@@ -40,6 +105,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         _currentIndex = index;
         _visited[index] = true;
       });
+      if (index == 3 && context.read<AuthProvider>().isAuthenticated) {
+        context.read<BookingProvider>().fetchBookings();
+      }
     }
   }
 
@@ -109,6 +177,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    if (auth.isPartner) {
+      return const PartnerOnboardingScreen();
+    }
     final cartCount = context.watch<CartProvider>().itemCount;
 
     return Scaffold(

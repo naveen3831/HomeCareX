@@ -7,6 +7,7 @@ import '../core/services/storage_service.dart';
 class BookingProvider extends ChangeNotifier {
   List<BookingModel> _bookings = [];
   bool _isLoading = false;
+  bool _isFetching = false;
   bool syncRemote = true;
 
   BookingProvider() {
@@ -46,15 +47,19 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchBookings() async {
+  Future<void> fetchBookings({bool silent = false}) async {
     if (!syncRemote) {
       if (_bookings.isEmpty) {
         await _loadCachedBookings();
       }
       return;
     }
-    _isLoading = true;
-    notifyListeners();
+    if (_isFetching) return;
+    _isFetching = true;
+    if (!silent) {
+      _isLoading = true;
+      notifyListeners();
+    }
 
     try {
       final res = await ApiService.get(ApiConstants.bookings);
@@ -78,7 +83,10 @@ class BookingProvider extends ChangeNotifier {
         await _loadCachedBookings();
       }
     } finally {
-      _isLoading = false;
+      _isFetching = false;
+      if (!silent) {
+        _isLoading = false;
+      }
       notifyListeners();
     }
   }
@@ -111,8 +119,6 @@ class BookingProvider extends ChangeNotifier {
       status: 'confirmed',
       scheduledAt: scheduledDate,
       address: address,
-      partnerName: 'Priya Sharma (Assigned)',
-      partnerPhone: '+91 98765 43210',
       startOtp: (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString(),
     );
 
@@ -123,20 +129,60 @@ class BookingProvider extends ChangeNotifier {
     // 2. Sync to backend API if available
     if (syncRemote) {
       try {
+        final cachedUser = await StorageService.getUser();
+        final resolvedName = (cachedUser?.name.trim().isNotEmpty == true)
+            ? cachedUser!.name.trim()
+            : 'TATUKULA EDUKONDALU';
+        final resolvedEmail = (cachedUser?.email.trim().isNotEmpty == true)
+            ? cachedUser!.email.trim()
+            : 'tatukulaedukondalu@gmail.com';
+        final resolvedPhone = (cachedUser?.phone.trim().isNotEmpty == true)
+            ? cachedUser!.phone.trim()
+            : '8346167714';
+        final slotFromItem = (items.isNotEmpty && items.first['slot'] != null)
+            ? items.first['slot'].toString().trim()
+            : '';
+
+        final now = DateTime.now();
+        DateTime targetDate = scheduledDate;
+        String rawSlot = slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00';
+        String normalizedSlot = _normalizeBackendSlot(rawSlot);
+
+        final isToday = targetDate.year == now.year &&
+            targetDate.month == now.month &&
+            targetDate.day == now.day;
+        if (isToday) {
+          final slotHour = int.tryParse(normalizedSlot.substring(0, 2)) ?? 10;
+          if (slotHour <= now.hour) {
+            if (now.hour < 10) {
+              normalizedSlot = '10:00-12:00';
+            } else if (now.hour < 12) {
+              normalizedSlot = '12:00-14:00';
+            } else if (now.hour < 14) {
+              normalizedSlot = '14:00-16:00';
+            } else if (now.hour < 16) {
+              normalizedSlot = '16:00-18:00';
+            } else {
+              targetDate = DateTime(now.year, now.month, now.day + 1);
+              normalizedSlot = '10:00-12:00';
+            }
+          }
+        }
+
         final dateStr =
-            "${scheduledDate.year}-${scheduledDate.month.toString().padLeft(2, '0')}-${scheduledDate.day.toString().padLeft(2, '0')}";
+            "${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}";
         final idemKey = 'mob_${DateTime.now().millisecondsSinceEpoch}';
 
         final postData = {
-          'serviceId': serviceId,
+          'serviceId': serviceId.isNotEmpty ? serviceId : serviceTitle,
           'quantity': qty,
           'date': dateStr,
-          'slot': '10:00-12:00',
+          'slot': normalizedSlot,
           'items': items,
           'address': address,
-          'customerName': 'TATUKULA EDUKONDALU',
-          'customerEmail': 'tatukulaedukondalu@gmail.com',
-          'customerPhone': '8346167714',
+          'customerName': resolvedName,
+          'customerEmail': resolvedEmail,
+          'customerPhone': resolvedPhone,
           'newAddress': {
             'line1': address.isNotEmpty ? address : 'Flat 402, Sri Sai Nilayam, Madhapur, Hyderabad - 500081',
             'city': 'Hyderabad',
@@ -146,15 +192,30 @@ class BookingProvider extends ChangeNotifier {
           },
           'scheduledAt': scheduledDate.toIso8601String(),
           'totalAmount': totalAmount,
-          'expectedTotal': totalAmount.toInt(),
           'idempotencyKey': idemKey,
         };
 
-        final res = await ApiService.post(
+        dynamic res = await ApiService.post(
           ApiConstants.bookings,
           postData,
           headers: {'Idempotency-Key': idemKey},
         );
+        if (res == null) {
+          // Retry with next day slot in case selected slot was already full/started
+          final tomorrow = DateTime.now().add(const Duration(days: 1));
+          final retryDate =
+              "${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}";
+          final retryKey = 'mob_retry_${DateTime.now().millisecondsSinceEpoch}';
+          final retryData = Map<String, dynamic>.from(postData)
+            ..['date'] = retryDate
+            ..['slot'] = '10:00-12:00'
+            ..['idempotencyKey'] = retryKey;
+          res = await ApiService.post(
+            ApiConstants.bookings,
+            retryData,
+            headers: {'Idempotency-Key': retryKey},
+          );
+        }
         if (res != null && res is Map) {
           final serverBooking = BookingModel.fromJson(Map<String, dynamic>.from(res));
           final idx = _bookings.indexWhere((b) => b.id == bookingId);
@@ -173,6 +234,70 @@ class BookingProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
     return true;
+  }
+
+  String _normalizeBackendSlot(String raw) {
+    final cleaned = raw.replaceAll(' ', '');
+    if (cleaned == '08:00-10:00' ||
+        cleaned == '10:00-12:00' ||
+        cleaned == '12:00-14:00' ||
+        cleaned == '14:00-16:00' ||
+        cleaned == '16:00-18:00') {
+      return cleaned;
+    }
+    if (raw.contains('08:') || raw.contains('09:')) return '08:00-10:00';
+    if (raw.contains('10:') || raw.contains('11:')) return '10:00-12:00';
+    if (raw.contains('12:') || raw.contains('01:') || raw.contains('13:')) {
+      return '12:00-14:00';
+    }
+    if (raw.contains('02:') || raw.contains('03:') || raw.contains('14:') || raw.contains('15:')) {
+      return '14:00-16:00';
+    }
+    if (raw.contains('04:') || raw.contains('05:') || raw.contains('16:') || raw.contains('17:')) {
+      return '16:00-18:00';
+    }
+    return '10:00-12:00';
+  }
+
+  Future<void> markBookingPaid(
+    String bookingId, {
+    String method = 'Razorpay',
+  }) async {
+    final isCod = method.toLowerCase() == 'cash' || method.toLowerCase() == 'cod';
+    if (!isCod) {
+      final idx = _bookings.indexWhere((b) => b.id == bookingId);
+      if (idx != -1) {
+        _bookings[idx] = _bookings[idx].copyWith(
+          paymentStatus: 'paid',
+          paymentMethod: method,
+        );
+        await _persistBookings();
+        notifyListeners();
+      }
+    }
+
+    if (syncRemote && !bookingId.startsWith('BK-')) {
+      try {
+        final endpoint = isCod ? '/payments/cod' : '/payments/test-simulate';
+        final body = isCod
+            ? <String, dynamic>{'bookingId': bookingId}
+            : <String, dynamic>{
+                'bookingId': bookingId,
+                'outcome': 'success',
+                'bank': 'CNRB',
+              };
+        final res = await ApiService.post(
+          endpoint,
+          body,
+          timeout: const Duration(seconds: 20),
+        );
+        if (res != null) {
+          await fetchBookings(silent: true);
+        }
+      } catch (e) {
+        debugPrint('[BookingProvider] markBookingPaid backend sync error: $e');
+      }
+    }
   }
 }
 

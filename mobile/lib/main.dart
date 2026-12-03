@@ -2,12 +2,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
+import 'core/services/api_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/address_provider.dart';
+import 'screens/auth/login_screen.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() async {
@@ -27,24 +29,47 @@ void main() async {
 
   // 3. Graceful fallback widget instead of gray/red crash screen
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return const Material(
+    debugPrint('[HomeCareX ErrorWidget] ${details.exceptionAsString()}');
+    return Material(
       color: AppColors.canvas,
       child: Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.refresh_rounded, size: 40, color: AppColors.brand),
-              SizedBox(height: 12),
-              Text(
+              const Icon(Icons.refresh_rounded, size: 40, color: AppColors.brand),
+              const SizedBox(height: 12),
+              const Text(
                 'HomeCareX',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.text),
               ),
-              SizedBox(height: 6),
-              Text(
-                'Refreshing content...',
+              const SizedBox(height: 6),
+              const Text(
+                'Something went wrong while loading this view.',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  final nav = HomeCareXApp.navigatorKey.currentState;
+                  if (nav == null) return;
+                  if (nav.canPop()) {
+                    nav.pop();
+                  } else {
+                    nav.pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const SplashScreen()),
+                      (route) => false,
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.brand,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Reload'),
               ),
             ],
           ),
@@ -75,10 +100,34 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 }
 
 class HomeCareXApp extends StatelessWidget {
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+  static bool _handlingUnauthorized = false;
+
   const HomeCareXApp({super.key});
+
+  static Future<void> _handleUnauthorized() async {
+    if (_handlingUnauthorized) return;
+    _handlingUnauthorized = true;
+    try {
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        await ctx.read<AuthProvider>().logout();
+      }
+      navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } finally {
+      Future.delayed(const Duration(seconds: 2), () {
+        _handlingUnauthorized = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    ApiService.onUnauthorized = _handleUnauthorized;
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
@@ -101,6 +150,7 @@ class HomeCareXApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'HomeCareX',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),

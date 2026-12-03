@@ -251,17 +251,22 @@ export const AssignPartnerDialog: React.FC<
     [partnerViews],
   );
 
-  const ineligiblePartners = useMemo(
+  const onlineOrEligiblePartners = useMemo(
     () =>
       partnerViews.filter(
-        (partner) => !isEligiblePartner(partner),
+        (partner) =>
+          isEligiblePartner(partner) ||
+          getOnlineStatus(partner) === true,
       ),
     [partnerViews],
   );
 
+  const hiddenPartnersCount =
+    partnerViews.length - onlineOrEligiblePartners.length;
+
   const displayedPartners = showAllPartners
     ? partnerViews
-    : eligiblePartners;
+    : onlineOrEligiblePartners;
 
   const selectedPartner = useMemo(
     () =>
@@ -397,14 +402,14 @@ export const AssignPartnerDialog: React.FC<
             : ""}
         </span>
 
-        {ineligiblePartners.length > 0 && (
+        {hiddenPartnersCount > 0 && (
           <button
             type="button"
             className="bk-link-button"
             onClick={() => setShowAllPartners((value) => !value)}
           >
             {showAllPartners
-              ? "Show eligible only"
+              ? "Show online & eligible only"
               : `Show all (${partnerViews.length})`}
           </button>
         )}
@@ -416,7 +421,7 @@ export const AssignPartnerDialog: React.FC<
         <div className="bk-empty">
           {partnerViews.length === 0
             ? "No partner records were returned by the server."
-            : "No eligible partners are currently available for this booking."}
+            : "No online or eligible partners are currently available for this booking."}
         </div>
       ) : (
         <div className="bk-partner-list">

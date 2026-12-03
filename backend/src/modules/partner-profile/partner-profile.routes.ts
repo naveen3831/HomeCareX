@@ -32,18 +32,27 @@ partnerProfileRoutes.get(
     const { sub } = res.locals.auth as { sub: string };
     const [user, partner] = await Promise.all([
       UserModel.findById(sub).select("name phone email").lean(),
-      PartnerModel.findOne({ userId: sub }).select("address categories skills serviceRadiusKm bankDetails bio").lean(),
+      PartnerModel.findOne({ userId: sub }).select("address categories skills serviceRadiusKm bankDetails bio kyc").lean(),
     ]);
     const categories = partner?.categories?.length
       ? await CategoryModel.find({ _id: { $in: partner.categories } }).select("name").lean()
       : [];
     const a = partner?.address;
     const bank = partner?.bankDetails;
+    const kycStatus = partner?.kyc?.status ?? "not_submitted";
+    const isVerified = kycStatus.toLowerCase() === "approved";
+    const kycDocumentsCount = Array.isArray(partner?.kyc?.documents)
+      ? partner.kyc.documents.length
+      : 0;
     sendSuccess(res, {
       name: user?.name ?? "",
       phone: user?.phone ?? "",
       email: user?.email ?? "",
       bio: (partner as any)?.bio ?? "",
+      kycStatus,
+      isVerified,
+      verificationStatus: isVerified ? "verified" : kycStatus,
+      kycDocumentsCount,
       // What the partner gave when joining (and later changes). Read fresh each time so edits show at once.
       joined: {
         address: {

@@ -85,7 +85,8 @@ export const partnerServicesService = {
 
   async updateServices(userId: string, body: ServicesBody): Promise<ServicesDto> {
     const partner = await ownPartner(userId);
-    const found = new Set((await repo.findApprovedByIds(body.serviceIds)).map((s) => s._id.toString()));
+    const approvedRows = await repo.findApprovedByIds(body.serviceIds);
+    const found = new Set(approvedRows.map((s) => s._id.toString()));
     const rejected = body.serviceIds.filter((id) => !found.has(id));
     if (rejected.length) {
       throw Errors.validation(
@@ -95,7 +96,14 @@ export const partnerServicesService = {
         })),
       );
     }
-    await repo.saveServices(partner._id, body.serviceIds);
+    const categoryIds = [
+      ...new Set(
+        approvedRows
+          .map((s) => s.categoryId?.toString())
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    await repo.saveServices(partner._id, body.serviceIds, categoryIds);
     return servicesDto(body.serviceIds);
   },
 

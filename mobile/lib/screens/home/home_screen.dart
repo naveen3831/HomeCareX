@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/booking_model.dart';
-import '../../core/models/address_model.dart';
 import '../../core/utils/bell_3d_icon.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/auth_provider.dart';
@@ -41,7 +40,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _copiedCoupon = false;
-  bool _isLocationPickerOpen = false;
   bool _isCityPickerOpen = false;
   String _selectedCity = 'Hyderabad';
 
@@ -241,7 +239,12 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
-  Widget _buildGuestHeader(BuildContext context) {
+  Widget _buildTopHeader(BuildContext context, {int unreadCount = 0}) {
+    final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
+    final selectedAddr = context.watch<AddressProvider>().selectedAddress;
+    final locationLabel = (isAuthenticated && selectedAddr != null && selectedAddr.city.isNotEmpty)
+        ? selectedAddr.city
+        : _selectedCity;
     return Container(
       color: const Color(0xFFFAFAFC),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -316,9 +319,11 @@ class _HomeScreenState extends State<HomeScreen> {
               // Location option directly under the logo
               GestureDetector(
                 onTap: () {
-                  setState(() {
-                    _isCityPickerOpen = !_isCityPickerOpen;
-                  });
+                  if (isAuthenticated) {
+                    setState(() => _isCityPickerOpen = !_isCityPickerOpen);
+                  } else {
+                    _showCityPickerSheet(context);
+                  }
                 },
                 behavior: HitTestBehavior.opaque,
                 child: Container(
@@ -345,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _selectedCity,
+                        locationLabel,
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -367,9 +372,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
 
-          // Bell Icon (badge count: 0 for guest mode)
+          // Bell Icon (badge count: unread notifications count)
           NotificationBellButton(
-            count: 0,
+            count: unreadCount,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const NotificationsScreen()),
@@ -381,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCityPickerDropdown(BuildContext context) {
+  Future<void> _showCityPickerSheet(BuildContext context) async {
     const cities = [
       {'name': 'Hyderabad', 'state': 'Telangana'},
       {'name': 'Bengaluru', 'state': 'Karnataka'},
@@ -389,12 +394,164 @@ class _HomeScreenState extends State<HomeScreen> {
       {'name': 'Delhi NCR', 'state': 'Delhi'},
       {'name': 'Chennai', 'state': 'Tamil Nadu'},
       {'name': 'Pune', 'state': 'Maharashtra'},
+      {'name': 'Kolkata', 'state': 'West Bengal'},
+      {'name': 'Ahmedabad', 'state': 'Gujarat'},
     ];
+
+    setState(() => _isCityPickerOpen = true);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 20,
+                    color: Color(0xFF4F46E5),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Select Your City',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () => Navigator.of(ctx).pop(),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF1F5F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 2.35,
+                children: cities.map((c) {
+                  final isSelected = c['name'] == _selectedCity;
+                  return InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedCity = c['name']!;
+                      });
+                      Navigator.of(ctx).pop();
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFF3B82F6)
+                              : const Color(0xFFE2E8F0),
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  c['name']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? const Color(0xFF2563EB)
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  c['state']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (isSelected)
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Color(0xFF2563EB),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (mounted) {
+      setState(() => _isCityPickerOpen = false);
+    }
+  }
+
+  Widget _buildSavedAddressesDropdown(BuildContext context) {
+    final addressProvider = context.watch<AddressProvider>();
+    final addresses = addressProvider.addresses;
+    final selectedId = addressProvider.selectedAddress?.id;
 
     return Material(
       color: Colors.transparent,
       elevation: 10,
-      shadowColor: Colors.black.withValues(alpha: 0.15),
+      shadowColor: Colors.black.withValues(alpha: 0.14),
       borderRadius: BorderRadius.circular(18),
       child: Container(
         decoration: BoxDecoration(
@@ -406,388 +563,135 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.location_city_rounded, size: 18, color: AppColors.brand),
-                      SizedBox(width: 6),
-                      Text(
-                        'Select Service City',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () => setState(() => _isCityPickerOpen = false),
-                    child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF94A3B8)),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              itemCount: cities.length,
-              itemBuilder: (context, index) {
-                final c = cities[index];
-                final isSelected = c['name'] == _selectedCity;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    setState(() {
-                      _selectedCity = c['name']!;
-                      _isCityPickerOpen = false;
-                    });
-                  },
-                  child: Container(
-                    color: isSelected ? const Color(0xFFEEF2FF) : Colors.transparent,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                              size: 16,
-                              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1),
-                            ),
-                            const SizedBox(width: 10),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  c['name']!,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF1E293B),
-                                  ),
-                                ),
-                                Text(
-                                  c['state']!,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'Available',
-                            style: TextStyle(fontSize: 10, color: Color(0xFF10B981), fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopLocationHeader(
-    BuildContext context, {
-    CustomerAddress? selectedAddress,
-    BookingModel? latestBooking,
-    int activeCount = 0,
-    int unreadNotificationsCount = 0,
-    bool isPickerOpen = false,
-    VoidCallback? onTogglePicker,
-  }) {
-    final badgeCount = unreadNotificationsCount;
-    final label = selectedAddress != null
-        ? selectedAddress.label
-        : (latestBooking != null ? 'Home' : 'Add address');
-    final addressLine = selectedAddress != null
-        ? selectedAddress.fullAddressLine
-        : (latestBooking != null && latestBooking.address.trim().isNotEmpty
-            ? latestBooking.address
-            : 'Select where we should...');
-
-    return Container(
-      color: const Color(0xFFFAFAFC),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Location Picker
-          Expanded(
-            child: GestureDetector(
-              onTap: onTogglePicker,
-              behavior: HitTestBehavior.opaque,
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEEECFB),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.location_on_rounded,
-                        color: AppColors.brand,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text(
-                              'Deliver to ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                            Text(
-                              '• $label',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.brand,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              isPickerOpen
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              size: 16,
-                              color: AppColors.brand,
-                            ),
-                          ],
-                        ),
-                        Text(
-                          addressLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF9CA3AF),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-
-          // 3D Clay Notification Bell with Red Badge matching web header (media_1795416363267_caff530d.png)
-          NotificationBellButton(
-            count: badgeCount,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const NotificationsScreen(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAddressPickerDropdown(BuildContext context) {
-    AddressProvider? addressProvider;
-    try {
-      addressProvider = context.watch<AddressProvider>();
-    } catch (_) {}
-
-    final addresses = addressProvider?.addresses ?? [];
-    final current = addressProvider?.selectedAddress;
-
-    return Material(
-      color: Colors.transparent,
-      elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. + Add new address
-            GestureDetector(
+            InkWell(
               onTap: () {
-                setState(() => _isLocationPickerOpen = false);
+                setState(() => _isCityPickerOpen = false);
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const SavedAddressesScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const SavedAddressesScreen()),
                 );
               },
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: Color(0xFFF3F4F6), width: 1.5),
-                  ),
-                ),
-                child: const Row(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(
                   children: [
-                    Icon(Icons.add_rounded, size: 20, color: AppColors.brand),
+                    Icon(Icons.add, size: 18, color: Color(0xFF4338CA)),
                     SizedBox(width: 8),
                     Text(
                       'Add new address',
                       style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.brand,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF4338CA),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-
-            // 2. Saved addresses title
+            const Divider(height: 1, color: Color(0xFFF1F5F9)),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 12, 16, 6),
               child: Text(
                 'Saved addresses',
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF6B7280),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B),
                 ),
               ),
             ),
-
-            // 3. Saved addresses list
             if (addresses.isEmpty)
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: Text(
                   'No saved addresses yet.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                  style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
                 ),
               )
             else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 260),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(bottom: 8),
-                  itemCount: addresses.length,
-                  separatorBuilder: (_, __) => const Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: Color(0xFFF3F4F6),
-                    indent: 48,
-                    endIndent: 16,
-                  ),
-                  itemBuilder: (ctx, index) {
-                    final addr = addresses[index];
-                    final isSelected = addr.id == current?.id;
-                    return GestureDetector(
-                      onTap: () {
-                        addressProvider?.selectAddress(addr.id);
-                        setState(() => _isLocationPickerOpen = false);
-                      },
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        color: isSelected ? const Color(0xFFF6F5FE) : Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              _iconForAddressLabel(addr.label),
-                              size: 20,
-                              color: isSelected ? AppColors.brand : const Color(0xFF111827),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    addr.label,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF111827),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    addr.fullAddressLine,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF6B7280),
-                                      height: 1.3,
-                                    ),
-                                  ),
-                                ],
+              ...addresses.map((addr) {
+                final isSelected = addr.id == selectedId;
+                final fullLine = [
+                  addr.formattedAddress,
+                  addr.city,
+                  addr.pincode,
+                ].where((s) => s.trim().isNotEmpty).join(', ');
+                final labelLower = addr.label.toLowerCase();
+                final icon = labelLower.contains('work') || labelLower.contains('office')
+                    ? Icons.work_outline_rounded
+                    : (labelLower.contains('home')
+                        ? Icons.home_outlined
+                        : Icons.location_on_outlined);
+
+                return InkWell(
+                  onTap: () {
+                    addressProvider.selectAddress(addr.id);
+                    setState(() {
+                      if (addr.city.isNotEmpty) {
+                        _selectedCity = addr.city;
+                      }
+                      _isCityPickerOpen = false;
+                    });
+                  },
+                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(
+                            icon,
+                            size: 18,
+                            color: isSelected
+                                ? const Color(0xFF4338CA)
+                                : const Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                addr.label.isNotEmpty ? addr.label : 'Address',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF0F172A),
+                                ),
                               ),
-                            ),
-                            if (isSelected) ...[
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.check_rounded,
-                                size: 18,
-                                color: AppColors.brand,
+                              const SizedBox(height: 2),
+                              Text(
+                                fullLine,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                             ],
-                          ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+                        if (isSelected)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 8, top: 2),
+                            child: Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Color(0xFF4338CA),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
           ],
         ),
       ),
     );
-  }
-
-  IconData _iconForAddressLabel(String label) {
-    final l = label.toLowerCase();
-    if (l.contains('home')) return Icons.home_outlined;
-    if (l.contains('office') || l.contains('work')) return Icons.work_outline_rounded;
-    return Icons.location_on_outlined;
   }
 
   @override
@@ -797,7 +701,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final catalog = context.watch<CatalogProvider>();
     final bookingProvider = context.watch<BookingProvider>();
     final activeBookings = bookingProvider.activeBookings;
-    final latestBooking = activeBookings.isNotEmpty ? activeBookings.first : null;
 
     int unreadNotifications = 0;
     try {
@@ -805,33 +708,16 @@ class _HomeScreenState extends State<HomeScreen> {
       unreadNotifications = notifProvider.unreadCount;
     } catch (_) {}
 
-    CustomerAddress? selectedAddress;
-    try {
-      selectedAddress = context.watch<AddressProvider>().selectedAddress;
-    } catch (_) {}
-
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFC),
       body: SafeArea(
         child: Column(
           children: [
-            // Sticky Top Header (Guest HomeCareX logo vs Deliver to • Add address)
-            if (isAuthenticated)
-              _buildTopLocationHeader(
-                context,
-                selectedAddress: selectedAddress,
-                latestBooking: latestBooking,
-                activeCount: activeBookings.length,
-                unreadNotificationsCount: unreadNotifications,
-                isPickerOpen: _isLocationPickerOpen,
-                onTogglePicker: () {
-                  setState(() {
-                    _isLocationPickerOpen = !_isLocationPickerOpen;
-                  });
-                },
-              )
-            else
-              _buildGuestHeader(context),
+            // Sticky Top Header (Brand logo + Location option under it + Notification bell)
+            _buildTopHeader(
+              context,
+              unreadCount: unreadNotifications,
+            ),
             Expanded(
               child: Stack(
                 clipBehavior: Clip.none,
@@ -897,28 +783,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-
-                  // Location Picker Dropdown Menu Overlay (when authenticated)
-                  if (isAuthenticated && _isLocationPickerOpen) ...[
-                    Positioned.fill(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _isLocationPickerOpen = false),
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.08),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 4,
-                      left: 16,
-                      right: 16,
-                      child: _buildAddressPickerDropdown(context),
-                    ),
-                  ],
-
-                  // City Picker Dropdown Menu Overlay (when guest)
-                  if (!isAuthenticated && _isCityPickerOpen) ...[
+                  if (_isCityPickerOpen && isAuthenticated) ...[
                     Positioned.fill(
                       child: GestureDetector(
                         onTap: () => setState(() => _isCityPickerOpen = false),
@@ -932,7 +797,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       top: 4,
                       left: 16,
                       right: 16,
-                      child: _buildCityPickerDropdown(context),
+                      child: _buildSavedAddressesDropdown(context),
                     ),
                   ],
                 ],

@@ -168,25 +168,51 @@ void main() {
     await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
     await tester.pump(const Duration(milliseconds: 200));
 
-    // City dropdown initially not open
-    expect(find.text('Select Service City'), findsNothing);
+    // City sheet initially not open
+    expect(find.text('Select Your City'), findsNothing);
 
     // Tap location pill: 📍 Hyderabad ˇ
     await tester.tap(find.text('Hyderabad'));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
-    // City dropdown opened
-    expect(find.text('Select Service City'), findsOneWidget);
+    // City sheet opened
+    expect(find.text('Select Your City'), findsOneWidget);
     expect(find.text('Bengaluru'), findsWidgets);
     expect(find.text('Mumbai'), findsWidgets);
+    expect(find.text('Kolkata'), findsOneWidget);
+    expect(find.text('Ahmedabad'), findsOneWidget);
 
-    // Select Bengaluru from the dropdown menu
+    // Select Bengaluru from the sheet
     await tester.tap(find.text('Bengaluru').last);
+    await tester.pumpAndSettle();
+
+    // Sheet closes and header updates
+    expect(find.text('Select Your City'), findsNothing);
+    expect(find.text('Bengaluru'), findsWidgets);
+  });
+
+  testWidgets('Logged-in location pill opens Saved addresses dropdown with Add new address', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await StorageService.setLoggedOut(false);
+    final authProvider = AuthProvider();
+    authProvider.setUser(AuthProvider.defaultCustomer);
+
+    await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Add new address'), findsNothing);
+    await tester.tap(find.text('Hyderabad'));
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Dropdown closes and header updates
-    expect(find.text('Select Service City'), findsNothing);
-    expect(find.text('Bengaluru'), findsWidgets);
+    expect(find.text('Add new address'), findsOneWidget);
+    expect(find.text('Saved addresses'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
   });
 
   testWidgets('Logging out from ProfileScreen navigates to MainNavigationScreen and displays guest view', (tester) async {

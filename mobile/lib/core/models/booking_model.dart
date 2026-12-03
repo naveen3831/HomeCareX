@@ -8,6 +8,13 @@ class BookingModel {
   final String? partnerName;
   final String? partnerPhone;
   final String? startOtp;
+  final String? paymentStatus;
+  final String? paymentMethod;
+
+  bool get isPaid {
+    final ps = (paymentStatus ?? '').toLowerCase().trim();
+    return ps == 'paid' || ps == 'captured' || status.toLowerCase().trim() == 'completed';
+  }
 
   BookingModel({
     required this.id,
@@ -19,7 +26,29 @@ class BookingModel {
     this.partnerName,
     this.partnerPhone,
     this.startOtp,
+    this.paymentStatus,
+    this.paymentMethod,
   });
+
+  BookingModel copyWith({
+    String? status,
+    String? paymentStatus,
+    String? paymentMethod,
+  }) {
+    return BookingModel(
+      id: id,
+      serviceTitle: serviceTitle,
+      amount: amount,
+      status: status ?? this.status,
+      scheduledAt: scheduledAt,
+      address: address,
+      partnerName: partnerName,
+      partnerPhone: partnerPhone,
+      startOtp: startOtp,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+    );
+  }
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
     DateTime date = DateTime.now();
@@ -87,10 +116,24 @@ class BookingModel {
     if (partnerName == null && json['partner'] is Map) {
       partnerName = json['partner']['name']?.toString();
     }
+    if (partnerName == null && json['partnerId'] is Map) {
+      final pMap = json['partnerId'] as Map;
+      partnerName = pMap['name']?.toString();
+      if ((partnerName == null || partnerName.trim().isEmpty) && pMap['userId'] is Map) {
+        partnerName = pMap['userId']['name']?.toString();
+      }
+    }
 
     String? partnerPhone = json['partnerPhone']?.toString();
     if (partnerPhone == null && json['partner'] is Map) {
       partnerPhone = json['partner']['phone']?.toString();
+    }
+    if (partnerPhone == null && json['partnerId'] is Map) {
+      final pMap = json['partnerId'] as Map;
+      partnerPhone = pMap['phone']?.toString();
+      if ((partnerPhone == null || partnerPhone.trim().isEmpty) && pMap['userId'] is Map) {
+        partnerPhone = pMap['userId']['phone']?.toString();
+      }
     }
 
     String? startOtp = json['startOtp']?.toString();
@@ -98,6 +141,20 @@ class BookingModel {
       startOtp = json['otpCodes']['start']?.toString();
     } else if (startOtp == null && json['otp'] is Map) {
       startOtp = json['otp']['code']?.toString();
+    }
+
+    String? paymentStatus = json['paymentStatus']?.toString();
+    if (paymentStatus == null && json['paymentDetails'] is Map) {
+      paymentStatus = json['paymentDetails']['status']?.toString();
+    } else if (paymentStatus == null && json['payment'] is Map) {
+      paymentStatus = json['payment']['status']?.toString();
+    }
+
+    String? paymentMethod = json['paymentMethod']?.toString();
+    if (paymentMethod == null && json['paymentDetails'] is Map) {
+      paymentMethod = json['paymentDetails']['method']?.toString();
+    } else if (paymentMethod == null && json['payment'] is Map) {
+      paymentMethod = json['payment']['method']?.toString();
     }
 
     return BookingModel(
@@ -110,6 +167,8 @@ class BookingModel {
       partnerName: partnerName,
       partnerPhone: partnerPhone,
       startOtp: startOtp,
+      paymentStatus: paymentStatus,
+      paymentMethod: paymentMethod,
     );
   }
 
@@ -124,6 +183,8 @@ class BookingModel {
       if (partnerName != null) 'partnerName': partnerName,
       if (partnerPhone != null) 'partnerPhone': partnerPhone,
       if (startOtp != null) 'startOtp': startOtp,
+      if (paymentStatus != null) 'paymentStatus': paymentStatus,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
     };
   }
 }
