@@ -8,6 +8,7 @@ import '../../providers/booking_provider.dart';
 import '../catalog/services_screen.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
+import 'booking_details_screen.dart';
 import 'booking_tracking_screen.dart';
 
 class BookingsScreen extends StatefulWidget {
@@ -894,50 +895,90 @@ class _BookingsScreenState extends State<BookingsScreen> {
 
           const SizedBox(height: 12),
 
-          // Bottom Action Row
+          // Bottom Action Row: View Details + Track
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  b.address,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => BookingDetailsScreen(booking: b)),
+                    );
+                  },
+                  icon: const Icon(Icons.visibility_outlined, size: 15),
+                  label: const Text(
+                    'View Details',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF0F172A),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => BookingTrackingScreen(booking: b)),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
-                  decoration: BoxDecoration(
-                    color: AppColors.brand,
-                    borderRadius: BorderRadius.circular(16),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => BookingTrackingScreen(booking: b)),
+                    );
+                  },
+                  icon: const Icon(Icons.location_on_outlined, size: 15),
+                  label: const Text(
+                    'Track',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.navigation_rounded, size: 13, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        'Track',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEEF2FF),
+                    foregroundColor: const Color(0xFF4338CA),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
               ),
             ],
           ),
+          if (b.status.toLowerCase() != 'completed' && b.status.toLowerCase() != 'cancelled') ...[
+            const Divider(height: 20, color: Color(0xFFF1F5F9)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Cash on service · ₹${b.amount.round()} due',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Opening payment for ₹${b.amount.round()}...'),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text(
+                    'Pay now',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
