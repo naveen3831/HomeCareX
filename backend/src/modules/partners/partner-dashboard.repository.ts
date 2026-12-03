@@ -17,11 +17,20 @@ export const partnerDashboardRepository = {
     return PartnerModel.findOne({ userId }).select('ratingAvg stats services categories skills').lean();
   },
 
-  /** Offers still open for this partner. */
+  /** Offers still open for this partner, including admin-assigned jobs awaiting acceptance. */
   countOpenOffers(partnerId: Types.ObjectId, now: Date) {
     return BookingModel.countDocuments({
-      status: 'searching_for_partner',
-      offers: { $elemMatch: { partnerId, response: 'pending', expiresAt: { $gt: now } } },
+      $or: [
+        {
+          status: 'searching_for_partner',
+          offers: { $elemMatch: { partnerId, response: 'pending', expiresAt: { $gt: now } } },
+        },
+        {
+          partnerId,
+          status: 'assigned',
+          offers: { $not: { $elemMatch: { partnerId, response: 'accepted' } } },
+        },
+      ],
     });
   },
 
