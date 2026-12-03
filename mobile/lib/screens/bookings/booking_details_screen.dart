@@ -607,9 +607,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         ],
                       ),
                     ),
-                    if (booking.amount > 0 ||
-                        (booking.startOtp != null &&
-                            booking.startOtp!.isNotEmpty)) ...[
+                    const SizedBox(height: 12),
+                    // Details tab: Price Details card
+                    _buildPriceDetailsCard(booking),
+                    if (booking.startOtp != null &&
+                        booking.startOtp!.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(16),
@@ -618,25 +620,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: const Color(0xFFE2E8F0)),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (booking.amount > 0)
-                              _buildDetailItem(
-                                'Total Amount',
-                                '₹${booking.amount.round()}',
-                              ),
-                            if (booking.amount > 0 &&
-                                booking.startOtp != null &&
-                                booking.startOtp!.isNotEmpty)
-                              const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                            if (booking.startOtp != null &&
-                                booking.startOtp!.isNotEmpty)
-                              _buildDetailItem(
-                                'Service Start PIN',
-                                booking.startOtp!,
-                              ),
-                          ],
+                        child: _buildDetailItem(
+                          'Service Start PIN',
+                          booking.startOtp!,
                         ),
                       ),
                     ],
@@ -765,6 +751,102 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPriceDetailsCard(BookingModel booking) {
+    final int total = booking.amount.round();
+    final int platformFee = total > 29 ? 29 : 0;
+    final int taxable = (total - platformFee).clamp(0, total);
+    final int servicePrice = taxable > 0 ? (taxable / 1.18).round() : 0;
+    final int tax = (taxable - servicePrice).clamp(0, taxable);
+    final numFmt = NumberFormat('#,##0');
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.receipt_long_outlined,
+                size: 16,
+                color: Color(0xFF4F46E5),
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Price Details',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _buildPriceRow('Service Price', '₹${numFmt.format(servicePrice)}'),
+          const SizedBox(height: 8),
+          _buildPriceRow('Platform Fee', '₹${numFmt.format(platformFee)}'),
+          const SizedBox(height: 8),
+          _buildPriceRow('Tax', '₹${numFmt.format(tax)}'),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F3FF),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Total Amount',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF312E81),
+                  ),
+                ),
+                Text(
+                  '₹${numFmt.format(total)}',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF4338CA),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPriceRow(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
           ),
         ),
       ],
