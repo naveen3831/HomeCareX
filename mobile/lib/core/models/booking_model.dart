@@ -116,10 +116,24 @@ class BookingModel {
     if (partnerName == null && json['partner'] is Map) {
       partnerName = json['partner']['name']?.toString();
     }
+    if (partnerName == null && json['partnerId'] is Map) {
+      final pMap = json['partnerId'] as Map;
+      partnerName = pMap['name']?.toString();
+      if ((partnerName == null || partnerName.trim().isEmpty) && pMap['userId'] is Map) {
+        partnerName = pMap['userId']['name']?.toString();
+      }
+    }
 
     String? partnerPhone = json['partnerPhone']?.toString();
     if (partnerPhone == null && json['partner'] is Map) {
       partnerPhone = json['partner']['phone']?.toString();
+    }
+    if (partnerPhone == null && json['partnerId'] is Map) {
+      final pMap = json['partnerId'] as Map;
+      partnerPhone = pMap['phone']?.toString();
+      if ((partnerPhone == null || partnerPhone.trim().isEmpty) && pMap['userId'] is Map) {
+        partnerPhone = pMap['userId']['phone']?.toString();
+      }
     }
 
     String? startOtp = json['startOtp']?.toString();

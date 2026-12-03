@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/cart_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/booking_provider.dart';
 import 'home/home_screen.dart';
 import 'catalog/categories_screen.dart';
 import 'catalog/services_screen.dart';
@@ -41,6 +42,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         _currentIndex = index;
         _visited[index] = true;
       });
+      if (index == 3 && context.read<AuthProvider>().isAuthenticated) {
+        context.read<BookingProvider>().fetchBookings();
+      }
     }
   }
 

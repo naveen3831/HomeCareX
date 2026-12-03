@@ -111,8 +111,6 @@ class BookingProvider extends ChangeNotifier {
       status: 'confirmed',
       scheduledAt: scheduledDate,
       address: address,
-      partnerName: 'Priya Sharma (Assigned)',
-      partnerPhone: '+91 98765 43210',
       startOtp: (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString(),
     );
 
