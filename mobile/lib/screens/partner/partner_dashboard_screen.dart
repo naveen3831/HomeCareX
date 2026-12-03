@@ -963,70 +963,264 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     );
   }
 
+  String _extractJobServiceName(Map<String, dynamic> job) {
+    final s = job['service'];
+    if (s is Map && s['name'] != null) {
+      return s['name'].toString();
+    }
+    return (s ?? job['serviceName'] ?? 'Service').toString();
+  }
+
+  String _formatJobSchedule(Map<String, dynamic> job) {
+    final raw = (job['scheduledAt'] ?? job['date'] ?? '').toString();
+    final slot = (job['slot'] ?? '').toString();
+    if (raw.isEmpty) return slot.isNotEmpty ? slot : 'Scheduled';
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return slot.isNotEmpty ? '$raw, $slot' : raw;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(dt.year, dt.month, dt.day);
+    final diffDays = target.difference(today).inDays;
+
+    final String dayLabel;
+    if (diffDays == 0) {
+      dayLabel = 'Today';
+    } else if (diffDays == 1) {
+      dayLabel = 'Tomorrow';
+    } else {
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      dayLabel = '${dt.day} ${months[dt.month - 1]}';
+    }
+
+    final hour24 = dt.hour;
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final period = hour24 >= 12 ? 'pm' : 'am';
+    final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+    return '$dayLabel, $hour12:$minute $period';
+  }
+
+  String? _resolveJobImageUrl(Map<String, dynamic> job) {
+    final raw = (job['imageUrl'] ?? job['image'] ?? '').toString().trim();
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    final origin = ApiConstants.baseUrl.replaceFirst(RegExp(r'/api/v1/?$'), '');
+    return raw.startsWith('/') ? '$origin$raw' : '$origin/$raw';
+  }
+
+  ({String label, Color bg, Color fg}) _jobStatusStyle(String rawStatus) {
+    switch (rawStatus.trim().toLowerCase()) {
+      case 'assigned':
+      case 'confirmed':
+        return (
+          label: 'Upcoming',
+          bg: const Color(0xFFEFF6FF),
+          fg: const Color(0xFF1D4ED8),
+        );
+      case 'en_route':
+        return (
+          label: 'En Route',
+          bg: const Color(0xFFFFF7ED),
+          fg: const Color(0xFFC2410C),
+        );
+      case 'arrived':
+        return (
+          label: 'Arrived',
+          bg: const Color(0xFFFEF3C7),
+          fg: const Color(0xFFB45309),
+        );
+      case 'in_progress':
+      case 'started':
+        return (
+          label: 'In Progress',
+          bg: const Color(0xFFEEF2FF),
+          fg: const Color(0xFF4338CA),
+        );
+      case 'completed':
+      case 'rated':
+        return (
+          label: 'Completed',
+          bg: const Color(0xFFECFDF5),
+          fg: const Color(0xFF047857),
+        );
+      default:
+        return (
+          label: rawStatus.isEmpty
+              ? 'Upcoming'
+              : rawStatus.replaceAll('_', ' '),
+          bg: const Color(0xFFF1F5F9),
+          fg: const Color(0xFF475569),
+        );
+    }
+  }
+
   Widget _buildJobListTile(Map<String, dynamic> job) {
-    final service = (job['service'] ?? job['serviceName'] ?? 'Service').toString();
+    final service = _extractJobServiceName(job);
     final customer = (job['customer'] ?? job['customerName'] ?? 'Customer').toString();
     final location = (job['location'] ?? job['address'] ?? '').toString();
     final amount = _numVal(job['amount'] ?? job['partnerEarning']);
     final status = (job['status'] ?? '').toString();
+    final scheduleText = _formatJobSchedule(job);
+    final imageUrl = _resolveJobImageUrl(job);
+    final badge = _jobStatusStyle(status);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: 68,
+              height: 68,
               color: const Color(0xFFEEF2FF),
-              borderRadius: BorderRadius.circular(10),
+              child: imageUrl != null
+                  ? Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.work_outline_rounded,
+                        color: Color(0xFF4338CA),
+                        size: 26,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.work_outline_rounded,
+                      color: Color(0xFF4338CA),
+                      size: 26,
+                    ),
             ),
-            child: const Icon(Icons.work_outline_rounded, color: Color(0xFF4338CA), size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  service,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        service,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    if (amount > 0) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        _formatInr(amount),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4338CA),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 13,
+                      color: Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        scheduleText,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (location.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.location_on_outlined,
+                          size: 13,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          location,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ],
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.person_outline_rounded,
+                      size: 13,
+                      color: Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        customer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  location.isNotEmpty ? '$customer • $location' : customer,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                ),
-                if (status.isNotEmpty)
-                  Text(
-                    status.replaceAll('_', ' ').toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 10,
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: badge.bg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badge.label,
+                    style: TextStyle(
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF059669),
+                      color: badge.fg,
                     ),
                   ),
+                ),
               ],
             ),
           ),
-          if (amount > 0)
-            Text(
-              _formatInr(amount),
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
-              ),
-            ),
         ],
       ),
     );
@@ -1052,7 +1246,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     final q = _jobsSearchQuery.trim().toLowerCase();
     final currentList = rawList.where((j) {
       if (q.isEmpty) return true;
-      final service = (j['service'] ?? j['serviceName'] ?? '').toString().toLowerCase();
+      final service = _extractJobServiceName(j).toLowerCase();
       final customer = (j['customer'] ?? j['customerName'] ?? '').toString().toLowerCase();
       final id = (j['id'] ?? j['_id'] ?? '').toString().toLowerCase();
       return service.contains(q) || customer.contains(q) || id.contains(q);
