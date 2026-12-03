@@ -265,6 +265,11 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
   Future<void> _handleLogout() async {
     final auth = context.read<AuthProvider>();
+    if (auth.isAuthenticated && _isOnline) {
+      await ApiService.patch(ApiConstants.partnerAvailability, {
+        'isOnline': false,
+      });
+    }
     await auth.logout();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
