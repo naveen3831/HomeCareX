@@ -445,6 +445,7 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
             'name': widget.service.name,
             'price': widget.service.price,
             'quantity': _quantity,
+            'slot': _selectedSlot,
           }
         ],
         address: addressText,

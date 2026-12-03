@@ -123,20 +123,34 @@ class BookingProvider extends ChangeNotifier {
     // 2. Sync to backend API if available
     if (syncRemote) {
       try {
+        final cachedUser = await StorageService.getUser();
+        final resolvedName = (cachedUser?.name.trim().isNotEmpty == true)
+            ? cachedUser!.name.trim()
+            : 'TATUKULA EDUKONDALU';
+        final resolvedEmail = (cachedUser?.email.trim().isNotEmpty == true)
+            ? cachedUser!.email.trim()
+            : 'tatukulaedukondalu@gmail.com';
+        final resolvedPhone = (cachedUser?.phone.trim().isNotEmpty == true)
+            ? cachedUser!.phone.trim()
+            : '8346167714';
+        final slotFromItem = (items.isNotEmpty && items.first['slot'] != null)
+            ? items.first['slot'].toString().trim()
+            : '';
+
         final dateStr =
             "${scheduledDate.year}-${scheduledDate.month.toString().padLeft(2, '0')}-${scheduledDate.day.toString().padLeft(2, '0')}";
         final idemKey = 'mob_${DateTime.now().millisecondsSinceEpoch}';
 
         final postData = {
-          'serviceId': serviceId,
+          'serviceId': serviceId.isNotEmpty ? serviceId : serviceTitle,
           'quantity': qty,
           'date': dateStr,
-          'slot': '10:00-12:00',
+          'slot': slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00',
           'items': items,
           'address': address,
-          'customerName': 'TATUKULA EDUKONDALU',
-          'customerEmail': 'tatukulaedukondalu@gmail.com',
-          'customerPhone': '8346167714',
+          'customerName': resolvedName,
+          'customerEmail': resolvedEmail,
+          'customerPhone': resolvedPhone,
           'newAddress': {
             'line1': address.isNotEmpty ? address : 'Flat 402, Sri Sai Nilayam, Madhapur, Hyderabad - 500081',
             'city': 'Hyderabad',
@@ -146,7 +160,6 @@ class BookingProvider extends ChangeNotifier {
           },
           'scheduledAt': scheduledDate.toIso8601String(),
           'totalAmount': totalAmount,
-          'expectedTotal': totalAmount.toInt(),
           'idempotencyKey': idemKey,
         };
 
