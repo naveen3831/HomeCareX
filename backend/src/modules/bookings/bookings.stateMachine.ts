@@ -21,8 +21,9 @@ export const TRANSITIONS: Record<
 > = {
   // Customer checkout:
   // payment hold -> confirmed -> matching.
-    pending_payment: {
+  pending_payment: {
     confirmed: ['system'],
+    assigned: ['admin'],
     cancelled_by_customer: [
       'customer',
       'admin',
@@ -42,6 +43,7 @@ export const TRANSITIONS: Record<
   },
   created: {
     searching_for_partner: ['system'],
+    assigned: ['admin'],
     cancelled_by_customer: [
       'customer',
       'admin',
