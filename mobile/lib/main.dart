@@ -29,24 +29,47 @@ void main() async {
 
   // 3. Graceful fallback widget instead of gray/red crash screen
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return const Material(
+    debugPrint('[HomeCareX ErrorWidget] ${details.exceptionAsString()}');
+    return Material(
       color: AppColors.canvas,
       child: Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.refresh_rounded, size: 40, color: AppColors.brand),
-              SizedBox(height: 12),
-              Text(
+              const Icon(Icons.refresh_rounded, size: 40, color: AppColors.brand),
+              const SizedBox(height: 12),
+              const Text(
                 'HomeCareX',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.text),
               ),
-              SizedBox(height: 6),
-              Text(
-                'Refreshing content...',
+              const SizedBox(height: 6),
+              const Text(
+                'Something went wrong while loading this view.',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: AppColors.muted),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  final nav = HomeCareXApp.navigatorKey.currentState;
+                  if (nav == null) return;
+                  if (nav.canPop()) {
+                    nav.pop();
+                  } else {
+                    nav.pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => const SplashScreen()),
+                      (route) => false,
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.brand,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Reload'),
               ),
             ],
           ),
