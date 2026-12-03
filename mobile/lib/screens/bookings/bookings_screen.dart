@@ -28,7 +28,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   String _activeTab = 'upcoming'; // 'upcoming', 'live', 'overdue', 'completed', 'cancelled'
   String _searchQuery = '';
   late final TextEditingController _searchController;
-  String _sortBy = 'soonest'; // 'soonest', 'latest', 'amount_desc', 'amount_asc'
+  String _sortBy = 'newest'; // 'newest', 'soonest', 'latest', 'amount_desc', 'amount_asc'
   final Set<String> _paidBookingIds = {};
 
   final List<Map<String, String>> _tabs = const [
@@ -188,8 +188,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
                       ),
                       TextButton(
                         onPressed: () {
-                          setModalState(() => _sortBy = 'soonest');
-                          setState(() => _sortBy = 'soonest');
+                          setModalState(() => _sortBy = 'newest');
+                          setState(() => _sortBy = 'newest');
                         },
                         child: const Text('Reset', style: TextStyle(color: AppColors.brand)),
                       ),
@@ -201,6 +201,10 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     spacing: 8,
                     runSpacing: 10,
                     children: [
+                      _buildSortChip('Newest First', _sortBy == 'newest', () {
+                        setModalState(() => _sortBy = 'newest');
+                        setState(() => _sortBy = 'newest');
+                      }),
                       _buildSortChip('Soonest First', _sortBy == 'soonest', () {
                         setModalState(() => _sortBy = 'soonest');
                         setState(() => _sortBy = 'soonest');
@@ -283,7 +287,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
 
     final bookingProv = context.watch<BookingProvider>();
     final filteredBookings = _getFilteredBookings(bookingProv.bookings);
-    final hasActiveFilter = _sortBy != 'soonest';
+    final hasActiveFilter = _sortBy != 'newest';
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFC),
