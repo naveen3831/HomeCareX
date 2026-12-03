@@ -8,6 +8,7 @@ import '../../providers/booking_provider.dart';
 import '../catalog/services_screen.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
+import '../payments/razorpay_test_checkout_sheet.dart';
 import 'booking_details_screen.dart';
 import 'booking_tracking_screen.dart';
 
@@ -28,6 +29,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   String _searchQuery = '';
   late final TextEditingController _searchController;
   String _sortBy = 'soonest'; // 'soonest', 'latest', 'amount_desc', 'amount_asc'
+  final Set<String> _paidBookingIds = {};
 
   final List<Map<String, String>> _tabs = const [
     {'id': 'upcoming', 'label': 'Upcoming'},
@@ -944,40 +946,73 @@ class _BookingsScreenState extends State<BookingsScreen> {
           ),
           if (b.status.toLowerCase() != 'completed' && b.status.toLowerCase() != 'cancelled') ...[
             const Divider(height: 20, color: Color(0xFFF1F5F9)),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Cash on service · ₹${b.amount.round()} due',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
+            if (_paidBookingIds.contains(b.id))
+              const Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF15803D)),
+                  SizedBox(width: 6),
+                  Text(
+                    'Paid via Razorpay',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF15803D),
+                    ),
                   ),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Opening payment for ₹${b.amount.round()}...'),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    minimumSize: Size.zero,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ],
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Cash on service · ₹${b.amount.round()} due',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                    ),
                   ),
-                  child: const Text(
-                    'Pay now',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final result = await RazorpayTestCheckoutSheet.show(
+                        context: context,
+                        amount: b.amount,
+                        serviceName: b.serviceTitle,
+                      );
+                      if (!mounted) return;
+                      if (result != null && result.success) {
+                        setState(() => _paidBookingIds.add(b.id));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Payment successful (${result.paymentId ?? 'Razorpay'}).'),
+                            backgroundColor: const Color(0xFF15803D),
+                          ),
+                        );
+                      } else if (result != null && !result.isCancelled) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Payment failed. Please try again.'),
+                            backgroundColor: Color(0xFFDC2626),
+                          ),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      minimumSize: Size.zero,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text(
+                      'Pay now',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ],
       ),
