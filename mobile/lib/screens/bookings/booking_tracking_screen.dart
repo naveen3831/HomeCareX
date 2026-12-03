@@ -13,6 +13,30 @@ class BookingTrackingScreen extends StatefulWidget {
 
 class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
   double _zoom = 1.0;
+  bool _showChat = false;
+  final TextEditingController _chatController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final List<Map<String, dynamic>> _chatMessages = [];
+
+  @override
+  void dispose() {
+    _chatController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _sendChatMessage() {
+    final text = _chatController.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _chatMessages.add({
+        'text': text,
+        'isMe': true,
+        'time': DateFormat('h:mm a').format(DateTime.now()),
+      });
+      _chatController.clear();
+    });
+  }
 
   String _formatStatusLabel(String raw) {
     final s = raw.trim().toLowerCase();
@@ -209,6 +233,7 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
             // Body
             Expanded(
               child: ListView(
+                controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
                   Text(
@@ -557,9 +582,18 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
                                 bgColor: const Color(0xFFEEF2FF),
                                 fgColor: const Color(0xFF4338CA),
                                 onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Chat with $partnerName')),
-                                  );
+                                  setState(() => _showChat = !_showChat);
+                                  if (_showChat) {
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      if (_scrollController.hasClients) {
+                                        _scrollController.animateTo(
+                                          _scrollController.position.maxScrollExtent,
+                                          duration: const Duration(milliseconds: 250),
+                                          curve: Curves.easeOut,
+                                        );
+                                      }
+                                    });
+                                  }
                                 },
                               ),
                             ),
@@ -710,6 +744,10 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
                     booking.status,
                     bookedAtText,
                   ),
+                  if (_showChat) ...[
+                    const SizedBox(height: 14),
+                    _buildChatWithPartnerCard(),
+                  ],
                   const SizedBox(height: 14),
                   // Bottom Live Location Info Card
                   Container(
@@ -771,6 +809,198 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildChatWithPartnerCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 16,
+                  color: Color(0xFF4F46E5),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Chat with Partner',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: () => setState(() => _showChat = false),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: Color(0xFF64748B),
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 150, maxHeight: 220),
+            padding: const EdgeInsets.all(16),
+            child: _chatMessages.isEmpty
+                ? const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'No messages yet',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Say hello to the partner, or ask when they will arrive.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: _chatMessages.length,
+                    itemBuilder: (ctx, idx) {
+                      final msg = _chatMessages[idx];
+                      final isMe = msg['isMe'] == true;
+                      return Align(
+                        alignment: isMe
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isMe
+                                ? const Color(0xFF4F46E5)
+                                : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            msg['text'].toString(),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: isMe
+                                  ? Colors.white
+                                  : const Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Voice message ready')),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.mic_none_rounded,
+                    size: 20,
+                    color: Color(0xFF64748B),
+                  ),
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _chatController,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _sendChatMessage(),
+                    decoration: InputDecoration(
+                      hintText: 'Type a message',
+                      hintStyle: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF94A3B8),
+                      ),
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(99),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(99),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(99),
+                        borderSide: const BorderSide(color: Color(0xFF4F46E5)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _chatController.text.trim().isNotEmpty
+                      ? _sendChatMessage
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    disabledBackgroundColor: const Color(0xFFA5B4FC),
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    minimumSize: Size.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  child: const Text(
+                    'Send',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
