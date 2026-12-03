@@ -3,6 +3,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../bookings/bookings_screen.dart';
+import '../main_navigation_screen.dart';
 
 class ReviewsScreen extends StatefulWidget {
   final int initialTab;
@@ -445,6 +446,59 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
               ],
             ),
           ),
+        ),
+      ),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 60,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildBottomNavBtn(0, 'Categories', Icons.grid_view_outlined),
+                _buildBottomNavBtn(1, 'Services', Icons.handyman_outlined),
+                _buildBottomNavBtn(2, 'Home', Icons.home_outlined),
+                _buildBottomNavBtn(3, 'My Bookings', Icons.calendar_month_outlined),
+                _buildBottomNavBtn(4, 'Profile', Icons.person_outline_rounded),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomNavBtn(int index, String label, IconData icon) {
+    return InkWell(
+      onTap: () {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => MainNavigationScreen(initialIndex: index),
+          ),
+          (route) => false,
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: const Color(0xFF64748B)),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ],
         ),
       ),
     );
