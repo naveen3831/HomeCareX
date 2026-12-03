@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
+import '../auth/login_screen.dart';
+import '../main_navigation_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../partner/partner_onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -49,14 +53,37 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
       if (!mounted) return;
 
-      // Trigger auth check in background without blocking the UI transition
       final auth = context.read<AuthProvider>();
-      auth.checkAuth(); // Non-blocking background call
+      final token = await StorageService.getToken();
+      final isLoggedOut = await StorageService.isLoggedOut();
+      final cachedUser = await StorageService.getUser();
+      final onboardingDone = await StorageService.isOnboardingCompleted();
 
       if (!mounted) return;
 
+      if (token != null &&
+          token.isNotEmpty &&
+          !isLoggedOut &&
+          cachedUser != null) {
+        auth.setUser(cachedUser);
+        auth.checkAuth(); // Non-blocking background refresh
+        final isPartner = cachedUser.role.toLowerCase() == 'partner';
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => isPartner
+                ? const PartnerOnboardingScreen()
+                : const MainNavigationScreen(),
+          ),
+        );
+        return;
+      }
+
+      auth.checkAuth(); // Non-blocking background call
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        MaterialPageRoute(
+          builder: (_) =>
+              onboardingDone ? const LoginScreen() : const OnboardingScreen(),
+        ),
       );
     } catch (e) {
       debugPrint('[SplashScreen] Bootstrap error: $e');
