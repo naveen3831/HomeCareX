@@ -86,17 +86,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             children: [
               const Spacer(flex: 2),
 
-              // Animated Logo Icon
+              // Animated Brand Logo
               ScaleTransition(
                 scale: _scaleAnimation,
                 child: FadeTransition(
                   opacity: _fadeAnimation,
                   child: Container(
-                    width: 96,
-                    height: 96,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.2),
@@ -105,8 +104,12 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         ),
                       ],
                     ),
-                    child: const Center(
-                      child: Icon(
+                    child: Image.asset(
+                      'assets/images/logo.png',
+                      height: 48,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'HomeCareX Logo',
+                      errorBuilder: (_, __, ___) => const Icon(
                         Icons.home_repair_service_rounded,
                         color: AppColors.brand,
                         size: 52,
