@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,141 @@ class InvoiceReceiptScreen extends StatelessWidget {
   final BookingModel booking;
 
   const InvoiceReceiptScreen({super.key, required this.booking});
+
+  Future<void> _downloadInvoiceFile(
+    BuildContext context, {
+    required String shortId,
+    required String receiptNo,
+    required String dateStr,
+    required String timeRange,
+    required String customerName,
+    required String customerEmail,
+    required String customerPhone,
+    required String partnerName,
+    required String partnerPhone,
+    required int servicePrice,
+    required int platformFee,
+    required int tax,
+    required int total,
+  }) async {
+    const esc = HtmlEscape();
+    final statusText = booking.isPaid ? 'PAID' : 'PENDING';
+    final methodText = booking.isPaid
+        ? (booking.paymentMethod ?? 'Razorpay')
+        : 'Pay after service';
+    final txId = booking.isPaid
+        ? 'pay_${shortId.replaceAll('-', '').toLowerCase()}'
+        : 'Pending';
+    final numFmt = NumberFormat('#,##0');
+
+    final html = '''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Invoice INV-$shortId</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; margin: 0; padding: 24px; color: #0f172a; }
+  .card { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #e2e8f0; padding-bottom: 18px; }
+  .brand { font-size: 20px; font-weight: 800; color: #4338ca; }
+  .sub { font-size: 12px; color: #64748b; margin-top: 4px; }
+  .badge { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: ${booking.isPaid ? '#dcfce7' : '#fef3c7'}; color: ${booking.isPaid ? '#15803d' : '#b45309'}; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 18px 0; border-bottom: 1px solid #e2e8f0; }
+  .sec-title { font-size: 11px; font-weight: 800; color: #4338ca; letter-spacing: 0.5px; margin-bottom: 10px; }
+  .lbl { font-size: 10px; color: #64748b; margin-top: 8px; }
+  .val { font-size: 13px; font-weight: 600; color: #0f172a; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  th { text-align: left; font-size: 11px; color: #64748b; padding: 8px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+  th:last-child, td:last-child { text-align: right; }
+  td { padding: 10px 0; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+  .total-row { display: flex; justify-content: space-between; background: #f5f3ff; border-top: 2px solid #4f46e5; padding: 12px 14px; border-radius: 8px; margin-top: 14px; font-weight: 800; }
+  .footer { margin-top: 20px; font-size: 12px; color: #475569; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="header">
+    <div><div class="brand">HOMECAREX</div><div class="sub">Home Services &amp; Care</div></div>
+    <div style="text-align:right">
+      <div style="font-size:18px;font-weight:800">Payment Receipt</div>
+      <div class="sub">Invoice No: INV-${esc.convert(shortId)}</div>
+      <div class="sub">Receipt No: ${esc.convert(receiptNo)}</div>
+      <div class="sub">Date: ${esc.convert(dateStr)}</div>
+      <span class="badge">$statusText</span>
+    </div>
+  </div>
+  <div class="grid">
+    <div>
+      <div class="sec-title">CUSTOMER</div>
+      <div class="lbl">NAME</div><div class="val">${esc.convert(customerName)}</div>
+      <div class="lbl">EMAIL</div><div class="val">${esc.convert(customerEmail)}</div>
+      <div class="lbl">PHONE</div><div class="val">${esc.convert(customerPhone)}</div>
+      <div class="lbl">SERVICE ADDRESS</div><div class="val">${esc.convert(booking.address)}</div>
+    </div>
+    <div>
+      <div class="sec-title">BOOKING</div>
+      <div class="lbl">SERVICE</div><div class="val">${esc.convert(booking.serviceTitle)}</div>
+      <div class="lbl">PARTNER</div><div class="val">${esc.convert(partnerName)}</div>
+      <div class="lbl">PARTNER PHONE</div><div class="val">${esc.convert(partnerPhone)}</div>
+      <div class="lbl">BOOKING ID</div><div class="val">${esc.convert(shortId)}</div>
+      <div class="lbl">SERVICE DATE</div><div class="val">${esc.convert(dateStr)}</div>
+      <div class="lbl">TIME</div><div class="val">${esc.convert(timeRange)}</div>
+    </div>
+  </div>
+  <div style="padding:16px 0">
+    <div class="sec-title">PAYMENT INFORMATION</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+      <div><div class="lbl">PAYMENT METHOD</div><div class="val">${esc.convert(methodText)}</div></div>
+      <div><div class="lbl">TRANSACTION ID</div><div class="val">${esc.convert(txId)}</div></div>
+      <div><div class="lbl">PAYMENT DATE</div><div class="val">${esc.convert(dateStr)}</div></div>
+      <div><div class="lbl">PAYMENT STATUS</div><div class="val">$statusText</div></div>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>DESCRIPTION</th><th>AMOUNT</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Service charge</strong><br><span class="sub">${esc.convert(booking.serviceTitle)} &mdash; &#8377;${numFmt.format(servicePrice)}.00</span></td><td>&#8377;${numFmt.format(servicePrice)}.00</td></tr>
+      <tr><td><strong>Subtotal</strong></td><td><strong>&#8377;${numFmt.format(servicePrice)}.00</strong></td></tr>
+      <tr><td>Convenience fee</td><td>&#8377;${numFmt.format(platformFee)}.00</td></tr>
+      <tr><td>GST</td><td>&#8377;${numFmt.format(tax)}.00</td></tr>
+    </tbody>
+  </table>
+  <div class="total-row">
+    <span>${booking.isPaid ? 'TOTAL PAID' : 'TOTAL DUE'}</span>
+    <span style="color:#4338ca">&#8377;${numFmt.format(total)}.00</span>
+  </div>
+  <div class="footer"><strong>Thank you for choosing HomeCareX.</strong><br>HomeCareX<br>Professional Home Services</div>
+</div>
+</body>
+</html>''';
+
+    final fileName = 'invoice-${shortId.toLowerCase()}.html';
+    String savedPath = fileName;
+    try {
+      Directory targetDir;
+      if (Platform.isAndroid && await Directory('/storage/emulated/0/Download').exists()) {
+        targetDir = Directory('/storage/emulated/0/Download');
+      } else {
+        targetDir = Directory.systemTemp;
+      }
+      final file = File('${targetDir.path}${Platform.pathSeparator}$fileName');
+      await file.writeAsString(html, flush: true);
+      savedPath = file.path;
+    } catch (_) {
+      final fallback = File('${Directory.systemTemp.path}${Platform.pathSeparator}$fileName');
+      await fallback.writeAsString(html, flush: true);
+      savedPath = fallback.path;
+    }
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Downloaded $fileName to $savedPath'),
+        backgroundColor: const Color(0xFF15803D),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,14 +215,22 @@ class InvoiceReceiptScreen extends StatelessWidget {
                   ),
                   const Spacer(),
                   IconButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Invoice INV-$shortId saved.'),
-                          backgroundColor: const Color(0xFF15803D),
-                        ),
-                      );
-                    },
+                    onPressed: () => _downloadInvoiceFile(
+                      context,
+                      shortId: shortId,
+                      receiptNo: receiptNo,
+                      dateStr: dateStr,
+                      timeRange: '$slotStart–$slotEnd',
+                      customerName: customerName,
+                      customerEmail: customerEmail,
+                      customerPhone: customerPhone,
+                      partnerName: partnerName,
+                      partnerPhone: partnerPhone,
+                      servicePrice: servicePrice,
+                      platformFee: platformFee,
+                      tax: tax,
+                      total: total,
+                    ),
                     icon: const Icon(
                       Icons.download_outlined,
                       size: 20,
