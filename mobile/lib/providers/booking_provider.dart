@@ -263,14 +263,40 @@ class BookingProvider extends ChangeNotifier {
     String bookingId, {
     String method = 'Razorpay',
   }) async {
-    final idx = _bookings.indexWhere((b) => b.id == bookingId);
-    if (idx != -1) {
-      _bookings[idx] = _bookings[idx].copyWith(
-        paymentStatus: 'paid',
-        paymentMethod: method,
-      );
-      await _persistBookings();
-      notifyListeners();
+    final isCod = method.toLowerCase() == 'cash' || method.toLowerCase() == 'cod';
+    if (!isCod) {
+      final idx = _bookings.indexWhere((b) => b.id == bookingId);
+      if (idx != -1) {
+        _bookings[idx] = _bookings[idx].copyWith(
+          paymentStatus: 'paid',
+          paymentMethod: method,
+        );
+        await _persistBookings();
+        notifyListeners();
+      }
+    }
+
+    if (syncRemote && !bookingId.startsWith('BK-')) {
+      try {
+        final endpoint = isCod ? '/payments/cod' : '/payments/test-simulate';
+        final body = isCod
+            ? <String, dynamic>{'bookingId': bookingId}
+            : <String, dynamic>{
+                'bookingId': bookingId,
+                'outcome': 'success',
+                'bank': 'CNRB',
+              };
+        final res = await ApiService.post(
+          endpoint,
+          body,
+          timeout: const Duration(seconds: 20),
+        );
+        if (res != null) {
+          await fetchBookings(silent: true);
+        }
+      } catch (e) {
+        debugPrint('[BookingProvider] markBookingPaid backend sync error: $e');
+      }
     }
   }
 }
