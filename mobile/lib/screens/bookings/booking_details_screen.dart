@@ -627,59 +627,264 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       ),
                     ],
                   ] else ...[
-                    // Actions tab
-                    Material(
-                      color: Colors.white,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
+                    // Actions tab: Payment Details card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        child: Column(
-                          children: [
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
-                                Icons.location_on_outlined,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.credit_card_outlined,
+                                size: 16,
                                 color: Color(0xFF4F46E5),
                               ),
-                              title: const Text(
-                                'Track Service Partner',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              SizedBox(width: 8),
+                              Text(
+                                'Payment Details',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute(
-                                    builder: (_) => BookingTrackingScreen(booking: booking),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _buildPriceRow('Payment Method', 'Pay after service'),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Payment Status',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: booking.status.toLowerCase() == 'completed'
+                                          ? const Color(0xFF15803D)
+                                          : const Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
-                                );
-                              },
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    booking.status.toLowerCase() == 'completed'
+                                        ? 'Paid'
+                                        : 'Payment pending',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF15803D),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          _buildPriceRow(
+                            'Payment Date',
+                            DateFormat('d MMM yyyy, hh:mm a').format(booking.scheduledAt),
+                          ),
+                          const Divider(height: 24, color: Color(0xFFF1F5F9)),
+                          InkWell(
+                            onTap: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Receipt for $shortId (₹${booking.amount.round()})'),
+                                ),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.receipt_outlined,
+                                    size: 16,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'View Payment Receipt',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF334155),
+                                    ),
+                                  ),
+                                  Spacer(),
+                                  Icon(
+                                    Icons.chevron_right,
+                                    size: 18,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
-                                Icons.support_agent_outlined,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Actions tab: Booking Actions card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.bolt_outlined,
+                                size: 17,
                                 color: Color(0xFF4F46E5),
                               ),
-                              title: const Text(
-                                'Need help with this booking?',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                              SizedBox(width: 6),
+                              Text(
+                                'Booking Actions',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Row(
+                                      children: [
+                                        Icon(
+                                          Icons.description_outlined,
+                                          size: 15,
+                                          color: Color(0xFF4F46E5),
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Invoice',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      'INV-$shortId',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  booking.status.toLowerCase() == 'completed'
+                                      ? 'Invoice ready for download.'
+                                      : 'Available once the payment is complete.',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Support request submitted.'),
+                                  SnackBar(
+                                    content: Text('Invoice INV-$shortId ready.'),
                                   ),
                                 );
                               },
+                              icon: const Icon(Icons.download_outlined, size: 17),
+                              label: const Text(
+                                'Download Invoice',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: booking.status.toLowerCase() == 'completed'
+                                    ? const Color(0xFF4F46E5)
+                                    : const Color(0xFFA5B4FC),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 8),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Preparing PDF for INV-$shortId...'),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.print_outlined,
+                                size: 15,
+                                color: Color(0xFF64748B),
+                              ),
+                              label: const Text(
+                                'Print / Save PDF',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
