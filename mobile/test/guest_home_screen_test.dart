@@ -191,6 +191,30 @@ void main() {
     expect(find.text('Bengaluru'), findsWidgets);
   });
 
+  testWidgets('Logged-in location pill opens Saved addresses dropdown with Add new address', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await StorageService.setLoggedOut(false);
+    final authProvider = AuthProvider();
+    authProvider.setUser(AuthProvider.defaultCustomer);
+
+    await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Add new address'), findsNothing);
+    await tester.tap(find.text('Hyderabad'));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Add new address'), findsOneWidget);
+    expect(find.text('Saved addresses'), findsOneWidget);
+    expect(find.text('Home'), findsWidgets);
+  });
+
   testWidgets('Logging out from ProfileScreen navigates to MainNavigationScreen and displays guest view', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
