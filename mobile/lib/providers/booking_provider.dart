@@ -135,15 +135,41 @@ class BookingProvider extends ChangeNotifier {
             ? items.first['slot'].toString().trim()
             : '';
 
+        final now = DateTime.now();
+        DateTime targetDate = scheduledDate;
+        String rawSlot = slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00';
+        String normalizedSlot = _normalizeBackendSlot(rawSlot);
+
+        final isToday = targetDate.year == now.year &&
+            targetDate.month == now.month &&
+            targetDate.day == now.day;
+        if (isToday) {
+          final slotHour = int.tryParse(normalizedSlot.substring(0, 2)) ?? 10;
+          if (slotHour <= now.hour) {
+            if (now.hour < 10) {
+              normalizedSlot = '10:00-12:00';
+            } else if (now.hour < 12) {
+              normalizedSlot = '12:00-14:00';
+            } else if (now.hour < 14) {
+              normalizedSlot = '14:00-16:00';
+            } else if (now.hour < 16) {
+              normalizedSlot = '16:00-18:00';
+            } else {
+              targetDate = DateTime(now.year, now.month, now.day + 1);
+              normalizedSlot = '10:00-12:00';
+            }
+          }
+        }
+
         final dateStr =
-            "${scheduledDate.year}-${scheduledDate.month.toString().padLeft(2, '0')}-${scheduledDate.day.toString().padLeft(2, '0')}";
+            "${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}";
         final idemKey = 'mob_${DateTime.now().millisecondsSinceEpoch}';
 
         final postData = {
           'serviceId': serviceId.isNotEmpty ? serviceId : serviceTitle,
           'quantity': qty,
           'date': dateStr,
-          'slot': slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00',
+          'slot': normalizedSlot,
           'items': items,
           'address': address,
           'customerName': resolvedName,
@@ -161,11 +187,27 @@ class BookingProvider extends ChangeNotifier {
           'idempotencyKey': idemKey,
         };
 
-        final res = await ApiService.post(
+        dynamic res = await ApiService.post(
           ApiConstants.bookings,
           postData,
           headers: {'Idempotency-Key': idemKey},
         );
+        if (res == null) {
+          // Retry with next day slot in case selected slot was already full/started
+          final tomorrow = DateTime.now().add(const Duration(days: 1));
+          final retryDate =
+              "${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}";
+          final retryKey = 'mob_retry_${DateTime.now().millisecondsSinceEpoch}';
+          final retryData = Map<String, dynamic>.from(postData)
+            ..['date'] = retryDate
+            ..['slot'] = '10:00-12:00'
+            ..['idempotencyKey'] = retryKey;
+          res = await ApiService.post(
+            ApiConstants.bookings,
+            retryData,
+            headers: {'Idempotency-Key': retryKey},
+          );
+        }
         if (res != null && res is Map) {
           final serverBooking = BookingModel.fromJson(Map<String, dynamic>.from(res));
           final idx = _bookings.indexWhere((b) => b.id == bookingId);
@@ -184,6 +226,29 @@ class BookingProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
     return true;
+  }
+
+  String _normalizeBackendSlot(String raw) {
+    final cleaned = raw.replaceAll(' ', '');
+    if (cleaned == '08:00-10:00' ||
+        cleaned == '10:00-12:00' ||
+        cleaned == '12:00-14:00' ||
+        cleaned == '14:00-16:00' ||
+        cleaned == '16:00-18:00') {
+      return cleaned;
+    }
+    if (raw.contains('08:') || raw.contains('09:')) return '08:00-10:00';
+    if (raw.contains('10:') || raw.contains('11:')) return '10:00-12:00';
+    if (raw.contains('12:') || raw.contains('01:') || raw.contains('13:')) {
+      return '12:00-14:00';
+    }
+    if (raw.contains('02:') || raw.contains('03:') || raw.contains('14:') || raw.contains('15:')) {
+      return '14:00-16:00';
+    }
+    if (raw.contains('04:') || raw.contains('05:') || raw.contains('16:') || raw.contains('17:')) {
+      return '16:00-18:00';
+    }
+    return '10:00-12:00';
   }
 
   Future<void> markBookingPaid(
