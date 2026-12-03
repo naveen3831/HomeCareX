@@ -1,238 +1,767 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_colors.dart';
+import 'package:intl/intl.dart';
 import '../../core/models/booking_model.dart';
 
-class BookingTrackingScreen extends StatelessWidget {
+class BookingTrackingScreen extends StatefulWidget {
   final BookingModel booking;
 
   const BookingTrackingScreen({super.key, required this.booking});
 
   @override
-  Widget build(BuildContext context) {
-    final stages = ['Confirmed', 'Partner Assigned', 'En Route', 'In Progress', 'Completed'];
-    int currentStage = 1;
-    if (booking.status == 'assigned') currentStage = 1;
-    if (booking.status == 'en_route') currentStage = 2;
-    if (booking.status == 'in_progress') currentStage = 3;
-    if (booking.status == 'completed') currentStage = 4;
+  State<BookingTrackingScreen> createState() => _BookingTrackingScreenState();
+}
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      appBar: AppBar(
-        title: const Text('Live Job Tracking', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16)),
-        backgroundColor: AppColors.panel,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
+  double _zoom = 1.0;
+
+  String _formatStatusLabel(String raw) {
+    final s = raw.trim().toLowerCase();
+    switch (s) {
+      case 'assigned':
+        return 'Assigned';
+      case 'en_route':
+        return 'En Route';
+      case 'arrived':
+        return 'Arrived';
+      case 'in_progress':
+        return 'In Progress';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      default:
+        return 'Confirmed';
+    }
+  }
+
+  String _slotHint(String raw) {
+    final s = raw.trim().toLowerCase();
+    switch (s) {
+      case 'en_route':
+        return 'Partner is on the way';
+      case 'arrived':
+        return 'Partner has arrived';
+      case 'in_progress':
+        return 'Service in progress';
+      case 'completed':
+        return 'Service completed';
+      default:
+        return 'Will set off before your slot';
+    }
+  }
+
+  void _showPartnerDetailsSheet(BuildContext context, String partnerName) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Status Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.line),
+            const Text(
+              'Booking & Partner Details',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Service: ${widget.booking.serviceTitle}',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Address: ${widget.booking.address}',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Partner: $partnerName',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            ),
+            if (widget.booking.startOtp != null &&
+                widget.booking.startOtp!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF7ED),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFED7AA)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Service Start PIN',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF9A3412),
+                      ),
+                    ),
+                    Text(
+                      widget.booking.startOtp!,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 2,
+                        color: Color(0xFF9A3412),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final booking = widget.booking;
+    final statusLabel = _formatStatusLabel(booking.status);
+    final isLive = booking.status.toLowerCase() == 'en_route' ||
+        booking.status.toLowerCase() == 'arrived';
+    final shortId = booking.id.length > 8
+        ? 'BK-${booking.id.substring(booking.id.length - 6).toUpperCase()}'
+        : (booking.id.isNotEmpty ? booking.id : 'BK-HCX01');
+    final bookedAtText = DateFormat('d MMM yyyy, hh:mm a').format(booking.scheduledAt);
+    final partnerName = (booking.partnerName != null && booking.partnerName!.trim().isNotEmpty)
+        ? booking.partnerName!.trim()
+        : 'Test Partner';
+    final partnerInitial = partnerName[0].toUpperCase();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Top Header
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              ),
+              child: Row(
                 children: [
+                  IconButton(
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      size: 21,
+                      color: Color(0xFF0F172A),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      booking.serviceTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.sensors_rounded,
+                          size: 13,
+                          color: Color(0xFF4F46E5),
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Live Tracking',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4F46E5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Body
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  Text(
+                    'Booking ID $shortId · Booked on $bookedAtText',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: Text(
-                          booking.serviceTitle,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.person_pin_circle_outlined,
+                              size: 13,
+                              color: Color(0xFF4F46E5),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              statusLabel,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4F46E5),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.brandSoft,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          booking.status.toUpperCase(),
-                          style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.bold, fontSize: 11),
+                      const SizedBox(width: 10),
+                      const Icon(
+                        Icons.schedule,
+                        size: 13,
+                        color: Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _slotHint(booking.status),
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Booking ID: #${booking.id.isNotEmpty ? booking.id.substring(booking.id.length - 8) : 'HCX-4082'}',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Start OTP Box (if assigned or in progress)
+                  const SizedBox(height: 14),
+                  // Map Card
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    height: 230,
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: AppColors.accentSoft,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Stack(
                       children: [
-                        const Expanded(
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _TrackingMapPainter(zoom: _zoom, isLive: isLive),
+                          ),
+                        ),
+                        // Top-left live status overlay pill
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.95),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFEEF2FF),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    isLive ? Icons.directions_bike : Icons.location_off_outlined,
+                                    size: 13,
+                                    color: const Color(0xFF4F46E5),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isLive
+                                          ? 'Partner on the way'
+                                          : 'Live location unavailable',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    Text(
+                                      isLive
+                                          ? 'Tracking partner GPS in real time'
+                                          : "Your partner hasn't set off yet.",
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Right zoom controls
+                        Positioned(
+                          top: 10,
+                          right: 10,
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Service Start PIN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.accentDark)),
-                              Text('Share this with partner upon arrival', style: TextStyle(fontSize: 11, color: AppColors.ink)),
+                              _buildMapCtrlBtn(
+                                Icons.my_location,
+                                () => setState(() => _zoom = 1.0),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildMapCtrlBtn(
+                                Icons.add,
+                                () => setState(() => _zoom = (_zoom + 0.25).clamp(0.75, 2.0)),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildMapCtrlBtn(
+                                Icons.remove,
+                                () => setState(() => _zoom = (_zoom - 0.25).clamp(0.75, 2.0)),
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          booking.startOtp ?? '4821',
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2, color: AppColors.accentDark),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Partner Profile Card
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.line),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: const BoxDecoration(
-                      color: AppColors.brandSoft,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.person, color: AppColors.brand, size: 28),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          booking.partnerName ?? 'Ramesh Kumar',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.ink),
-                        ),
-                        const SizedBox(height: 2),
-                        const Row(
-                          children: [
-                            Icon(Icons.star, color: Colors.amber, size: 14),
-                            SizedBox(width: 2),
-                            Text('4.9 • 380+ jobs done', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: AppColors.successSoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.phone, color: AppColors.success, size: 20),
-                    ),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Connecting via masked secure call...')),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            // Stepper
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.panel,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.line),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Progress Stages', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(height: 16),
-                  for (int i = 0; i < stages.length; i++) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Column(
-                          children: [
-                            Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: i <= currentStage ? AppColors.brand : AppColors.canvas,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: i <= currentStage ? AppColors.brand : AppColors.line,
-                                  width: 2,
+                        // Center Your Location marker
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF4F46E5),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white, width: 2.5),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: const Color(0xFF4F46E5).withValues(alpha: 0.35),
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.home_rounded,
+                                  size: 16,
+                                  color: Colors.white,
                                 ),
                               ),
-                              child: Center(
-                                child: i <= currentStage
-                                    ? const Icon(Icons.check, size: 14, color: Colors.white)
-                                    : null,
-                              ),
-                            ),
-                            if (i < stages.length - 1)
+                              const SizedBox(height: 4),
                               Container(
-                                width: 2,
-                                height: 32,
-                                color: i < currentStage ? AppColors.brand : AppColors.line,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(99),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.12),
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                                child: const Text(
+                                  'Your Location',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              stages[i],
+                        // Attribution
+                        Positioned(
+                          right: 8,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'Leaflet | © OpenStreetMap contributors',
                               style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: i == currentStage ? FontWeight.bold : FontWeight.w500,
-                                color: i <= currentStage ? AppColors.ink : AppColors.muted,
+                                fontSize: 9,
+                                color: Color(0xFF475569),
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 14),
+                  // Service Partner Card
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Service Partner',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 22,
+                              backgroundColor: const Color(0xFFEEF2FF),
+                              child: Text(
+                                partnerInitial,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF4338CA),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          partnerName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        size: 14,
+                                        color: Color(0xFFF59E0B),
+                                      ),
+                                      const Text(
+                                        ' 3.5 (0 reviews)',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF64748B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  const Text(
+                                    'Service Specialist · Verified Partner',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        // Call / Chat / Details buttons
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildActionBtn(
+                                icon: Icons.call_outlined,
+                                label: 'Call',
+                                bgColor: const Color(0xFFECFDF5),
+                                fgColor: const Color(0xFF15803D),
+                                onTap: () {
+                                  final phone = booking.partnerPhone ?? '+91 98765 43210';
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Calling partner: $phone')),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildActionBtn(
+                                icon: Icons.chat_bubble_outline_rounded,
+                                label: 'Chat',
+                                bgColor: const Color(0xFFEEF2FF),
+                                fgColor: const Color(0xFF4338CA),
+                                onTap: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Chat with $partnerName')),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildActionBtn(
+                                icon: Icons.receipt_long_outlined,
+                                label: 'Details',
+                                bgColor: const Color(0xFFF8FAFC),
+                                fgColor: const Color(0xFF334155),
+                                onTap: () => _showPartnerDetailsSheet(context, partnerName),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        // ETA & Distance boxes
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'ETA',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isLive ? '12 mins' : '--',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'DISTANCE',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          isLive ? '2.4 km' : '--',
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      size: 16,
+                                      color: Color(0xFF4F46E5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        // Bottom amber location status banner
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEFCE8),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.wb_sunny_outlined,
+                                size: 15,
+                                color: Color(0xFFD97706),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isLive
+                                          ? 'Partner location active'
+                                          : 'Location not shared yet',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Latest status: $statusLabel.',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMapCtrlBtn(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 4,
+            ),
+          ],
+        ),
+        child: Icon(icon, size: 16, color: const Color(0xFF334155)),
+      ),
+    );
+  }
+
+  Widget _buildActionBtn({
+    required IconData icon,
+    required String label,
+    required Color bgColor,
+    required Color fgColor,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: fgColor),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: fgColor,
               ),
             ),
           ],
@@ -242,3 +771,63 @@ class BookingTrackingScreen extends StatelessWidget {
   }
 }
 
+class _TrackingMapPainter extends CustomPainter {
+  final double zoom;
+  final bool isLive;
+
+  const _TrackingMapPainter({required this.zoom, required this.isLive});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFFF3F1EA),
+    );
+
+    final parkPaint = Paint()..color = const Color(0xFFDDEBD8);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.62, size.height * 0.56, 70, 50),
+        const Radius.circular(8),
+      ),
+      parkPaint,
+    );
+
+    final majorRoad = Paint()
+      ..color = const Color(0xFFFDE68A)
+      ..strokeWidth = 5.0 * zoom.clamp(0.8, 1.4);
+    final minorRoad = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.4;
+
+    final step = 36.0 * zoom.clamp(0.8, 1.4);
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), minorRoad);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), minorRoad);
+    }
+
+    canvas.drawLine(
+      Offset(0, size.height * 0.32),
+      Offset(size.width, size.height * 0.72),
+      majorRoad,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.25, size.height),
+      Offset(size.width * 0.78, 0),
+      majorRoad,
+    );
+
+    if (isLive) {
+      final partnerCenter = Offset(size.width * 0.28, size.height * 0.45);
+      canvas.drawCircle(partnerCenter, 8, Paint()..color = const Color(0xFF10B981));
+      canvas.drawCircle(partnerCenter, 3.5, Paint()..color = Colors.white);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrackingMapPainter oldDelegate) {
+    return oldDelegate.zoom != zoom || oldDelegate.isLive != isLive;
+  }
+}
