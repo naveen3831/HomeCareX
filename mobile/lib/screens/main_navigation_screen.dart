@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/cart_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import '../providers/notification_provider.dart';
 import 'home/home_screen.dart';
 import 'catalog/categories_screen.dart';
 import 'catalog/services_screen.dart';
@@ -25,15 +27,44 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   late int _currentIndex;
   late final List<bool> _visited;
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _currentIndex = widget.initialIndex;
     _visited = List.generate(5, (i) => i == _currentIndex);
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshCustomerUpdates(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshCustomerUpdates();
+    }
+  }
+
+  void _refreshCustomerUpdates() {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated || auth.isPartner) return;
+    context.read<BookingProvider>().fetchBookings(silent: true);
+    context.read<NotificationProvider>().fetchNotifications(silent: true);
   }
 
   void _onTabSelected(int index) {

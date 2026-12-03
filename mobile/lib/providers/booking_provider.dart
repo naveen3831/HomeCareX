@@ -7,6 +7,7 @@ import '../core/services/storage_service.dart';
 class BookingProvider extends ChangeNotifier {
   List<BookingModel> _bookings = [];
   bool _isLoading = false;
+  bool _isFetching = false;
   bool syncRemote = true;
 
   BookingProvider() {
@@ -46,15 +47,19 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchBookings() async {
+  Future<void> fetchBookings({bool silent = false}) async {
     if (!syncRemote) {
       if (_bookings.isEmpty) {
         await _loadCachedBookings();
       }
       return;
     }
-    _isLoading = true;
-    notifyListeners();
+    if (_isFetching) return;
+    _isFetching = true;
+    if (!silent) {
+      _isLoading = true;
+      notifyListeners();
+    }
 
     try {
       final res = await ApiService.get(ApiConstants.bookings);
@@ -78,7 +83,10 @@ class BookingProvider extends ChangeNotifier {
         await _loadCachedBookings();
       }
     } finally {
-      _isLoading = false;
+      _isFetching = false;
+      if (!silent) {
+        _isLoading = false;
+      }
       notifyListeners();
     }
   }

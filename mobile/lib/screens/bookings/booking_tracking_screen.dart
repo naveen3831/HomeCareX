@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
+import '../../providers/booking_provider.dart';
 import 'booking_details_screen.dart';
 
 class BookingTrackingScreen extends StatefulWidget {
@@ -77,7 +79,12 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final booking = widget.booking;
+    final bookingProvider = context.watch<BookingProvider>();
+    final booking = bookingProvider.bookings.cast<BookingModel?>().firstWhere(
+          (b) => b?.id == widget.booking.id,
+          orElse: () => widget.booking,
+        ) ??
+        widget.booking;
     final statusLabel = _formatStatusLabel(booking.status);
     final isLive = booking.status.toLowerCase() == 'en_route' ||
         booking.status.toLowerCase() == 'arrived';
