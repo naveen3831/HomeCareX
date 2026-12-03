@@ -440,7 +440,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       ),
                     ),
                   ] else if (_tabIndex == 1) ...[
-                    // Details tab
+                    // Details tab: Schedule card
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -451,28 +451,195 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildDetailItem(
-                            'Scheduled Date & Time',
-                            DateFormat('EEE, d MMM yyyy · hh:mm a').format(booking.scheduledAt),
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.calendar_today_outlined,
+                                size: 16,
+                                color: Color(0xFF4F46E5),
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Schedule',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
                           ),
-                          const Divider(height: 22, color: Color(0xFFF1F5F9)),
-                          _buildDetailItem('Service Address', booking.address),
-                          const Divider(height: 22, color: Color(0xFFF1F5F9)),
-                          _buildDetailItem(
-                            'Total Amount',
-                            '₹${booking.amount.round()}',
+                          const SizedBox(height: 14),
+                          _buildScheduleRow(
+                            icon: Icons.calendar_month_outlined,
+                            label: 'Service Date',
+                            value:
+                                '${DateFormat('d MMM yyyy').format(booking.scheduledAt)} (${DateFormat('EEEE').format(booking.scheduledAt)})',
                           ),
-                          if (booking.startOtp != null &&
-                              booking.startOtp!.isNotEmpty) ...[
-                            const Divider(height: 22, color: Color(0xFFF1F5F9)),
-                            _buildDetailItem(
-                              'Service Start PIN',
-                              booking.startOtp!,
+                          const SizedBox(height: 12),
+                          _buildScheduleRow(
+                            icon: Icons.schedule,
+                            label: 'Time Slot',
+                            value:
+                                '${DateFormat('h a').format(booking.scheduledAt)} – ${DateFormat('h a').format(booking.scheduledAt.add(const Duration(hours: 2)))} (2 Hours)',
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF5F3FF),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.event_available_outlined,
+                                  size: 16,
+                                  color: Color(0xFF4F46E5),
+                                ),
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Scheduled on',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF4F46E5),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DateFormat('d MMM yyyy, h a').format(booking.scheduledAt),
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    // Details tab: Service Address card
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 16,
+                                color: Color(0xFF4F46E5),
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'Service Address',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            booking.address.split(',').take(2).join(',').trim(),
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            booking.address,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(
+                                  builder: (_) => BookingTrackingScreen(booking: booking),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.near_me_outlined, size: 15),
+                            label: const Text(
+                              'View on Maps',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0F172A),
+                              side: const BorderSide(color: Color(0xFFE2E8F0)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              minimumSize: Size.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (booking.amount > 0 ||
+                        (booking.startOtp != null &&
+                            booking.startOtp!.isNotEmpty)) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (booking.amount > 0)
+                              _buildDetailItem(
+                                'Total Amount',
+                                '₹${booking.amount.round()}',
+                              ),
+                            if (booking.amount > 0 &&
+                                booking.startOtp != null &&
+                                booking.startOtp!.isNotEmpty)
+                              const Divider(height: 20, color: Color(0xFFF1F5F9)),
+                            if (booking.startOtp != null &&
+                                booking.startOtp!.isNotEmpty)
+                              _buildDetailItem(
+                                'Service Start PIN',
+                                booking.startOtp!,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ] else ...[
                     // Actions tab
                     Material(
@@ -560,6 +727,47 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildScheduleRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF2FF),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 16, color: const Color(0xFF4F46E5)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
