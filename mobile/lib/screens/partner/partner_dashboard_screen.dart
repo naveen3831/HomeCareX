@@ -2495,17 +2495,32 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
     final email = (user?.email.isNotEmpty == true)
         ? user!.email
         : (_partnerProfile['email']?.toString() ?? 'Not set');
+    final joinedAddr = joined['address'] is Map
+        ? [
+            joined['address']['street'],
+            joined['address']['line1'],
+            joined['address']['area'],
+            joined['address']['city'],
+            joined['address']['state'],
+            joined['address']['pincode'],
+          ]
+            .where((e) => e != null && e.toString().trim().isNotEmpty)
+            .map((e) => e.toString().trim())
+            .join(', ')
+        : '';
     final address = (_partnerProfile['serviceArea']?.toString().isNotEmpty == true)
         ? _partnerProfile['serviceArea'].toString()
         : (_partnerProfile['address']?.toString().isNotEmpty == true
             ? _partnerProfile['address'].toString()
-            : 'Set your service area');
+            : (joinedAddr.isNotEmpty ? joinedAddr : 'Set your service area'));
     final servicesText = skills.isNotEmpty ? skills.join(', ') : 'General Service';
 
     final accountNum = bank['accountNumber']?.toString() ?? '';
-    final last4 = accountNum.length >= 4
-        ? accountNum.substring(accountNum.length - 4)
-        : '';
+    final last4 = (bank['last4']?.toString().isNotEmpty == true)
+        ? bank['last4'].toString()
+        : (accountNum.length >= 4
+            ? accountNum.substring(accountNum.length - 4)
+            : '');
     final payoutText = last4.isNotEmpty
         ? '$displayName · Account ending $last4'
         : 'Not configured';
@@ -2918,11 +2933,11 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 32,
-            height: 32,
-            decoration: const BoxDecoration(
-              color: Color(0xFFEEF2FF),
-              shape: BoxShape.circle,
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEF2FF),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, size: 16, color: const Color(0xFF4F46E5)),
           ),
@@ -2991,9 +3006,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
                     Container(
                       width: 34,
                       height: 34,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEEF2FF),
-                        shape: BoxShape.circle,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(items[i].icon, size: 17, color: const Color(0xFF4F46E5)),
                     ),
