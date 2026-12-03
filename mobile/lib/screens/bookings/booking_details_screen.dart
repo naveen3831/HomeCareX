@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/utils/service_image_resolver.dart';
+import '../reviews/reviews_screen.dart';
 import 'booking_tracking_screen.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
@@ -1000,66 +1001,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                             width: double.infinity,
                             child: ElevatedButton(
                               onPressed: () {
-                                final reviewCtrl = TextEditingController();
-                                showModalBottomSheet<void>(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.vertical(
-                                      top: Radius.circular(20),
-                                    ),
-                                  ),
-                                  builder: (ctx) => Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                      20,
-                                      20,
-                                      20,
-                                      20 + MediaQuery.of(ctx).viewInsets.bottom,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Write a Review',
-                                          style: TextStyle(
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF0F172A),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        TextField(
-                                          controller: reviewCtrl,
-                                          maxLines: 3,
-                                          decoration: InputDecoration(
-                                            hintText: 'Share your experience...',
-                                            border: OutlineInputBorder(
-                                              borderRadius: BorderRadius.circular(12),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: ElevatedButton(
-                                            onPressed: () {
-                                              Navigator.of(ctx).pop();
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                const SnackBar(
-                                                  content: Text('Thank you for your review!'),
-                                                  backgroundColor: Color(0xFF15803D),
-                                                ),
-                                              );
-                                            },
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF4F46E5),
-                                              foregroundColor: Colors.white,
-                                            ),
-                                            child: const Text('Submit Review'),
-                                          ),
-                                        ),
-                                      ],
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ReviewsScreen(
+                                      targetBookingId: booking.id,
                                     ),
                                   ),
                                 );
