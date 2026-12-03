@@ -6,6 +6,7 @@ import '../../core/utils/service_image_resolver.dart';
 import '../../providers/booking_provider.dart';
 import '../reviews/reviews_screen.dart';
 import 'booking_tracking_screen.dart';
+import 'invoice_receipt_screen.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
   final BookingModel booking;
@@ -723,9 +724,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           const Divider(height: 24, color: Color(0xFFF1F5F9)),
                           InkWell(
                             onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Receipt for $shortId (₹${booking.amount.round()})'),
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => InvoiceReceiptScreen(booking: booking),
                                 ),
                               );
                             },
@@ -850,9 +851,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                             width: double.infinity,
                             child: ElevatedButton.icon(
                               onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Invoice INV-$shortId ready.'),
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => InvoiceReceiptScreen(booking: booking),
                                   ),
                                 );
                               },
@@ -881,9 +882,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           Center(
                             child: TextButton.icon(
                               onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Preparing PDF for INV-$shortId...'),
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => InvoiceReceiptScreen(booking: booking),
                                   ),
                                 );
                               },
