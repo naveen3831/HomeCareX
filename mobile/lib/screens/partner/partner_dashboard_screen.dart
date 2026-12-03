@@ -1112,9 +1112,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     final imageUrl = _resolveJobImageUrl(job);
     final badge = _jobStatusStyle(status);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+    return InkWell(
+      onTap: () => _openPartnerJobSheet(job),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
@@ -1266,7 +1269,313 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           ),
         ],
       ),
+      ),
     );
+  }
+
+  Future<void> _openPartnerJobSheet(Map<String, dynamic> initialJob) async {
+    final jobId = (initialJob['id'] ?? initialJob['_id'] ?? '').toString();
+    if (jobId.isEmpty) return;
+
+    Map<String, dynamic> currentJob = Map<String, dynamic>.from(initialJob);
+    final otpController = TextEditingController();
+    bool submitting = false;
+    String? actionError;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final status = (currentJob['status'] ?? '').toString().toLowerCase();
+            final service = _extractJobServiceName(currentJob);
+            final customer =
+                (currentJob['customer'] ?? currentJob['customerName'] ?? 'Customer')
+                    .toString();
+            final location =
+                (currentJob['location'] ?? currentJob['address'] ?? '').toString();
+            final amount = _numVal(currentJob['amount'] ?? currentJob['partnerEarning']);
+            final scheduleText = _formatJobSchedule(currentJob);
+            final badge = _jobStatusStyle(status);
+
+            Future<void> runStatusAction({
+              required String method,
+              required String endpoint,
+              required Map<String, dynamic> body,
+              required String successMessage,
+            }) async {
+              setSheetState(() {
+                submitting = true;
+                actionError = null;
+              });
+
+              final dynamic res = method == 'PATCH'
+                  ? await ApiService.patch(endpoint, body)
+                  : await ApiService.post(endpoint, body);
+
+              if (!mounted || !ctx.mounted) return;
+
+              if (res != null) {
+                if (res is Map) {
+                  currentJob = Map<String, dynamic>.from(res);
+                }
+                setSheetState(() => submitting = false);
+                await _loadDashboardData(silent: true);
+                if (!mounted || !ctx.mounted) return;
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(successMessage),
+                    backgroundColor: const Color(0xFF15803D),
+                  ),
+                );
+              } else {
+                setSheetState(() {
+                  submitting = false;
+                  actionError = ApiService.lastError ?? 'Could not update job status.';
+                });
+              }
+            }
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          service,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: badge.bg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          badge.label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: badge.fg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          customer,
+                          style: const TextStyle(fontSize: 13.5, color: Color(0xFF334155)),
+                        ),
+                      ),
+                      if (amount > 0)
+                        Text(
+                          _formatInr(amount),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF4338CA),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFF64748B)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          scheduleText,
+                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (location.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF64748B)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            location,
+                            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (actionError != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
+                      child: Text(
+                        actionError!,
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFFDC2626)),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  if (status == 'assigned' || status == 'confirmed')
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: submitting
+                            ? null
+                            : () => runStatusAction(
+                                  method: 'PATCH',
+                                  endpoint: '/bookings/$jobId/status',
+                                  body: {'status': 'en_route'},
+                                  successMessage: 'Status updated: On the way to customer.',
+                                ),
+                        icon: const Icon(Icons.directions_car_outlined),
+                        label: Text(submitting ? 'Updating...' : 'On the way to customer'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4338CA),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (status == 'en_route')
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: submitting
+                            ? null
+                            : () => runStatusAction(
+                                  method: 'PATCH',
+                                  endpoint: '/bookings/$jobId/status',
+                                  body: {'status': 'arrived'},
+                                  successMessage: 'Status updated: Arrived at customer location.',
+                                ),
+                        icon: const Icon(Icons.where_to_vote_outlined),
+                        label: Text(submitting ? 'Updating...' : 'Mark as Arrived'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4338CA),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (status == 'arrived') ...[
+                    TextField(
+                      controller: otpController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: InputDecoration(
+                        labelText: 'Customer Start Code (OTP)',
+                        hintText: 'Enter code from customer',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: submitting
+                            ? null
+                            : () {
+                                final otp = otpController.text.trim();
+                                if (otp.isEmpty) {
+                                  setSheetState(() {
+                                    actionError = 'Please enter the customer start code.';
+                                  });
+                                  return;
+                                }
+                                runStatusAction(
+                                  method: 'POST',
+                                  endpoint: '${ApiConstants.partnerJobs}/$jobId/verify-start',
+                                  body: {'otp': otp},
+                                  successMessage: 'Service started.',
+                                );
+                              },
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(submitting ? 'Starting...' : 'Verify OTP & Start Job'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4338CA),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else if (status == 'in_progress' || status == 'started')
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: submitting
+                            ? null
+                            : () => runStatusAction(
+                                  method: 'POST',
+                                  endpoint: '${ApiConstants.partnerJobs}/$jobId/complete',
+                                  body: {},
+                                  successMessage: 'Job marked as completed.',
+                                ),
+                        icon: const Icon(Icons.check_circle_outline_rounded),
+                        label: Text(submitting ? 'Completing...' : 'Complete Job'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    otpController.dispose();
   }
 
   Widget _buildJobsTab() {

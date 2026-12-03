@@ -32,6 +32,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   late int _currentIndex;
   late final List<bool> _visited;
   Timer? _pollTimer;
+  String? _lastSeenNotificationId;
+  bool _initializedNotificationTracker = false;
 
   @override
   void initState() {
@@ -59,12 +61,42 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     }
   }
 
-  void _refreshCustomerUpdates() {
+  Future<void> _refreshCustomerUpdates() async {
     if (!mounted) return;
     final auth = context.read<AuthProvider>();
     if (!auth.isAuthenticated || auth.isPartner) return;
-    context.read<BookingProvider>().fetchBookings(silent: true);
-    context.read<NotificationProvider>().fetchNotifications(silent: true);
+    final bookingProvider = context.read<BookingProvider>();
+    final notifProvider = context.read<NotificationProvider>();
+    await Future.wait([
+      bookingProvider.fetchBookings(silent: true),
+      notifProvider.fetchNotifications(silent: true),
+    ]);
+    if (!mounted) return;
+    final notifications = notifProvider.notifications;
+    if (notifications.isEmpty) {
+      _initializedNotificationTracker = true;
+      return;
+    }
+    final latest = notifications.first;
+    if (!_initializedNotificationTracker) {
+      _lastSeenNotificationId = latest.id;
+      _initializedNotificationTracker = true;
+      return;
+    }
+    if (latest.id != _lastSeenNotificationId && !latest.isRead) {
+      _lastSeenNotificationId = latest.id;
+      final msg = latest.message.isNotEmpty ? latest.message : latest.title;
+      if (msg.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: const Color(0xFF4338CA),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    }
   }
 
   void _onTabSelected(int index) {
