@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
@@ -19,9 +20,12 @@ class PartnerDashboardScreen extends StatefulWidget {
   State<PartnerDashboardScreen> createState() => _PartnerDashboardScreenState();
 }
 
-class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
+class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
+    with WidgetsBindingObserver {
   int _tabIndex = 0;
   bool _isLoading = true;
+  bool _isRefreshing = false;
+  Timer? _pollTimer;
   bool _isOnline = false;
   bool _togglingOnline = false;
   String? _gateMessage;
@@ -59,6 +63,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _jobsSearchController.dispose();
     super.dispose();
   }
@@ -66,28 +72,46 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.skipInitialFetch) {
       _isLoading = false;
     } else {
       _loadDashboardData();
+      _pollTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => _loadDashboardData(silent: true),
+      );
     }
   }
 
-  Future<void> _loadDashboardData() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !widget.skipInitialFetch) {
+      _loadDashboardData(silent: true);
+    }
+  }
+
+  Future<void> _loadDashboardData({bool silent = false}) async {
     if (!mounted) return;
+    if (_isRefreshing) return;
     final auth = context.read<AuthProvider>();
     if (!auth.isAuthenticated) {
-      setState(() {
-        _isLoading = false;
-        _gateMessage = null;
-      });
+      if (!silent) {
+        setState(() {
+          _isLoading = false;
+          _gateMessage = null;
+        });
+      }
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _gateMessage = null;
-    });
+    _isRefreshing = true;
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _gateMessage = null;
+      });
+    }
 
     try {
       final results = await Future.wait([
@@ -159,15 +183,21 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen> {
             }
           }
         }
-        _gateMessage = gateMsg;
-        _isLoading = false;
+        if (!silent) {
+          _gateMessage = gateMsg;
+          _isLoading = false;
+        }
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _gateMessage = ApiService.lastError ?? 'Could not load partner dashboard.';
-        _isLoading = false;
-      });
+      if (!silent) {
+        setState(() {
+          _gateMessage = ApiService.lastError ?? 'Could not load partner dashboard.';
+          _isLoading = false;
+        });
+      }
+    } finally {
+      _isRefreshing = false;
     }
   }
 
