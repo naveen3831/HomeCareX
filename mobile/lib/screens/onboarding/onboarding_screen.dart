@@ -416,27 +416,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ],
                   ),
-
-                  // Secondary Sign-In Button on last page
-                  if (_currentPage == _slides.length - 1 && !widget.isRevisit)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: GestureDetector(
-                        onTap: () => _completeOnboarding(toLogin: true),
-                        behavior: HitTestBehavior.opaque,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 4),
-                          child: Text(
-                            'Already have an account? Sign In',
-                            style: TextStyle(
-                              color: Color(0xFF8B6414),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
