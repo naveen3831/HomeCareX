@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
-import '../partner/partner_dashboard_screen.dart';
 import '../partner/partner_onboarding_screen.dart';
 import '../profile/legal_document_screen.dart';
 import 'forgot_password_screen.dart';
@@ -59,9 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _continueAsGuest(BuildContext context) {
+    context.read<AuthProvider>().setUser(null);
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
-        builder: (_) => const PartnerDashboardScreen(),
+        builder: (_) => const MainNavigationScreen(),
       ),
       (route) => false,
     );

@@ -5,9 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:homecarex_mobile/core/services/storage_service.dart';
 import 'package:homecarex_mobile/core/services/api_service.dart';
 import 'package:homecarex_mobile/providers/auth_provider.dart';
+import 'package:homecarex_mobile/providers/catalog_provider.dart';
+import 'package:homecarex_mobile/providers/cart_provider.dart';
+import 'package:homecarex_mobile/providers/booking_provider.dart';
+import 'package:homecarex_mobile/providers/notification_provider.dart';
+import 'package:homecarex_mobile/providers/address_provider.dart';
 import 'package:homecarex_mobile/screens/auth/login_screen.dart';
 import 'package:homecarex_mobile/screens/auth/partner_register_screen.dart';
-import 'package:homecarex_mobile/screens/partner/partner_dashboard_screen.dart';
+import 'package:homecarex_mobile/screens/main_navigation_screen.dart';
 
 class _MockSuccessAuthProvider extends AuthProvider {
   @override
@@ -121,7 +126,7 @@ void main() {
     expect(find.text('Please agree to the Terms & Conditions and Privacy Policy to continue.'), findsNothing);
   });
 
-  testWidgets('LoginScreen displays Guest option in header on right side and opens PartnerDashboardScreen when tapped', (tester) async {
+  testWidgets('LoginScreen displays Guest option in header on right side and opens MainNavigationScreen in guest mode when tapped', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
@@ -135,6 +140,11 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(create: (_) => CatalogProvider()),
+          ChangeNotifierProvider(create: (_) => CartProvider()),
+          ChangeNotifierProvider(create: (_) => BookingProvider()),
+          ChangeNotifierProvider(create: (_) => NotificationProvider()),
+          ChangeNotifierProvider(create: (_) => AddressProvider()),
         ],
         child: MaterialApp(
           theme: ThemeData(
@@ -154,7 +164,8 @@ void main() {
     await tester.tap(find.text('Guest'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(PartnerDashboardScreen), findsOneWidget);
+    expect(find.byType(MainNavigationScreen), findsOneWidget);
+    expect(auth.isAuthenticated, isFalse);
   });
 
   testWidgets('LoginScreen invokes onLoginSuccess upon successful sign in', (tester) async {
