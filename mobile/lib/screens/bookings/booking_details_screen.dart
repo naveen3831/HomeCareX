@@ -475,55 +475,58 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                     ),
                   ] else ...[
                     // Actions tab
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
+                    Material(
+                      color: Colors.white,
+                      clipBehavior: Clip.antiAlias,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
                       ),
-                      child: Column(
-                        children: [
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.location_on_outlined,
-                              color: Color(0xFF4F46E5),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        child: Column(
+                          children: [
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
+                                Icons.location_on_outlined,
+                                color: Color(0xFF4F46E5),
+                              ),
+                              title: const Text(
+                                'Track Service Partner',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                Navigator.of(context).pushReplacement(
+                                  MaterialPageRoute(
+                                    builder: (_) => BookingTrackingScreen(booking: booking),
+                                  ),
+                                );
+                              },
                             ),
-                            title: const Text(
-                              'Track Service Partner',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
+                                Icons.support_agent_outlined,
+                                color: Color(0xFF4F46E5),
+                              ),
+                              title: const Text(
+                                'Need help with this booking?',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Support request submitted.'),
+                                  ),
+                                );
+                              },
                             ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              Navigator.of(context).pushReplacement(
-                                MaterialPageRoute(
-                                  builder: (_) => BookingTrackingScreen(booking: booking),
-                                ),
-                              );
-                            },
-                          ),
-                          const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.support_agent_outlined,
-                              color: Color(0xFF4F46E5),
-                            ),
-                            title: const Text(
-                              'Need help with this booking?',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Support request submitted.'),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
