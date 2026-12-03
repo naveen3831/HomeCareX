@@ -486,6 +486,11 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen> {
     }
 
     if (_loadError != null) {
+      final isSessionExpired =
+          ApiService.lastStatusCode == 401 ||
+          _loadError!.toLowerCase().contains('session has expired') ||
+          _loadError!.toLowerCase().contains('log in again');
+
       return Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
@@ -504,13 +509,24 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen> {
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton(
-                    onPressed: _fetchStatus,
+                    onPressed: isSessionExpired
+                        ? () async {
+                            final auth = context.read<AuthProvider>();
+                            final navigator = Navigator.of(context);
+                            await auth.logout();
+                            if (!mounted) return;
+                            navigator.pushAndRemoveUntil(
+                              MaterialPageRoute(builder: (_) => const LoginScreen()),
+                              (route) => false,
+                            );
+                          }
+                        : _fetchStatus,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF4338CA),
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    child: const Text('Try again'),
+                    child: Text(isSessionExpired ? 'Log in again' : 'Try again'),
                   ),
                 ],
               ),

@@ -2,12 +2,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
+import 'core/services/api_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/address_provider.dart';
+import 'screens/auth/login_screen.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() async {
@@ -75,10 +77,34 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 }
 
 class HomeCareXApp extends StatelessWidget {
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+  static bool _handlingUnauthorized = false;
+
   const HomeCareXApp({super.key});
+
+  static Future<void> _handleUnauthorized() async {
+    if (_handlingUnauthorized) return;
+    _handlingUnauthorized = true;
+    try {
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null) {
+        await ctx.read<AuthProvider>().logout();
+      }
+      navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } finally {
+      Future.delayed(const Duration(seconds: 2), () {
+        _handlingUnauthorized = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    ApiService.onUnauthorized = _handleUnauthorized;
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
@@ -101,6 +127,7 @@ class HomeCareXApp extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'HomeCareX',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),

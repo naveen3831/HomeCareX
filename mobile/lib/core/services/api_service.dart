@@ -6,7 +6,9 @@ import 'storage_service.dart';
 
 class ApiService {
   static String? lastError;
+  static int? lastStatusCode;
   static String? _activeBaseUrl;
+  static VoidCallback? onUnauthorized;
 
   static List<String> get _candidateUrls {
     if (_activeBaseUrl != null) {
@@ -43,7 +45,9 @@ class ApiService {
 
   static Future<dynamic> get(String endpoint) async {
     lastError = null;
+    lastStatusCode = null;
     final headers = await _headers();
+    final hadAuthToken = headers.containsKey('Authorization');
     final candidates = _candidateUrls;
 
     for (int i = 0; i < candidates.length; i++) {
@@ -51,7 +55,11 @@ class ApiService {
       try {
         final uri = Uri.parse('$base$endpoint');
         final response = await http.get(uri, headers: headers).timeout(_timeout);
-        final res = _handleResponse(response);
+        final res = _handleResponse(
+          response,
+          hadAuthToken: hadAuthToken,
+          endpoint: endpoint,
+        );
         if (response.statusCode >= 200 && response.statusCode < 300) {
           _activeBaseUrl = base;
         }
@@ -74,7 +82,9 @@ class ApiService {
     Duration? timeout,
   }) async {
     lastError = null;
+    lastStatusCode = null;
     final reqHeaders = await _headers(headers);
+    final hadAuthToken = reqHeaders.containsKey('Authorization');
     final encoded = jsonEncode(body);
     final candidates = _candidateUrls;
 
@@ -85,7 +95,11 @@ class ApiService {
         final response = await http
             .post(uri, headers: reqHeaders, body: encoded)
             .timeout(timeout ?? _timeout);
-        final res = _handleResponse(response);
+        final res = _handleResponse(
+          response,
+          hadAuthToken: hadAuthToken,
+          endpoint: endpoint,
+        );
         if (response.statusCode >= 200 && response.statusCode < 300) {
           _activeBaseUrl = base;
         }
@@ -103,7 +117,9 @@ class ApiService {
 
   static Future<dynamic> patch(String endpoint, Map<String, dynamic> body) async {
     lastError = null;
+    lastStatusCode = null;
     final headers = await _headers();
+    final hadAuthToken = headers.containsKey('Authorization');
     final encoded = jsonEncode(body);
     final candidates = _candidateUrls;
 
@@ -112,7 +128,11 @@ class ApiService {
       try {
         final uri = Uri.parse('$base$endpoint');
         final response = await http.patch(uri, headers: headers, body: encoded).timeout(_timeout);
-        final res = _handleResponse(response);
+        final res = _handleResponse(
+          response,
+          hadAuthToken: hadAuthToken,
+          endpoint: endpoint,
+        );
         if (response.statusCode >= 200 && response.statusCode < 300) {
           _activeBaseUrl = base;
         }
@@ -130,7 +150,9 @@ class ApiService {
 
   static Future<dynamic> delete(String endpoint) async {
     lastError = null;
+    lastStatusCode = null;
     final headers = await _headers();
+    final hadAuthToken = headers.containsKey('Authorization');
     final candidates = _candidateUrls;
 
     for (int i = 0; i < candidates.length; i++) {
@@ -138,7 +160,11 @@ class ApiService {
       try {
         final uri = Uri.parse('$base$endpoint');
         final response = await http.delete(uri, headers: headers).timeout(_timeout);
-        final res = _handleResponse(response);
+        final res = _handleResponse(
+          response,
+          hadAuthToken: hadAuthToken,
+          endpoint: endpoint,
+        );
         if (response.statusCode >= 200 && response.statusCode < 300) {
           _activeBaseUrl = base;
         }
@@ -154,7 +180,12 @@ class ApiService {
     return null;
   }
 
-  static dynamic _handleResponse(http.Response response) {
+  static dynamic _handleResponse(
+    http.Response response, {
+    bool hadAuthToken = false,
+    String? endpoint,
+  }) {
+    lastStatusCode = response.statusCode;
     try {
       final body = jsonDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -167,6 +198,11 @@ class ApiService {
         final msg = body is Map && body['message'] != null ? body['message'] : 'Request error';
         lastError = msg.toString();
         debugPrint('[ApiService] Response status ${response.statusCode}: $msg');
+        final isAuthRoute = endpoint != null &&
+            (endpoint.contains('/auth/login') || endpoint.contains('/auth/register'));
+        if (response.statusCode == 401 && hadAuthToken && !isAuthRoute) {
+          onUnauthorized?.call();
+        }
         return null;
       }
     } catch (e) {
