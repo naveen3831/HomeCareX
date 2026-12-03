@@ -168,24 +168,26 @@ void main() {
     await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
     await tester.pump(const Duration(milliseconds: 200));
 
-    // City dropdown initially not open
-    expect(find.text('Select Service City'), findsNothing);
+    // City sheet initially not open
+    expect(find.text('Select Your City'), findsNothing);
 
     // Tap location pill: 📍 Hyderabad ˇ
     await tester.tap(find.text('Hyderabad'));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
-    // City dropdown opened
-    expect(find.text('Select Service City'), findsOneWidget);
+    // City sheet opened
+    expect(find.text('Select Your City'), findsOneWidget);
     expect(find.text('Bengaluru'), findsWidgets);
     expect(find.text('Mumbai'), findsWidgets);
+    expect(find.text('Kolkata'), findsOneWidget);
+    expect(find.text('Ahmedabad'), findsOneWidget);
 
-    // Select Bengaluru from the dropdown menu
+    // Select Bengaluru from the sheet
     await tester.tap(find.text('Bengaluru').last);
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
 
-    // Dropdown closes and header updates
-    expect(find.text('Select Service City'), findsNothing);
+    // Sheet closes and header updates
+    expect(find.text('Select Your City'), findsNothing);
     expect(find.text('Bengaluru'), findsWidgets);
   });
 

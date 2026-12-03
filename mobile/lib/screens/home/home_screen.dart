@@ -312,11 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
               // Location option directly under the logo
               GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _isCityPickerOpen = !_isCityPickerOpen;
-                  });
-                },
+                onTap: () => _showCityPickerSheet(context),
                 behavior: HitTestBehavior.opaque,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -378,7 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCityPickerDropdown(BuildContext context) {
+  Future<void> _showCityPickerSheet(BuildContext context) async {
     const cities = [
       {'name': 'Hyderabad', 'state': 'Telangana'},
       {'name': 'Bengaluru', 'state': 'Karnataka'},
@@ -386,123 +382,153 @@ class _HomeScreenState extends State<HomeScreen> {
       {'name': 'Delhi NCR', 'state': 'Delhi'},
       {'name': 'Chennai', 'state': 'Tamil Nadu'},
       {'name': 'Pune', 'state': 'Maharashtra'},
+      {'name': 'Kolkata', 'state': 'West Bengal'},
+      {'name': 'Ahmedabad', 'state': 'Gujarat'},
     ];
 
-    return Material(
-      color: Colors.transparent,
-      elevation: 10,
-      shadowColor: Colors.black.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    setState(() => _isCityPickerOpen = true);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.location_city_rounded, size: 18, color: AppColors.brand),
-                      SizedBox(width: 6),
-                      Text(
-                        'Select Service City',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ],
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 20,
+                    color: Color(0xFF4F46E5),
                   ),
-                  GestureDetector(
-                    onTap: () => setState(() => _isCityPickerOpen = false),
-                    child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF94A3B8)),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Select Your City',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () => Navigator.of(ctx).pop(),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF1F5F9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ),
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              itemCount: cities.length,
-              itemBuilder: (context, index) {
-                final c = cities[index];
-                final isSelected = c['name'] == _selectedCity;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    setState(() {
-                      _selectedCity = c['name']!;
-                      _isCityPickerOpen = false;
-                    });
-                  },
-                  child: Container(
-                    color: isSelected ? const Color(0xFFEEF2FF) : Colors.transparent,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                              size: 16,
-                              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1),
-                            ),
-                            const SizedBox(width: 10),
-                            Column(
+              const SizedBox(height: 16),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 2.35,
+                children: cities.map((c) {
+                  final isSelected = c['name'] == _selectedCity;
+                  return InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedCity = c['name']!;
+                      });
+                      Navigator.of(ctx).pop();
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? const Color(0xFF3B82F6)
+                              : const Color(0xFFE2E8F0),
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(
                                   c['name']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 13,
-                                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF1E293B),
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? const Color(0xFF2563EB)
+                                        : const Color(0xFF0F172A),
                                   ),
                                 ),
+                                const SizedBox(height: 2),
                                 Text(
                                   c['state']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 10,
-                                    color: Color(0xFF94A3B8),
+                                    fontSize: 10.5,
+                                    color: Color(0xFF64748B),
                                   ),
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
-                            'Available',
-                            style: TextStyle(fontSize: 10, color: Color(0xFF10B981), fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
+                          if (isSelected)
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Color(0xFF2563EB),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      },
     );
+
+    if (mounted) {
+      setState(() => _isCityPickerOpen = false);
+    }
   }
 
   @override
@@ -594,25 +620,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-
-                  // City Picker Dropdown Menu Overlay
-                  if (_isCityPickerOpen) ...[
-                    Positioned.fill(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _isCityPickerOpen = false),
-                        behavior: HitTestBehavior.opaque,
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.08),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 4,
-                      left: 16,
-                      right: 16,
-                      child: _buildCityPickerDropdown(context),
-                    ),
-                  ],
                 ],
               ),
             ),
