@@ -48,6 +48,8 @@ class ApiConstants {
   static const String partnerJobs = '/partner/jobs';
   static const String partnerJobRequests = '/partner/job-requests';
   static const String partnerProfile = '/partner/profile';
+  static const String partnerServices = '/partner/services';
+  static const String partnerSkills = '/partner/skills';
   static const String partnerAvailability = '/partner/availability';
   static const String partnerEarnings = '/partner/earnings';
   static const String partnerEarningsSummary = '/partner/earnings/summary';

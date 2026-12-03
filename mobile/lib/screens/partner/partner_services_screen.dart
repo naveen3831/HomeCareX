@@ -125,6 +125,7 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
   late List<String> _skills;
   late Set<String> _savedServices;
   late Set<String> _enabledServices;
+  final Map<String, String> _serviceIdByName = {};
   final Set<String> _expandedCategories = _categories.map((c) => c.name).toSet();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -141,6 +142,75 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
       widget.initialEnabledServices ?? _defaultOnServices,
     );
     _enabledServices = Set<String>.from(_savedServices);
+    _loadServerServices();
+  }
+
+  Future<void> _loadServerServices() async {
+    try {
+      final results = await Future.wait([
+        ApiService.get(ApiConstants.partnerServices),
+        ApiService.get('/partner/skills'),
+      ]);
+      if (!mounted) return;
+      final svcRes = results[0];
+      final skillsRes = results[1];
+
+      if (svcRes is Map) {
+        final approved = svcRes['approved'];
+        final selectedIds = svcRes['selectedIds'];
+        final idByName = <String, String>{};
+        final nameById = <String, String>{};
+        if (approved is List) {
+          for (final item in approved.whereType<Map>()) {
+            final id = item['id']?.toString() ?? '';
+            final name = item['name']?.toString() ?? '';
+            if (id.isNotEmpty && name.isNotEmpty) {
+              idByName[name] = id;
+              idByName[name.toLowerCase()] = id;
+              nameById[id] = name;
+            }
+          }
+        }
+        final selectedNames = <String>{};
+        if (selectedIds is List) {
+          for (final id in selectedIds) {
+            final name = nameById[id.toString()];
+            if (name != null) selectedNames.add(name);
+          }
+        }
+        setState(() {
+          _serviceIdByName
+            ..clear()
+            ..addAll(idByName);
+          if (selectedIds is List) {
+            _savedServices = Set<String>.from(selectedNames);
+            _enabledServices = Set<String>.from(selectedNames);
+          }
+        });
+      }
+
+      if (skillsRes is Map) {
+        final list = <String>[];
+        if (skillsRes['approved'] is List) {
+          for (final s in (skillsRes['approved'] as List)) {
+            list.add(s.toString());
+          }
+        }
+        if (skillsRes['requests'] is List) {
+          for (final r in (skillsRes['requests'] as List).whereType<Map>()) {
+            final name = r['name']?.toString();
+            if (name != null && name.isNotEmpty && !list.contains(name)) {
+              list.add(name);
+            }
+          }
+        }
+        if (list.isNotEmpty) {
+          setState(() => _skills = list);
+        }
+      }
+    } catch (e) {
+      debugPrint('[PartnerServicesScreen] load error: $e');
+    }
   }
 
   @override
@@ -215,14 +285,28 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
     );
     controller.dispose();
     if (added != null && added.isNotEmpty && mounted) {
-      setState(() {
-        if (!_skills.contains(added)) {
-          _skills.add(added);
-        }
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Skill "$added" added (pending admin approval).')),
-      );
+      final res = await ApiService.post('/partner/skills', {'name': added});
+      if (!mounted) return;
+      if (res != null) {
+        setState(() {
+          if (!_skills.contains(added)) {
+            _skills.add(added);
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Skill "$added" submitted for admin approval.'),
+            backgroundColor: const Color(0xFF15803D),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(ApiService.lastError ?? 'Could not submit skill request.'),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
     }
   }
 
@@ -230,22 +314,41 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
     if (!_hasChanges || _saving) return;
     setState(() => _saving = true);
 
-    await ApiService.patch(ApiConstants.partnerProfile, {
-      'services': _enabledServices.toList(),
-      'skills': _skills,
+    final serviceIds = <String>[];
+    for (final name in _enabledServices) {
+      final id = _serviceIdByName[name] ??
+          _serviceIdByName[name.toLowerCase()] ??
+          _serviceIdByName[name.replaceAll(' - ', ' – ').toLowerCase()];
+      if (id != null && id.isNotEmpty && !serviceIds.contains(id)) {
+        serviceIds.add(id);
+      }
+    }
+
+    final res = await ApiService.patch(ApiConstants.partnerServices, {
+      'serviceIds': serviceIds,
     });
 
     if (!mounted) return;
-    setState(() {
-      _savedServices = Set<String>.from(_enabledServices);
-      _saving = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Services updated.'),
-        backgroundColor: Color(0xFF15803D),
-      ),
-    );
+    if (res != null) {
+      setState(() {
+        _savedServices = Set<String>.from(_enabledServices);
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Services updated.'),
+          backgroundColor: Color(0xFF15803D),
+        ),
+      );
+    } else {
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError ?? 'Could not update services.'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
   }
 
   @override
@@ -802,3 +905,4 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
     );
   }
 }
+
