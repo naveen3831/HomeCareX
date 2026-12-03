@@ -34,6 +34,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   List<Map<String, dynamic>> _requests = [];
   List<Map<String, dynamic>> _jobs = [];
   List<Map<String, dynamic>> _completedJobs = [];
+  List<Map<String, dynamic>> _notifications = [];
   Map<String, dynamic> _partnerProfile = {};
 
   final List<Map<String, dynamic>> _workingHours = [
@@ -124,6 +125,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         ApiService.get(ApiConstants.partnerEarningsSummary),
         ApiService.get('${ApiConstants.partnerEarnings}?page=1&limit=50'),
         ApiService.get(ApiConstants.wallet),
+        ApiService.get(ApiConstants.partnerNotifications),
       ]);
 
       if (!mounted) return;
@@ -137,6 +139,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
       final earnSummaryRes = results[6];
       final earnLedgerRes = results[7];
       final walletRes = results[8];
+      final notifRes = results[9];
 
       String? gateMsg;
       if (dashRes == null && ApiService.lastError != null) {
@@ -148,6 +151,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         _requests = _parseJobList(reqRes);
         _jobs = _parseJobList(jobsRes);
         _completedJobs = _parseJobList(completedRes);
+        if (notifRes is List) {
+          _notifications = notifRes
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
         _partnerProfile = profileRes is Map ? Map<String, dynamic>.from(profileRes) : {};
         _earningsSummary = earnSummaryRes is Map ? Map<String, dynamic>.from(earnSummaryRes) : {};
         if (earnLedgerRes is Map) {
@@ -546,12 +555,41 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
             ),
           ),
           const SizedBox(width: 6),
-          IconButton(
-            onPressed: _showNotificationsSheet,
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_none_rounded, size: 22, color: Color(0xFFEA580C)),
-            padding: const EdgeInsets.all(6),
-            constraints: const BoxConstraints(),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                onPressed: _showNotificationsSheet,
+                tooltip: 'Notifications',
+                icon: const Icon(Icons.notifications_none_rounded, size: 22, color: Color(0xFFEA580C)),
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(),
+              ),
+              if (_unreadNotificationsCount > 0)
+                Positioned(
+                  right: 2,
+                  top: 2,
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                      child: Text(
+                        _unreadNotificationsCount > 9 ? '9+' : '$_unreadNotificationsCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -666,7 +704,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                 child: Center(child: CircularProgressIndicator()),
               )
             else ...[
-              // 1. Incoming Job Request
+              if (_notifications.isNotEmpty) ...[
+              _buildHomeNotificationsCard(),
+              const SizedBox(height: 14),
+            ],
+
+            // 1. Incoming Job Request
               if (_requests.isNotEmpty) ...[
                 _buildRequestCard(_requests.first),
                 if (_requests.length > 1)
@@ -3612,43 +3655,354 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     );
   }
 
+  int get _unreadNotificationsCount =>
+      _notifications.where((n) => n['readAt'] == null).length;
+
+  String _notificationTitle(Map<String, dynamic> n) {
+    final payload = n['payload'];
+    if (payload is Map) {
+      final t = payload['title'] ?? payload['message'];
+      if (t != null && t.toString().trim().isNotEmpty) {
+        return t.toString().trim();
+      }
+    }
+    return (n['title'] ?? n['message'] ?? 'Notification').toString();
+  }
+
+  String _formatRelativeNotificationTime(dynamic raw) {
+    if (raw == null) return '';
+    final dt = DateTime.tryParse(raw.toString())?.toLocal();
+    if (dt == null) return '';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 60) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} hr ago';
+    return '${diff.inDays} d ago';
+  }
+
+  Future<void> _markNotificationRead(String id) async {
+    final nowIso = DateTime.now().toIso8601String();
+    setState(() {
+      for (final n in _notifications) {
+        if ((n['id'] ?? n['_id']).toString() == id) {
+          n['readAt'] = nowIso;
+        }
+      }
+    });
+    await ApiService.patch('${ApiConstants.partnerNotifications}/$id/read', {});
+  }
+
+  Future<void> _markAllNotificationsRead() async {
+    final nowIso = DateTime.now().toIso8601String();
+    setState(() {
+      for (final n in _notifications) {
+        n['readAt'] ??= nowIso;
+      }
+    });
+    await ApiService.patch('${ApiConstants.partnerNotifications}/read-all', {});
+  }
+
+  Widget _buildHomeNotificationsCard() {
+    final unreadFirst = [
+      ..._notifications.where((n) => n['readAt'] == null),
+      ..._notifications.where((n) => n['readAt'] != null),
+    ];
+    final visible = unreadFirst.take(2).toList();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A0F172A),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Notifications',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              if (_unreadNotificationsCount > 0)
+                InkWell(
+                  onTap: _markAllNotificationsRead,
+                  borderRadius: BorderRadius.circular(8),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.done_all_rounded,
+                          size: 15,
+                          color: Color(0xFF4338CA),
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Mark all as read',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4338CA),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...visible.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final n = entry.value;
+            final isUnread = n['readAt'] == null;
+            final title = _notificationTitle(n);
+            final timeText = _formatRelativeNotificationTime(n['createdAt']);
+            final id = (n['id'] ?? n['_id'] ?? '').toString();
+
+            return InkWell(
+              onTap: () {
+                if (id.isNotEmpty && isUnread) {
+                  _markNotificationRead(id);
+                }
+                setState(() {
+                  _tabIndex = 1;
+                  _jobsFilterIndex = 1;
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: EdgeInsets.only(
+                  top: idx == 0 ? 4 : 10,
+                  bottom: idx == visible.length - 1 ? 6 : 10,
+                ),
+                decoration: idx < visible.length - 1
+                    ? const BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                        ),
+                      )
+                    : null,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isUnread
+                              ? const Color(0xFFF97316)
+                              : const Color(0xFFCBD5E1),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight:
+                                  isUnread ? FontWeight.w700 : FontWeight.w500,
+                              color: const Color(0xFF0F172A),
+                            ),
+                          ),
+                          if (timeText.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              timeText,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  _tabIndex = 1;
+                  _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
+                });
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4338CA),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'View job details',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                  SizedBox(width: 6),
+                  Icon(Icons.chevron_right_rounded, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showNotificationsSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Partner Notifications',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _requests.isEmpty
-                  ? 'You are all caught up. New job requests will appear here when you are online.'
-                  : 'You have ${_requests.length} pending job request(s).',
-              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4338CA),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('Done'),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Notifications',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  if (_unreadNotificationsCount > 0)
+                    TextButton.icon(
+                      onPressed: () {
+                        _markAllNotificationsRead();
+                        Navigator.pop(ctx);
+                      },
+                      icon: const Icon(Icons.done_all_rounded, size: 16),
+                      label: const Text('Mark all as read'),
+                    ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              if (_notifications.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text(
+                    'You are all caught up. New job notifications will appear here.',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _notifications.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, i) {
+                      final n = _notifications[i];
+                      final isUnread = n['readAt'] == null;
+                      final id = (n['id'] ?? n['_id'] ?? '').toString();
+                      final title = _notificationTitle(n);
+                      final timeText = _formatRelativeNotificationTime(n['createdAt']);
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: isUnread ? const Color(0xFFF97316) : const Color(0xFFCBD5E1),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        title: Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
+                            color: const Color(0xFF0F172A),
+                          ),
+                        ),
+                        subtitle: timeText.isNotEmpty
+                            ? Text(
+                                timeText,
+                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                              )
+                            : null,
+                        onTap: () {
+                          if (id.isNotEmpty && isUnread) {
+                            _markNotificationRead(id);
+                          }
+                          Navigator.pop(ctx);
+                          setState(() {
+                            _tabIndex = 1;
+                            _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    setState(() {
+                      _tabIndex = 1;
+                      _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
+                    });
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4338CA),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('View job details'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
