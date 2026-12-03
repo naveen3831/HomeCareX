@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/models/booking_model.dart';
+import 'booking_details_screen.dart';
 
 class BookingTrackingScreen extends StatefulWidget {
   final BookingModel booking;
@@ -72,81 +73,6 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
       default:
         return 'Will set off before your slot';
     }
-  }
-
-  void _showPartnerDetailsSheet(BuildContext context, String partnerName) {
-    showModalBottomSheet<void>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Booking & Partner Details',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Service: ${widget.booking.serviceTitle}',
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Address: ${widget.booking.address}',
-              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Partner: $partnerName',
-              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
-            ),
-            if (widget.booking.startOtp != null &&
-                widget.booking.startOtp!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFED7AA)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Service Start PIN',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF9A3412),
-                      ),
-                    ),
-                    Text(
-                      widget.booking.startOtp!,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 2,
-                        color: Color(0xFF9A3412),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -604,7 +530,13 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
                                 label: 'Details',
                                 bgColor: const Color(0xFFF8FAFC),
                                 fgColor: const Color(0xFF334155),
-                                onTap: () => _showPartnerDetailsSheet(context, partnerName),
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => BookingDetailsScreen(booking: booking),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
                           ],
