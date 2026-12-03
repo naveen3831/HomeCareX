@@ -745,11 +745,12 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
           separatorBuilder: (_, __) => const SizedBox(height: 10),
           itemBuilder: (context, idx) {
             final faq = filteredFaqs[idx];
-            return Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
+            return Material(
+              color: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
               child: Theme(
                 data: Theme.of(context).copyWith(
