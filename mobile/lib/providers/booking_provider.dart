@@ -187,5 +187,20 @@ class BookingProvider extends ChangeNotifier {
     notifyListeners();
     return true;
   }
+
+  Future<void> markBookingPaid(
+    String bookingId, {
+    String method = 'Razorpay',
+  }) async {
+    final idx = _bookings.indexWhere((b) => b.id == bookingId);
+    if (idx != -1) {
+      _bookings[idx] = _bookings[idx].copyWith(
+        paymentStatus: 'paid',
+        paymentMethod: method,
+      );
+      await _persistBookings();
+      notifyListeners();
+    }
+  }
 }
 

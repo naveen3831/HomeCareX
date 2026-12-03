@@ -8,6 +8,13 @@ class BookingModel {
   final String? partnerName;
   final String? partnerPhone;
   final String? startOtp;
+  final String? paymentStatus;
+  final String? paymentMethod;
+
+  bool get isPaid {
+    final ps = (paymentStatus ?? '').toLowerCase().trim();
+    return ps == 'paid' || ps == 'captured' || status.toLowerCase().trim() == 'completed';
+  }
 
   BookingModel({
     required this.id,
@@ -19,7 +26,29 @@ class BookingModel {
     this.partnerName,
     this.partnerPhone,
     this.startOtp,
+    this.paymentStatus,
+    this.paymentMethod,
   });
+
+  BookingModel copyWith({
+    String? status,
+    String? paymentStatus,
+    String? paymentMethod,
+  }) {
+    return BookingModel(
+      id: id,
+      serviceTitle: serviceTitle,
+      amount: amount,
+      status: status ?? this.status,
+      scheduledAt: scheduledAt,
+      address: address,
+      partnerName: partnerName,
+      partnerPhone: partnerPhone,
+      startOtp: startOtp,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+    );
+  }
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
     DateTime date = DateTime.now();
@@ -100,6 +129,20 @@ class BookingModel {
       startOtp = json['otp']['code']?.toString();
     }
 
+    String? paymentStatus = json['paymentStatus']?.toString();
+    if (paymentStatus == null && json['paymentDetails'] is Map) {
+      paymentStatus = json['paymentDetails']['status']?.toString();
+    } else if (paymentStatus == null && json['payment'] is Map) {
+      paymentStatus = json['payment']['status']?.toString();
+    }
+
+    String? paymentMethod = json['paymentMethod']?.toString();
+    if (paymentMethod == null && json['paymentDetails'] is Map) {
+      paymentMethod = json['paymentDetails']['method']?.toString();
+    } else if (paymentMethod == null && json['payment'] is Map) {
+      paymentMethod = json['payment']['method']?.toString();
+    }
+
     return BookingModel(
       id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
       serviceTitle: title,
@@ -110,6 +153,8 @@ class BookingModel {
       partnerName: partnerName,
       partnerPhone: partnerPhone,
       startOtp: startOtp,
+      paymentStatus: paymentStatus,
+      paymentMethod: paymentMethod,
     );
   }
 
@@ -124,6 +169,8 @@ class BookingModel {
       if (partnerName != null) 'partnerName': partnerName,
       if (partnerPhone != null) 'partnerPhone': partnerPhone,
       if (startOtp != null) 'startOtp': startOtp,
+      if (paymentStatus != null) 'paymentStatus': paymentStatus,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
     };
   }
 }

@@ -946,7 +946,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
           ),
           if (b.status.toLowerCase() != 'completed' && b.status.toLowerCase() != 'cancelled') ...[
             const Divider(height: 20, color: Color(0xFFF1F5F9)),
-            if (_paidBookingIds.contains(b.id))
+            if (b.isPaid || _paidBookingIds.contains(b.id))
               const Row(
                 children: [
                   Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF15803D)),
@@ -975,6 +975,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   ),
                   ElevatedButton(
                     onPressed: () async {
+                      final bookingProvider = context.read<BookingProvider>();
                       final result = await RazorpayTestCheckoutSheet.show(
                         context: context,
                         amount: b.amount,
@@ -983,6 +984,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
                       if (!mounted) return;
                       if (result != null && result.success) {
                         setState(() => _paidBookingIds.add(b.id));
+                        await bookingProvider.markBookingPaid(b.id);
+                        if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text('Payment successful (${result.paymentId ?? 'Razorpay'}).'),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/utils/service_image_resolver.dart';
+import '../../providers/booking_provider.dart';
 import '../reviews/reviews_screen.dart';
 import 'booking_tracking_screen.dart';
 
@@ -56,7 +58,16 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final booking = widget.booking;
+    BookingModel booking = widget.booking;
+    try {
+      final matches = context
+          .watch<BookingProvider>()
+          .bookings
+          .where((b) => b.id == widget.booking.id);
+      if (matches.isNotEmpty) {
+        booking = matches.first;
+      }
+    } catch (_) {}
     final shortId = booking.id.length > 8
         ? 'BK-${booking.id.substring(booking.id.length - 5).toUpperCase()}'
         : (booking.id.isNotEmpty ? booking.id : 'BK-24914');
@@ -659,7 +670,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                             ],
                           ),
                           const SizedBox(height: 14),
-                          _buildPriceRow('Payment Method', 'Pay after service'),
+                          _buildPriceRow(
+                            'Payment Method',
+                            booking.isPaid
+                                ? (booking.paymentMethod ?? 'Razorpay (Online)')
+                                : 'Pay after service',
+                          ),
                           const SizedBox(height: 10),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -678,7 +694,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                     width: 6,
                                     height: 6,
                                     decoration: BoxDecoration(
-                                      color: booking.status.toLowerCase() == 'completed'
+                                      color: booking.isPaid
                                           ? const Color(0xFF15803D)
                                           : const Color(0xFF10B981),
                                       shape: BoxShape.circle,
@@ -686,7 +702,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
-                                    booking.status.toLowerCase() == 'completed'
+                                    booking.isPaid
                                         ? 'Paid'
                                         : 'Payment pending',
                                     style: const TextStyle(
@@ -818,7 +834,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  booking.status.toLowerCase() == 'completed'
+                                  booking.isPaid
                                       ? 'Invoice ready for download.'
                                       : 'Available once the payment is complete.',
                                   style: const TextStyle(
@@ -849,7 +865,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: booking.status.toLowerCase() == 'completed'
+                                backgroundColor: booking.isPaid
                                     ? const Color(0xFF4F46E5)
                                     : const Color(0xFFA5B4FC),
                                 foregroundColor: Colors.white,
