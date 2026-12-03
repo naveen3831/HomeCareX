@@ -704,11 +704,262 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  // Booking Status Timeline Card
+                  _buildBookingStatusTimelineCard(
+                    booking.status,
+                    bookedAtText,
+                  ),
+                  const SizedBox(height: 14),
+                  // Bottom Live Location Info Card
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFEEF2FF),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            isLive ? Icons.my_location : Icons.info_outline,
+                            size: 16,
+                            color: const Color(0xFF4F46E5),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isLive
+                                    ? 'Live location active'
+                                    : 'Live location unavailable',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                isLive
+                                    ? 'Your partner is on the way. You can follow their live route on the map above.'
+                                    : "Your partner hasn't set off yet. You'll see them on the map as soon as they do.",
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildBookingStatusTimelineCard(String rawStatus, String bookedAtText) {
+    final s = rawStatus.trim().toLowerCase();
+    final int currentIndex = switch (s) {
+      'confirmed' || 'pending_payment' || 'created' => 0,
+      'assigned' => 1,
+      'en_route' => 2,
+      'arrived' => 3,
+      'in_progress' => 4,
+      'completed' => 5,
+      _ => 1,
+    };
+
+    const steps = [
+      ('Confirmed', 'Your booking has been confirmed', Icons.check_rounded),
+      ('Assigned', 'Partner has been assigned', Icons.person_outline_rounded),
+      ('En Route', 'Partner is en route', Icons.directions_car_outlined),
+      ('Arrived', 'Partner has arrived at your location', Icons.home_outlined),
+      ('In Progress', 'Service is in progress', Icons.build_outlined),
+      ('Completed', 'Service has been completed', Icons.task_alt_rounded),
+    ];
+
+    final headerHint = switch (currentIndex) {
+      0 => 'Your booking is confirmed',
+      1 => 'Your partner has been assigned',
+      2 => 'Your partner is on the way',
+      3 => 'Your partner has arrived',
+      4 => 'Service is currently in progress',
+      _ => 'Service completed',
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.access_time_rounded,
+                size: 16,
+                color: Color(0xFF4F46E5),
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Booking Status',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  headerHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF4F46E5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...List.generate(steps.length, (i) {
+            final isDone = i < currentIndex || (currentIndex == 5 && i == 5);
+            final isCurrent = i == currentIndex && currentIndex != 5;
+            final isLast = i == steps.length - 1;
+            final step = steps[i];
+
+            final Color circleBg = isDone
+                ? const Color(0xFF10B981)
+                : (isCurrent ? const Color(0xFF4F46E5) : const Color(0xFFF1F5F9));
+            final Color iconColor = (isDone || isCurrent)
+                ? Colors.white
+                : const Color(0xFF94A3B8);
+            final Color lineColor = isDone
+                ? const Color(0xFF10B981)
+                : const Color(0xFFE2E8F0);
+
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Column(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: circleBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(step.$3, size: 13, color: iconColor),
+                      ),
+                      if (!isLast)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            color: lineColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                step.$1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: (isDone || isCurrent)
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: (isDone || isCurrent)
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                (isDone || isCurrent) ? bookedAtText : '—',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                              if (isCurrent) ...[
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEEF2FF),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: const Text(
+                                    'Current',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF4F46E5),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            step.$2,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: (isDone || isCurrent)
+                                  ? const Color(0xFF64748B)
+                                  : const Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
       ),
     );
   }
