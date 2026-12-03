@@ -3049,18 +3049,27 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     final skills = joined['skills'] is List
         ? (joined['skills'] as List).map((e) => e.toString()).toList()
         : <String>[];
+    final categories = joined['categories'] is List
+        ? (joined['categories'] as List).map((e) => e.toString()).toList()
+        : <String>[];
     final bank = _partnerProfile['bankDetails'] is Map
         ? Map<String, dynamic>.from(_partnerProfile['bankDetails'])
         : (joined['bankDetails'] is Map
             ? Map<String, dynamic>.from(joined['bankDetails'])
-            : <String, dynamic>{});
+            : (joined['bank'] is Map
+                ? Map<String, dynamic>.from(joined['bank'])
+                : <String, dynamic>{}));
 
     final displayName = (_partnerProfile['name']?.toString().trim().isNotEmpty == true)
         ? _partnerProfile['name'].toString().trim()
         : (user?.name.isNotEmpty == true ? user!.name : 'Service Partner');
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'P';
+    final kycStatusStr = (_partnerProfile['kycStatus'] ?? joined['kycStatus'] ?? '')
+        .toString()
+        .toLowerCase();
     final isVerified = _partnerProfile.isEmpty ||
         _partnerProfile['isVerified'] == true ||
+        kycStatusStr == 'approved' ||
         _partnerProfile['verificationStatus']?.toString().toLowerCase() == 'verified' ||
         joined['verificationStatus']?.toString().toLowerCase() == 'verified';
 
@@ -3094,14 +3103,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         : (_partnerProfile['address']?.toString().isNotEmpty == true
             ? _partnerProfile['address'].toString()
             : (joinedAddr.isNotEmpty ? joinedAddr : 'Set your service area'));
-    final servicesText = skills.isNotEmpty ? skills.join(', ') : 'General Service';
+    final servicesText = skills.isNotEmpty
+        ? skills.join(', ')
+        : (categories.isNotEmpty ? categories.join(', ') : 'General Service');
 
     final accountNum = bank['accountNumber']?.toString() ?? '';
     final last4 = (bank['last4']?.toString().isNotEmpty == true)
         ? bank['last4'].toString()
-        : (accountNum.length >= 4
-            ? accountNum.substring(accountNum.length - 4)
-            : '');
+        : (bank['accountLast4']?.toString().isNotEmpty == true
+            ? bank['accountLast4'].toString()
+            : (accountNum.length >= 4
+                ? accountNum.substring(accountNum.length - 4)
+                : ''));
     final payoutText = last4.isNotEmpty
         ? '$displayName · Account ending $last4'
         : 'Not configured';
