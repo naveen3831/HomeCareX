@@ -10,12 +10,14 @@ class LoginScreen extends StatefulWidget {
   final String? returnUrl;
   final VoidCallback? onBackToHome;
   final VoidCallback? onLoginSuccess;
+  final bool? showBackButton;
 
   const LoginScreen({
     super.key,
     this.returnUrl,
     this.onBackToHome,
     this.onLoginSuccess,
+    this.showBackButton,
   });
 
   @override
@@ -28,7 +30,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = false;
-  bool _agreeTerms = true;
+  bool _agreeTerms = false;
   String? _errorMessage;
   String? _termsError;
 
@@ -53,11 +55,25 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _continueAsGuest(BuildContext context) {
+    if (widget.onBackToHome != null) {
+      widget.onBackToHome!();
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const MainNavigationScreen(),
+        ),
+      );
+    }
+  }
+
   Future<void> _handleLogin() async {
     setState(() {
       _errorMessage = null;
       _termsError = null;
     });
+
+    final isValid = _formKey.currentState!.validate();
 
     if (!_agreeTerms) {
       setState(() {
@@ -66,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (!_formKey.currentState!.validate()) return;
+    if (!isValid) return;
 
     final auth = context.read<AuthProvider>();
     final success = await auth.login(
@@ -84,8 +100,13 @@ class _LoginScreenState extends State<LoginScreen> {
         );
         if (widget.onLoginSuccess != null) {
           widget.onLoginSuccess!();
-        } else if (Navigator.canPop(context)) {
-          Navigator.pop(context);
+        } else {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(
+              builder: (_) => const MainNavigationScreen(initialIndex: 2),
+            ),
+            (route) => false,
+          );
         }
       } else {
         setState(() {
@@ -98,80 +119,103 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final isGuest = !auth.isAuthenticated;
+    final showBackButton = widget.showBackButton ?? (!isGuest && Navigator.canPop(context));
 
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Bar: < Back to Home ... • Secure Login
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _navigateBackToHome(context),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 24,
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Top Bar: Back to Home (left) & Guest Option (right)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Icon(
-                            Icons.chevron_left_rounded,
-                            size: 20,
-                            color: Color(0xFF64748B),
-                          ),
-                          SizedBox(width: 2),
-                          Text(
-                            'Back to Home',
-                            style: TextStyle(
-                              color: Color(0xFF475569),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                          if (showBackButton)
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _navigateBackToHome(context),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 6),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 20,
+                                      color: Color(0xFF64748B),
+                                    ),
+                                    SizedBox(width: 2),
+                                    Text(
+                                      'Back to Home',
+                                      style: TextStyle(
+                                        color: Color(0xFF475569),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
+
+                          // Guest Option on Right Side of Header
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _continueAsGuest(context),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.03),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Guest',
+                                    style: TextStyle(
+                                      color: Color(0xFF334155),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        const Text(
-                          'Secure Login',
-                          style: TextStyle(
-                            color: Color(0xFF1D4ED8),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
 
-              // Brand Logo: Official HomeCareX Logo
+                      const Spacer(),
+
+                      // Brand Logo: Official HomeCareX Logo
               Center(
                 child: Image.asset(
                   'assets/images/logo.png',
@@ -326,7 +370,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           return 'Please enter your email or phone number';
                         }
                         final isEmail = trimmed.contains('@') && trimmed.contains('.');
-                        final isPhone = RegExp(r'^[6-9]\d{9}$').hasMatch(trimmed);
+                        final cleanPhone = trimmed.replaceAll(RegExp(r'[\s\(\)\-\+]'), '').replaceFirst(RegExp(r'^91'), '');
+                        final isPhone = RegExp(r'^[6-9]\d{9}$').hasMatch(cleanPhone);
                         if (!isEmail && !isPhone) {
                           return 'Enter a valid email or 10-digit mobile number';
                         }
@@ -648,59 +693,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
-
-              // Quick Test Credentials
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7ED),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFED7AA)),
-                ),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Quick Test Credentials',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFC2410C),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        _identifierController.text = 'naveenkumar970100@gmail.com';
-                        _passwordController.text = 'Admin@123';
-                        setState(() {
-                          _agreeTerms = true;
-                          _termsError = null;
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFFDBA74)),
-                        ),
-                        child: const Text(
-                          'Tap to fill: naveenkumar970100@gmail.com / Admin@123',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF1E293B),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
               // Bottom Link: Don't have an account? Create an Account
               Wrap(
@@ -735,10 +728,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
               const SizedBox(height: 12),
+              const Spacer(),
             ],
           ),
         ),
       ),
     );
+  },
+),
+),
+);
   }
 }

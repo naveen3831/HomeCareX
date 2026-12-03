@@ -39,7 +39,7 @@ void main() {
     );
   }
 
-  testWidgets('HomeScreen renders guest header, greeting, hero carousel, and promo card when logged out', (tester) async {
+  testWidgets('HomeScreen renders guest header, greeting, category hero, browse categories, services for you, and offers when logged out (no upcoming)', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(() {
@@ -47,7 +47,6 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await StorageService.setLoggedOut(true);
     await StorageService.setLoggedOut(true);
     final authProvider = AuthProvider();
     authProvider.setUser(null); // Explicitly logged out guest
@@ -59,22 +58,99 @@ void main() {
     expect(find.byType(Image), findsWidgets);
     expect(find.text('Hyderabad'), findsOneWidget);
 
-    // 2. Greeting section matching image
+    // 2. Greeting section matching reference (guest mode: Welcome to HomeCareX)
+    expect(find.textContaining('Good ', findRichText: true), findsOneWidget);
     expect(find.text('Welcome to HomeCareX', findRichText: true), findsOneWidget);
-    expect(find.text('Book trusted professionals for your home needs.'), findsOneWidget);
+    expect(find.text('Trusted professionals at your door. Transparent prices, no surprises.'), findsOneWidget);
 
-    // 3. Guest Hero Carousel matching reference
-    expect(find.text('Home services'), findsOneWidget);
-    expect(find.text('Professional Home Services'), findsOneWidget);
-    expect(find.text('Explore services'), findsOneWidget);
+    // 3. Category Hero Banner Carousel (Appliance Repair & Service photo + dots + title)
+    expect(find.text('Appliance Repair & Service'), findsWidgets);
 
-    // 4. Guest Promo card matching reference
-    expect(find.text('30-Day Warranty'), findsOneWidget);
-    expect(find.text('Appliance Repair\nServices'), findsOneWidget);
+    // 4. Search Bar (Search input + Mic + Orange search button)
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.search_rounded), findsWidgets);
 
-    // 5. Authenticated elements are NOT present
+    // 5. Authenticated elements and upcoming booking section are STRICTLY NOT present in guest mode
+    expect(find.text('Upcoming'), findsNothing);
     expect(find.text('Welcome, TATUKULA'), findsNothing);
     expect(find.text('Deliver to '), findsNothing);
+
+    // 6. Browse Categories 2x2 photographic grid
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('View all'), findsWidgets);
+    expect(find.text('Salon & Spa'), findsWidgets);
+    expect(find.text('Home Cleaning'), findsWidgets);
+    expect(find.text('Electrical & Plumbing'), findsWidgets);
+
+    // 7. Services for you section
+    expect(find.text('Services for you'), findsOneWidget);
+
+    // 8. Offers for you section
+    expect(find.text('Offers for you'), findsOneWidget);
+    expect(find.text('Flat 20% OFF'), findsOneWidget);
+    expect(find.text('On Your First Booking'), findsOneWidget);
+    expect(find.text('Use Code: HOME20'), findsOneWidget);
+    expect(find.text('Refer a friend, earn ₹50'), findsOneWidget);
+  });
+
+  testWidgets('Guest category card in Browse categories navigates to ServicesScreen', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await StorageService.setLoggedOut(true);
+    final authProvider = AuthProvider();
+    authProvider.setUser(null);
+
+    await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Browse categories is visible
+    expect(find.text('Browse categories'), findsOneWidget);
+
+    // Tap on Salon & Spa category card
+    final salonSpaFinder = find.text('Salon & Spa').first;
+    expect(salonSpaFinder, findsOneWidget);
+    await tester.tap(salonSpaFinder);
+    await tester.pumpAndSettle();
+
+    // Verify navigated to ServicesScreen
+    expect(find.byType(HomeScreen), findsNothing);
+  });
+
+  testWidgets('Guest Home Screen allows copying coupon code HOME20 and shows SnackBar', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await StorageService.setLoggedOut(true);
+    final authProvider = AuthProvider();
+    authProvider.setUser(null);
+
+    await tester.pumpWidget(createGuestHomeTestWidget(authProvider: authProvider));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Scroll down to Offers section
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+
+    final couponFinder = find.text('Use Code: HOME20');
+    expect(couponFinder, findsOneWidget);
+
+    await tester.tap(couponFinder);
+    await tester.pump();
+
+    expect(find.text('Coupon code "HOME20" copied to clipboard!'), findsOneWidget);
+    expect(find.text('Copied! ✓'), findsOneWidget);
+
+    // Advance past the 2-second timer so no pending timers remain
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('Guest location pill toggles city picker dropdown and selects city', (tester) async {
@@ -101,16 +177,16 @@ void main() {
 
     // City dropdown opened
     expect(find.text('Select Service City'), findsOneWidget);
-    expect(find.text('Bengaluru'), findsOneWidget);
-    expect(find.text('Mumbai'), findsOneWidget);
+    expect(find.text('Bengaluru'), findsWidgets);
+    expect(find.text('Mumbai'), findsWidgets);
 
-    // Select Bengaluru
-    await tester.tap(find.text('Bengaluru'));
+    // Select Bengaluru from the dropdown menu
+    await tester.tap(find.text('Bengaluru').last);
     await tester.pump(const Duration(milliseconds: 100));
 
     // Dropdown closes and header updates
     expect(find.text('Select Service City'), findsNothing);
-    expect(find.text('Bengaluru'), findsOneWidget);
+    expect(find.text('Bengaluru'), findsWidgets);
   });
 
   testWidgets('Logging out from ProfileScreen navigates to MainNavigationScreen and displays guest view', (tester) async {
@@ -162,15 +238,22 @@ void main() {
     await tester.tap(logoutFinder);
     await tester.pumpAndSettle();
 
-    // Confirm dialog
-    expect(find.text('Are you sure you want to log out of HomeCareX?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Log Out'));
+    // Confirm bottom sheet dialog matches web styling
+    expect(find.text('Log out of HomeCareX?'), findsOneWidget);
+    expect(find.text("You'll be signed out on this device"), findsOneWidget);
+    expect(find.text('Your bookings and saved addresses stay safe'), findsOneWidget);
+    expect(find.text('Sign in again anytime to book or track a service'), findsOneWidget);
+    expect(find.text('Stay signed in'), findsOneWidget);
+    expect(find.text('Yes, log out'), findsOneWidget);
+    await tester.tap(find.text('Yes, log out'));
     await tester.pumpAndSettle();
 
     // Verify navigated to MainNavigationScreen in guest mode
     expect(find.byType(MainNavigationScreen), findsOneWidget);
     expect(find.text('Welcome to HomeCareX', findRichText: true), findsOneWidget);
-    expect(find.text('Book trusted professionals for your home needs.'), findsOneWidget);
-    expect(find.text('Professional Home Services'), findsOneWidget);
+    expect(find.text('Trusted professionals at your door. Transparent prices, no surprises.'), findsOneWidget);
+    expect(find.text('Appliance Repair & Service'), findsWidgets);
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('Upcoming'), findsNothing);
   });
 }

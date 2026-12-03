@@ -3,57 +3,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/models/category_model.dart';
-import '../../core/models/service_model.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/models/address_model.dart';
-import '../../core/utils/icon_3d.dart';
 import '../../core/utils/bell_3d_icon.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/catalog_provider.dart';
-import '../../providers/cart_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/address_provider.dart';
 import '../catalog/categories_screen.dart';
 import '../catalog/services_screen.dart';
-import '../catalog/service_details_screen.dart';
 import '../bookings/bookings_screen.dart';
 import '../bookings/booking_tracking_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/saved_addresses_screen.dart';
 import '../referrals/referrals_screen.dart';
 
-class _HeroSlideData {
+class _CustomerHeroSlide {
   final String title;
-  final String categoryId;
-  final String categorySlug;
   final String imagePath;
+  final String slug;
 
-  const _HeroSlideData({
+  const _CustomerHeroSlide({
     required this.title,
-    required this.categoryId,
-    required this.categorySlug,
     required this.imagePath,
-  });
-}
-
-class _GuestHeroSlide {
-  final String tag;
-  final String title;
-  final String description;
-  final String buttonText;
-  final String imagePath;
-  final String categorySlug;
-
-  const _GuestHeroSlide({
-    required this.tag,
-    required this.title,
-    required this.description,
-    required this.buttonText,
-    required this.imagePath,
-    required this.categorySlug,
+    required this.slug,
   });
 }
 
@@ -70,78 +45,47 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isCityPickerOpen = false;
   String _selectedCity = 'Hyderabad';
 
-  late final PageController _heroPageController;
-  late final PageController _guestPageController;
+  late final PageController _customerHeroPageController;
   late final TextEditingController _searchController;
-  Timer? _heroTimer;
-  Timer? _guestHeroTimer;
+  Timer? _customerHeroTimer;
   Timer? _typingTimer;
   Timer? _typingPauseTimer;
-  int _heroPageIndex = 0;
-  int _guestPageIndex = 0;
-  bool _isGuestAutoplayPaused = false;
+  int _customerHeroIndex = 0;
   String _animatedHint = 'Search AC repair|';
   int _phraseIndex = 0;
   int _charIndex = 0;
   bool _isTypingForward = true;
 
-  static const List<_GuestHeroSlide> _guestHeroSlides = [
-    _GuestHeroSlide(
-      tag: 'Home services',
-      title: 'Professional Home Services',
-      description: 'Book trusted professionals for your home',
-      buttonText: 'Explore services',
-      imagePath: 'assets/images/home-cleaning.webp',
-      categorySlug: 'home-cleaning',
-    ),
-    _GuestHeroSlide(
-      tag: 'Appliance repair',
-      title: 'Appliance repair at your doorstep',
-      description: 'Get your washing machine, fridge or AC working without hassle',
-      buttonText: 'Explore services',
-      imagePath: 'assets/images/appliance-repair.webp',
-      categorySlug: 'appliance-repair-service',
-    ),
-    _GuestHeroSlide(
-      tag: 'Electrical & Plumbing',
-      title: 'Safe, certified home repairs',
-      description: 'Quick fixes, safety checks, and emergency home care',
-      buttonText: 'Explore services',
-      imagePath: 'assets/images/electrical.jpg',
-      categorySlug: 'electrical-plumbing',
-    ),
-  ];
-
-  static const List<_HeroSlideData> _heroSlides = [
-    _HeroSlideData(
-      title: 'Painting & Waterproofing',
-      categoryId: 'cat_painting',
-      categorySlug: 'painting-waterproofing',
-      imagePath: 'assets/images/painting-category.webp',
-    ),
-    _HeroSlideData(
-      title: 'Home Cleaning',
-      categoryId: 'cat_cleaning',
-      categorySlug: 'home-cleaning',
-      imagePath: 'assets/images/home-cleaning.webp',
-    ),
-    _HeroSlideData(
+  static const List<_CustomerHeroSlide> _customerHeroSlides = [
+    _CustomerHeroSlide(
       title: 'Appliance Repair & Service',
-      categoryId: 'cat_appliances',
-      categorySlug: 'appliance-repair-service',
-      imagePath: 'assets/images/appliance-repair.webp',
+      imagePath: 'assets/images/quality-service.jpg',
+      slug: 'appliance-repair-service',
     ),
-    _HeroSlideData(
-      title: 'Electrical & Plumbing',
-      categoryId: 'cat_electrical',
-      categorySlug: 'electrical-plumbing',
-      imagePath: 'assets/images/electrical.jpg',
+    _CustomerHeroSlide(
+      title: 'Home Cleaning',
+      imagePath: 'assets/images/home-cleaning.jpg',
+      slug: 'home-cleaning',
     ),
-    _HeroSlideData(
+    _CustomerHeroSlide(
       title: 'Salon & Spa',
-      categoryId: 'cat_salon',
-      categorySlug: 'salon-spa',
-      imagePath: 'assets/images/Home-spa-women-banner.jpg',
+      imagePath: 'assets/images/Home-spa-women.webp',
+      slug: 'salon-spa',
+    ),
+    _CustomerHeroSlide(
+      title: 'Electrical & Plumbing',
+      imagePath: 'assets/images/electrical.jpg',
+      slug: 'electrical-plumbing',
+    ),
+    _CustomerHeroSlide(
+      title: 'Painting & Waterproofing',
+      imagePath: 'assets/images/painting-category.webp',
+      slug: 'painting-waterproofing',
+    ),
+    _CustomerHeroSlide(
+      title: 'Pest Control',
+      imagePath: 'assets/images/pest-control-clean.webp',
+      slug: 'pest-control',
     ),
   ];
 
@@ -157,27 +101,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _heroPageController = PageController();
-    _guestPageController = PageController();
+    _customerHeroPageController = PageController();
     _searchController = TextEditingController();
 
-    _heroTimer = Timer.periodic(const Duration(milliseconds: 5000), (timer) {
+    _customerHeroTimer = Timer.periodic(const Duration(milliseconds: 5000), (timer) {
       if (!mounted) return;
-      if (_heroPageController.hasClients) {
-        final next = (_heroPageIndex + 1) % _heroSlides.length;
-        _heroPageController.animateToPage(
-          next,
-          duration: const Duration(milliseconds: 550),
-          curve: Curves.easeInOutCubic,
-        );
-      }
-    });
-
-    _guestHeroTimer = Timer.periodic(const Duration(milliseconds: 4500), (timer) {
-      if (!mounted) return;
-      if (!_isGuestAutoplayPaused && _guestPageController.hasClients) {
-        final next = (_guestPageIndex + 1) % _guestHeroSlides.length;
-        _guestPageController.animateToPage(
+      if (_customerHeroPageController.hasClients) {
+        final next = (_customerHeroIndex + 1) % _customerHeroSlides.length;
+        _customerHeroPageController.animateToPage(
           next,
           duration: const Duration(milliseconds: 550),
           curve: Curves.easeInOutCubic,
@@ -200,12 +131,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _heroTimer?.cancel();
-    _guestHeroTimer?.cancel();
+    _customerHeroTimer?.cancel();
     _typingTimer?.cancel();
     _typingPauseTimer?.cancel();
-    _heroPageController.dispose();
-    _guestPageController.dispose();
+    _customerHeroPageController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -271,6 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'TATUKULA';
   }
 
+
   void _submitSearch(String query) {
     String q = query.trim();
     if (q.isEmpty) {
@@ -314,115 +244,127 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildGuestHeader(BuildContext context) {
     return Container(
       color: const Color(0xFFFAFAFC),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // HomeCareX Brand Logo
-          Image.asset(
-            'assets/images/logo.png',
-            height: 28,
-            fit: BoxFit.contain,
-            semanticLabel: 'HOMECAREX',
-            errorBuilder: (_, __, ___) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFF9548), Color(0xFFFF7A1A)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.home_rounded,
-                      size: 20,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                RichText(
-                  text: const TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'HOMECARE',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF0F172A),
+          // Left: Brand Logo + Location option under it
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // HomeCareX Brand Logo
+              Image.asset(
+                'assets/images/logo.png',
+                height: 26,
+                fit: BoxFit.contain,
+                semanticLabel: 'HOMECAREX',
+                errorBuilder: (_, __, ___) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFFF9548), Color(0xFFFF7A1A)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.home_rounded,
+                          size: 18,
+                          color: Colors.white,
                         ),
                       ),
-                      TextSpan(
-                        text: 'X',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                          color: Color(0xFF2563EB),
+                    ),
+                    const SizedBox(width: 8),
+                    RichText(
+                      text: const TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'HOMECARE',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'X',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                              color: Color(0xFF2563EB),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 6),
+
+              // Location option directly under the logo
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _isCityPickerOpen = !_isCityPickerOpen;
+                  });
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.location_on_rounded,
+                        size: 13,
+                        color: Color(0xFFEF4444),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _selectedCity,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF334155),
                         ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        _isCityPickerOpen
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 15,
+                        color: const Color(0xFF64748B),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-
-          // Location pill in center/right: 📍 Hyderabad ˇ
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _isCityPickerOpen = !_isCityPickerOpen;
-              });
-            },
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.location_on_rounded,
-                    size: 14,
-                    color: Color(0xFFEF4444),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _selectedCity,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF334155),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: Color(0xFF64748B),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ),
 
           // Bell Icon (badge count: 0 for guest mode)
@@ -853,7 +795,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final auth = context.watch<AuthProvider>();
     final isAuthenticated = auth.isAuthenticated;
     final catalog = context.watch<CatalogProvider>();
-    final cart = context.watch<CartProvider>();
     final bookingProvider = context.watch<BookingProvider>();
     final activeBookings = bookingProvider.activeBookings;
     final latestBooking = activeBookings.isNotEmpty ? activeBookings.first : null;
@@ -917,368 +858,41 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       const SizedBox(height: 12),
 
-                      if (isAuthenticated) ...[
-                        // 2. GREETING SECTION (Good morning/afternoon/evening pill + Welcome header + subtitle)
-                        _buildGreetingSection(context),
+                      // 1. GREETING SECTION (Live badge + Welcome, TATUKULA or Welcome to HomeCareX + subtitle)
+                      _buildGreetingSection(context, isAuthenticated: isAuthenticated),
 
-                        const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                        // 3. HERO CATEGORY CAROUSEL CARD (Photo + Indicators + Category Title)
-                        _buildHeroCard(context),
+                      // 2. CATEGORY HERO BANNER CAROUSEL (Appliance Repair & Service photo + dots + title)
+                      _buildCustomerHeroBanner(context),
 
-                        const SizedBox(height: 14),
+                      const SizedBox(height: 14),
 
-                        // 4. SEARCH BAR (Search input + Mic + Orange search button)
-                        _buildSearchBar(context),
+                      // 3. SEARCH BAR (Search input + Mic + Orange search button)
+                      _buildSearchBar(context),
 
-                        const SizedBox(height: 18),
-                      ] else ...[
-                        // 2. GUEST GREETING SECTION (Good Afternoon, Welcome to HomeCareX...)
-                        _buildGuestGreetingSection(context),
+                      const SizedBox(height: 20),
 
-                        const SizedBox(height: 14),
-
-                        // 3. GUEST HERO CAROUSEL CARD (Explore services, progress bar, pause, chevrons)
-                        _buildGuestHeroCarousel(context),
-
-                        const SizedBox(height: 14),
-
-                        // 4. GUEST PROMO CARD (Appliance Repair Services + 30-Day Warranty + Technician)
-                        _buildGuestPromoCard(context),
-
-                        const SizedBox(height: 14),
-
-                        // 5. SEARCH BAR (Search input + Mic + Orange search button)
-                        _buildSearchBar(context),
-
+                      // 4. ACTIVE BOOKING SECTION (ONLY when authenticated and active bookings exist!)
+                      if (isAuthenticated && activeBookings.isNotEmpty) ...[
+                        _buildUpcomingSection(context, activeBookings.first),
                         const SizedBox(height: 18),
                       ],
 
-                // 5. QUICK ACTIONS ROW (Book again, Track order, Refer & earn, Get support)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFF1F5F9)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
-                          blurRadius: 18,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        Expanded(
-                          child: _buildQuickActionItem(
-                            label: 'Book again',
-                            icon: Icons.refresh_rounded,
-                            color: const Color(0xFF94A3B8),
-                            bgGradient: null,
-                            bgColor: const Color(0xFFF1F5F9),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => const ServicesScreen()),
-                              );
-                            },
-                          ),
-                        ),
-                        Expanded(
-                          child: _buildQuickActionItem(
-                            label: 'Track order',
-                            icon: Icons.navigation_rounded,
-                            color: const Color(0xFF94A3B8),
-                            bgGradient: null,
-                            bgColor: const Color(0xFFF1F5F9),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(builder: (_) => const BookingsScreen()),
-                              );
-                            },
-                          ),
-                        ),
-                        Expanded(
-                          child: _buildQuickActionItem(
-                            label: 'Refer & earn',
-                            icon: Icons.card_giftcard_rounded,
-                            color: Colors.white,
-                            bgGradient: const LinearGradient(
-                              colors: [Color(0xFFF472B6), Color(0xFFDB2777)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            bgColor: const Color(0xFFDB2777),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const ReferralsScreen(),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        Expanded(
-                          child: _buildQuickActionItem(
-                            label: 'Get support',
-                            icon: Icons.headset_mic_rounded,
-                            color: Colors.white,
-                            bgGradient: const LinearGradient(
-                              colors: [Color(0xFF34D399), Color(0xFF059669)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            bgColor: const Color(0xFF059669),
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Help Center: support@homecarex.com'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                      // 5. BROWSE CATEGORIES (2x2 Photographic Grid matching reference)
+                      _buildCustomerBrowseCategoriesSection(context),
 
-                if (isAuthenticated) ...[
-                  const SizedBox(height: 16),
+                      const SizedBox(height: 20),
 
-                  // 3. UPCOMING BOOKING SECTION (when active bookings exist) OR WELCOME TO HOMECAREX! (New Customer Card)
-                  if (activeBookings.isNotEmpty)
-                    _buildUpcomingSection(context, activeBookings.first)
-                  else
-                    _buildWelcomeCustomerCard(context),
+                      // 6. SERVICES FOR YOU (Horizontal Scrolling Service Cards matching reference)
+                      _buildCustomerServicesForYouSection(context, catalog),
 
-                  const SizedBox(height: 24),
-                ] else ...[
-                  const SizedBox(height: 24),
-                ],
+                      const SizedBox(height: 22),
 
-                // 4. BROWSE CATEGORIES (2x2 Grid matching Image 2)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Browse categories',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1E1B2E),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-                          );
-                        },
-                        child: const Text(
-                          'View all',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.brand,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                      // 7. OFFERS FOR YOU (Discount & Referral Carousel Cards)
+                      _buildCustomerOffersSection(context),
 
-                const SizedBox(height: 12),
-
-                // 2x2 Category Grid
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _buildCategoryGrid(catalog.categories),
-                ),
-
-                const SizedBox(height: 24),
-
-                // 5. SERVICES FOR YOU (Recommended Services matching Image 2 & 3)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Services for you',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E1B2E),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // Horizontal scrolling list of service cards
-                SizedBox(
-                  height: 250,
-                  child: catalog.services.isEmpty
-                      ? const Center(child: CircularProgressIndicator(color: AppColors.brand))
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: catalog.services.length.clamp(0, 8),
-                          itemBuilder: (context, index) {
-                            final service = catalog.services[index];
-                            final inCart = cart.hasItem(service.id);
-
-                            return _buildServiceCard(context, service, inCart, cart);
-                          },
-                        ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // 6. OFFERS FOR YOU (Coupon card matching Image 3)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Offers for you',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E1B2E),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFEEF2FE), Color(0xFFEDF0FB)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFD9E1FA)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
-                          blurRadius: 18,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Left Text & Code Box
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                '20% off',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF1E1B2E),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                '20% off up to ₹500 on orders above ₹799.',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF475569),
-                                  height: 1.3,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-
-                              // Code tag + Orange Copy button
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: const Color(0xFFCBD5E1),
-                                        style: BorderStyle.solid,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'FESTIVE20',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.8,
-                                        color: Color(0xFF1E1B2E),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  GestureDetector(
-                                    onTap: () => _copyCouponCode('FESTIVE20'),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFF8A3D),
-                                        borderRadius: BorderRadius.circular(16),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: const Color(0xFFFF8A3D).withValues(alpha: 0.35),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 3),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            _copiedCoupon ? Icons.check_rounded : Icons.copy_rounded,
-                                            size: 13,
-                                            color: Colors.white,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            _copiedCoupon ? 'Copied' : 'Copy',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        // Right 3D Gift Box Icon
-                        Image.asset(
-                          'assets/icons/3d/gift.png',
-                          width: 58,
-                          height: 58,
-                          errorBuilder: (_, __, ___) => const Text('🎁', style: TextStyle(fontSize: 44)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                      const SizedBox(height: 36),
               ],
             ),
           ),
@@ -1330,54 +944,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Quick Action Icon Cell
-  Widget _buildQuickActionItem({
-    required String label,
-    required IconData icon,
-    required Color color,
-    required Gradient? bgGradient,
-    required Color bgColor,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: bgGradient,
-              color: bgGradient == null ? bgColor : null,
-              shape: BoxShape.circle,
-              boxShadow: bgGradient != null
-                  ? [
-                      BoxShadow(
-                        color: bgColor.withValues(alpha: 0.35),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Center(
-              child: Icon(icon, color: color, size: 22),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1E1B2E),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   String _formatScheduledDate(DateTime dt) {
     const months = [
@@ -1587,480 +1153,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildWelcomeCustomerCard(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: AppColors.brand.withValues(alpha: 0.25),
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            // Party Popper Icon
-            Image.asset(
-              'assets/icons/3d/party.png',
-              width: 68,
-              height: 68,
-              errorBuilder: (_, __, ___) => const Text('🎉', style: TextStyle(fontSize: 48)),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Welcome to HomeCareX!',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E1B2E),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              "You haven't booked a service yet. Pick a category below to get started.",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 18),
+  // ---------------------------------------------------------------------------
+  // AUTHENTICATED CUSTOMER HOME SECTIONS (matching localhost:3000/customer)
+  // ---------------------------------------------------------------------------
 
-            // 3 Category shortcut tiles
-            Row(
-              children: [
-                Expanded(
-                  child: _buildWelcomeCategoryTile(
-                    label: 'Home Cleaning',
-                    iconPath: 'assets/icons/3d/broom.png',
-                    fallbackEmoji: '🧹',
-                    bgColor: const Color(0xFFEEECFB),
-                    onTap: () => _openCategory(context, 'home-cleaning'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildWelcomeCategoryTile(
-                    label: 'Appliance Repair',
-                    iconPath: 'assets/icons/3d/wrench.png',
-                    fallbackEmoji: '🔧',
-                    bgColor: const Color(0xFFFFF3EB),
-                    onTap: () => _openCategory(context, 'appliance-repair-service'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _buildWelcomeCategoryTile(
-                    label: 'Salon & Spa',
-                    iconPath: 'assets/icons/3d/massage.png',
-                    fallbackEmoji: '💆',
-                    bgColor: const Color(0xFFE4F4EC),
-                    onTap: () => _openCategory(context, 'salon-spa'),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            // Big Purple "Browse all categories" button
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brand,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  'Browse all categories',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Welcome Category Shortcut Tile
-  Widget _buildWelcomeCategoryTile({
-    required String label,
-    required String iconPath,
-    required String fallbackEmoji,
-    required Color bgColor,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Image.asset(
-              iconPath,
-              width: 36,
-              height: 36,
-              errorBuilder: (_, __, ___) => Text(fallbackEmoji, style: const TextStyle(fontSize: 26)),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E1B2E),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 2x2 Category Grid matching Image 2
-  Widget _buildCategoryGrid(List<CategoryModel> categories) {
-    final List<Map<String, String>> defaultCategories = [
-      {
-        'name': 'Home Cleaning',
-        'slug': 'home-cleaning',
-        'image': 'assets/images/home-cleaning.webp',
-        'count': '5 services',
-      },
-      {
-        'name': 'Appliance Repair & Service',
-        'slug': 'appliance-repair-service',
-        'image': 'assets/images/appliance-repair.webp',
-        'count': '5 services',
-      },
-      {
-        'name': 'Salon & Spa',
-        'slug': 'salon-spa',
-        'image': 'assets/images/Home-spa-women-banner.jpg',
-        'count': '5 services',
-      },
-      {
-        'name': 'Electrical & Plumbing',
-        'slug': 'electrical-plumbing',
-        'image': 'assets/images/electrical.jpg',
-        'count': '5 services',
-      },
-    ];
-
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.95,
-      ),
-      itemCount: 4,
-      itemBuilder: (context, index) {
-        final def = defaultCategories[index];
-        final cat = categories.length > index ? categories[index] : null;
-        final name = cat != null && cat.name.isNotEmpty ? cat.name : def['name']!;
-        final slug = cat != null && cat.slug.isNotEmpty ? cat.slug : def['slug']!;
-        final countText = cat != null && cat.servicesCount > 0 ? '${cat.servicesCount} services' : def['count']!;
-        final assetPath = def['image']!;
-
-        return GestureDetector(
-          onTap: () => _openCategory(context, slug),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF1E1B2E).withValues(alpha: 0.08),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // Photo
-                  Image.asset(
-                    assetPath,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: const Color(0xFFEEECFB),
-                      child: const Center(
-                        child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
-                      ),
-                    ),
-                  ),
-
-                  // Dark Gradient Overlay
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.transparent, Color(0xCC141224)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0.35, 1.0],
-                      ),
-                    ),
-                  ),
-
-                  // Circular arrow button in top-right
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.arrow_outward_rounded,
-                          size: 15,
-                          color: AppColors.brand,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  // Title & count at bottom
-                  Positioned(
-                    bottom: 12,
-                    left: 12,
-                    right: 12,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          countText,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.white.withValues(alpha: 0.85),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // Recommended Service Card matching Image 2 & 3
-  Widget _buildServiceCard(
-    BuildContext context,
-    ServiceModel service,
-    bool inCart,
-    CartProvider cart,
-  ) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => ServiceDetailsScreen(service: service)),
-        );
-      },
-      child: Container(
-        width: 178,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: 0.06),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Service Photo
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                height: 112,
-                width: double.infinity,
-                child: service.imageUrl != null && service.imageUrl!.isNotEmpty
-                    ? Image.network(
-                        service.imageUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _serviceFallbackImage(service),
-                      )
-                    : _serviceFallbackImage(service),
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // Service Title
-            Text(
-              service.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E1B2E),
-              ),
-            ),
-
-            const SizedBox(height: 4),
-
-            // Rating & Duration row
-            Row(
-              children: [
-                const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF59E0B)),
-                const SizedBox(width: 2),
-                Text(
-                  service.rating.toStringAsFixed(1),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E1B2E),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text('·', style: TextStyle(color: Color(0xFF94A3B8))),
-                const SizedBox(width: 6),
-                Text(
-                  '${(service.durationMinutes / 60).toStringAsFixed(service.durationMinutes % 60 == 0 ? 0 : 1)} hrs',
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
-                ),
-              ],
-            ),
-
-            const Spacer(),
-
-            // Price & Book Button
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '₹${service.price.toInt()}',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E1B2E),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () {
-                    if (inCart) {
-                      cart.removeItem(service.id);
-                    } else {
-                      cart.addItem(service);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: inCart ? const Color(0xFFEF4444) : const Color(0xFFFF8A3D),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (inCart ? const Color(0xFFEF4444) : const Color(0xFFFF8A3D))
-                              .withValues(alpha: 0.35),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      inCart ? 'Remove' : 'Book',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _serviceFallbackImage(ServiceModel s) {
-    final asset = ServiceImageResolver.resolve(s.slug, s.name);
-
-    return Image.asset(
-      asset,
-      fit: BoxFit.cover,
-      alignment: ServiceImageResolver.resolveFocus(s.slug, s.name),
-      errorBuilder: (_, __, ___) => Container(
-        color: const Color(0xFFEEECFB),
-        child: Center(
-          child: Image.asset(
-            Icon3DResolver.resolve([s.name, s.slug]),
-            width: 40,
-            height: 40,
-            errorBuilder: (_, __, ___) => const Icon(Icons.build_rounded, color: AppColors.brand),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGreetingSection(BuildContext context) {
+  Widget _buildGreetingSection(BuildContext context, {required bool isAuthenticated}) {
     final greeting = _greetingForNow();
     final firstName = _getUserFirstName(context);
 
@@ -2069,7 +1166,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Live greeting badge: • Good morning / afternoon / evening
+          // Live greeting badge: • Good afternoon / evening / morning
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
             decoration: BoxDecoration(
@@ -2109,9 +1206,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Welcome, TATUKULA
+          // Welcome, TATUKULA or Welcome to HomeCareX
           Text(
-            'Welcome, $firstName',
+            isAuthenticated ? 'Welcome, $firstName' : 'Welcome to HomeCareX',
             style: const TextStyle(
               fontSize: 27,
               fontWeight: FontWeight.w800,
@@ -2135,117 +1232,128 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildHeroCard(BuildContext context) {
-    final currentSlide = _heroSlides[_heroPageIndex];
-
+  Widget _buildCustomerHeroBanner(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Photo Carousel Container
-          Container(
-            height: 185,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF1E1B2E).withValues(alpha: 0.12),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Stack(
-                children: [
-                  PageView.builder(
-                    controller: _heroPageController,
-                    itemCount: _heroSlides.length,
-                    onPageChanged: (idx) {
-                      setState(() => _heroPageIndex = idx);
-                    },
-                    itemBuilder: (context, index) {
-                      final slide = _heroSlides[index];
-                      return GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ServicesScreen(
-                                initialCategory: slide.categoryId,
-                              ),
-                            ),
-                          );
-                        },
-                        child: Image.asset(
-                          slide.imagePath,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: double.infinity,
-                          errorBuilder: (_, __, ___) => Container(
-                            color: const Color(0xFFEEECFB),
-                            child: const Center(
-                              child: Icon(
-                                Icons.image_outlined,
-                                size: 40,
-                                color: AppColors.brand,
-                              ),
-                            ),
-                          ),
+          // Carousel photo box
+          SizedBox(
+            height: 180,
+            child: PageView.builder(
+              controller: _customerHeroPageController,
+              itemCount: _customerHeroSlides.length,
+              onPageChanged: (index) {
+                setState(() {
+                  _customerHeroIndex = index;
+                });
+              },
+              itemBuilder: (context, index) {
+                final slide = _customerHeroSlides[index];
+                return GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ServicesScreen(initialCategory: slide.slug),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF1E1B2E).withValues(alpha: 0.10),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
                         ),
-                      );
-                    },
-                  ),
-
-                  // Indicator dots on the bottom right of the photo (matching web phone preview!)
-                  Positioned(
-                    bottom: 12,
-                    right: 14,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: List.generate(_heroSlides.length, (i) {
-                        final isActive = i == _heroPageIndex;
-                        return AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
-                          margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                          height: 6,
-                          width: isActive ? 24 : 6,
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? Colors.white
-                                : Colors.white.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(3),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(26),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.asset(
+                            slide.imagePath,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: const Color(0xFFEEECFB),
+                              child: const Center(
+                                child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 48),
+                              ),
+                            ),
                           ),
-                        );
-                      }),
+                          // Subtle dark gradient overlay at bottom
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 60,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.40),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Indicator dots at bottom right of photo matching web reference
+                          Positioned(
+                            bottom: 12,
+                            right: 14,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(_customerHeroSlides.length, (dotIdx) {
+                                final isActive = dotIdx == _customerHeroIndex;
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 250),
+                                  margin: const EdgeInsets.only(left: 5),
+                                  width: isActive ? 22 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? Colors.white
+                                        : Colors.white.withValues(alpha: 0.55),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                );
+                              }),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
+          const SizedBox(height: 10),
 
-          const SizedBox(height: 12),
-
-          // 2. Category Title Strip below photo
+          // Category name below photo
           GestureDetector(
             onTap: () {
+              final currentSlide = _customerHeroSlides[_customerHeroIndex];
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => ServicesScreen(
-                    initialCategory: currentSlide.categoryId,
-                  ),
+                  builder: (_) => ServicesScreen(initialCategory: currentSlide.slug),
                 ),
               );
             },
             child: Text(
-              currentSlide.title,
+              _customerHeroSlides[_customerHeroIndex].title,
               style: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
                 color: Color(0xFF1E1B2E),
-                letterSpacing: -0.4,
+                letterSpacing: -0.5,
               ),
             ),
           ),
@@ -2254,357 +1362,199 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // GUEST GREETING SECTION (Good Afternoon, Welcome to HomeCareX...)
-  // ---------------------------------------------------------------------------
-  Widget _buildGuestGreetingSection(BuildContext context) {
-    final greeting = _greetingForNow();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$greeting,',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
-            ),
-          ),
-          const SizedBox(height: 2),
-          RichText(
-            text: const TextSpan(
-              style: TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
-                color: Color(0xFF0F172A),
+  Widget _buildCustomerBrowseCategoriesSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Browse categories',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                  letterSpacing: -0.3,
+                ),
               ),
-              children: [
-                TextSpan(text: 'Welcome to '),
-                TextSpan(
-                  text: 'HomeCareX',
+              GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                  );
+                },
+                behavior: HitTestBehavior.opaque,
+                child: const Text(
+                  'View all',
                   style: TextStyle(
-                    color: Color(0xFF2563EB),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.brand,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Book trusted professionals for your home needs.',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF64748B),
-              height: 1.35,
-            ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.15,
+            children: [
+              _buildCustomerCategoryCard(
+                title: 'Salon & Spa',
+                subtitle: '6 services',
+                imagePath: 'assets/images/Home-spa-women.webp',
+                slug: 'salon-spa',
+              ),
+              _buildCustomerCategoryCard(
+                title: 'Appliance Repair &\nService',
+                subtitle: '6 services',
+                imagePath: 'assets/images/quality-service.jpg',
+                slug: 'appliance-repair-service',
+              ),
+              _buildCustomerCategoryCard(
+                title: 'Home Cleaning',
+                subtitle: '5 services',
+                imagePath: 'assets/images/home-cleaning.jpg',
+                slug: 'home-cleaning',
+              ),
+              _buildCustomerCategoryCard(
+                title: 'Electrical & Plumbing',
+                subtitle: '6 services',
+                imagePath: 'assets/images/electrical.jpg',
+                slug: 'electrical-plumbing',
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // GUEST HERO CAROUSEL CARD (Explore services, progress bar, pause, chevrons)
-  // ---------------------------------------------------------------------------
-  Widget _buildGuestHeroCarousel(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+  Widget _buildCustomerCategoryCard({
+    required String title,
+    required String subtitle,
+    required String imagePath,
+    required String slug,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ServicesScreen(initialCategory: slug),
+          ),
+        );
+      },
       child: Container(
-        height: 200,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0F172A).withValues(alpha: 0.18),
-              blurRadius: 20,
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.08),
+              blurRadius: 18,
               offset: const Offset(0, 6),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // PageView of hero slides
-              PageView.builder(
-                controller: _guestPageController,
-                itemCount: _guestHeroSlides.length,
-                onPageChanged: (idx) {
-                  setState(() => _guestPageIndex = idx);
-                },
-                itemBuilder: (context, index) {
-                  final slide = _guestHeroSlides[index];
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Photo
-                      Image.asset(
-                        slide.imagePath,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: const Color(0xFF1E293B),
-                          child: const Center(
-                            child: Icon(Icons.handyman_rounded, color: Colors.white, size: 48),
-                          ),
-                        ),
-                      ),
-
-                      // Dark readability gradient
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.78),
-                              Colors.black.withValues(alpha: 0.45),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.65),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // Slide text & CTA
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 44),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Category Tag Badge
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.35),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    slide.tag,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-
-                                // Title
-                                Text(
-                                  slide.title,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    height: 1.2,
-                                    letterSpacing: -0.3,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 4),
-
-                                // Subtitle
-                                Text(
-                                  slide.description,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.9),
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.3,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-
-                            // Orange Explore services button
-                            GestureDetector(
-                              onTap: () {
-                                _openCategory(context, slide.categorySlug);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFF8A3D),
-                                  borderRadius: BorderRadius.circular(12),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFFFF8A3D).withValues(alpha: 0.4),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      slide.buttonText,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
+              // Photo
+              Image.asset(
+                imagePath,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  color: const Color(0xFFEEECFB),
+                  child: const Center(
+                    child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
+                  ),
+                ),
               ),
 
-              // Bottom control bar (progress segments + pause/play + prev/next chevrons)
+              // Gradient Overlay (dark at bottom for high legibility)
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      const Color(0xFF141224).withValues(alpha: 0.45),
+                      const Color(0xFF141224).withValues(alpha: 0.88),
+                    ],
+                    stops: const [0.35, 0.65, 1.0],
+                  ),
+                ),
+              ),
+
+              // Top right white circle with arrow icon
               Positioned(
-                bottom: 10,
-                left: 16,
-                right: 16,
-                child: Row(
+                top: 10,
+                right: 10,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.12),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Center(
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 14,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                ),
+              ),
+
+              // Bottom-left title and subtitle
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Progress line indicators
-                    Expanded(
-                      child: Row(
-                        children: List.generate(_guestHeroSlides.length, (i) {
-                          final isActive = i == _guestPageIndex;
-                          return Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                _guestPageController.animateToPage(
-                                  i,
-                                  duration: const Duration(milliseconds: 350),
-                                  curve: Curves.easeInOut,
-                                );
-                              },
-                              child: Container(
-                                height: 4,
-                                margin: const EdgeInsets.symmetric(horizontal: 2),
-                                decoration: BoxDecoration(
-                                  color: isActive
-                                      ? const Color(0xFFFF8A3D)
-                                      : Colors.white.withValues(alpha: 0.35),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.2,
+                        letterSpacing: -0.2,
                       ),
                     ),
-                    const SizedBox(width: 10),
-
-                    // Pause / Play button
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _isGuestAutoplayPaused = !_isGuestAutoplayPaused;
-                        });
-                      },
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Icon(
-                            _isGuestAutoplayPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Prev chevron <
-                    GestureDetector(
-                      onTap: () {
-                        final prev = (_guestPageIndex - 1 + _guestHeroSlides.length) % _guestHeroSlides.length;
-                        _guestPageController.animateToPage(
-                          prev,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      },
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.chevron_left_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-
-                    // Next chevron >
-                    GestureDetector(
-                      onTap: () {
-                        final next = (_guestPageIndex + 1) % _guestHeroSlides.length;
-                        _guestPageController.animateToPage(
-                          next,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      },
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.chevron_right_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: 0.9),
                       ),
                     ),
                   ],
@@ -2617,121 +1567,412 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // GUEST PROMO CARD (Appliance Repair Services + 30-Day Warranty + Technician)
-  // ---------------------------------------------------------------------------
-  Widget _buildGuestPromoCard(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: GestureDetector(
-        onTap: () => _openCategory(context, 'appliance-repair-service'),
-        child: Container(
-          height: 105,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF8FAFC), Color(0xFFEFF6FF)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
+  Widget _buildCustomerServicesForYouSection(BuildContext context, CatalogProvider catalog) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Services for you',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
             ),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              _buildCustomerServiceCard(
+                context: context,
+                title: 'AC Service & Gas Refill',
+                imagePath: 'assets/images/quality-service.jpg',
+                categorySlug: 'appliance-repair-service',
+                rating: '4.8',
+                duration: '45 mins',
+                price: 499,
+              ),
+              _buildCustomerServiceCard(
+                context: context,
+                title: 'Deep Home Cleaning',
+                imagePath: 'assets/images/home-cleaning.jpg',
+                categorySlug: 'home-cleaning',
+                rating: '4.9',
+                duration: '120 mins',
+                price: 899,
+              ),
+              _buildCustomerServiceCard(
+                context: context,
+                title: 'At-Home Spa for Women',
+                imagePath: 'assets/images/Home-spa-women.webp',
+                categorySlug: 'salon-spa',
+                rating: '4.9',
+                duration: '75 mins',
+                price: 699,
+              ),
+              _buildCustomerServiceCard(
+                context: context,
+                title: 'Electrician Visit & Repair',
+                imagePath: 'assets/images/electrical.jpg',
+                categorySlug: 'electrical-plumbing',
+                rating: '4.7',
+                duration: '45 mins',
+                price: 199,
+              ),
+              _buildCustomerServiceCard(
+                context: context,
+                title: 'Tap Leak Repair & Fix',
+                imagePath: 'assets/images/plumbing-1200.webp',
+                categorySlug: 'electrical-plumbing',
+                rating: '4.8',
+                duration: '45 mins',
+                price: 249,
               ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: Stack(
-              children: [
-                // Right Technician Image
-                Positioned(
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: 130,
-                  child: ShaderMask(
-                    shaderCallback: (rect) {
-                      return const LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [Colors.transparent, Colors.black],
-                        stops: [0.0, 0.35],
-                      ).createShader(rect);
-                    },
-                    blendMode: BlendMode.dstIn,
-                    child: Image.asset(
-                      'assets/images/appliance-technician.webp',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      errorBuilder: (_, __, ___) => Image.asset(
-                        'assets/images/appliance-repair.webp',
-                        fit: BoxFit.cover,
-                      ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCustomerServiceCard({
+    required BuildContext context,
+    required String title,
+    required String imagePath,
+    required String categorySlug,
+    required String rating,
+    required String duration,
+    required int price,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ServicesScreen(initialCategory: categorySlug),
+          ),
+        );
+      },
+      child: Container(
+        width: 188,
+        margin: const EdgeInsets.only(right: 12),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.06),
+              blurRadius: 18,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                height: 110,
+                width: double.infinity,
+                child: Image.asset(
+                  imagePath,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: const Color(0xFFEEECFB),
+                    child: const Center(
+                      child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 30),
                     ),
                   ),
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(
+                  Icons.star_rounded,
+                  size: 14,
+                  color: Color(0xFFF59E0B),
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  rating,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const Text(
+                  ' · ',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF94A3B8),
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Icon(
+                  Icons.access_time_rounded,
+                  size: 12,
+                  color: Color(0xFF94A3B8),
+                ),
+                const SizedBox(width: 3),
+                Expanded(
+                  child: Text(
+                    duration,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '₹$price',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Text(
+                    'Book',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                // Left Content: Tag + Title
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+  Widget _buildCustomerOffersSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Offers for you',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              // Offer 1: Flat 20% OFF
+              GestureDetector(
+                onTap: () => _copyCouponCode('HOME20'),
+                child: Container(
+                  width: 260,
+                  margin: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFEEECFB), Color(0xFFF5F3FF)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFDDD6FE)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF4338CA).withValues(alpha: 0.06),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // 🛡️ 30-Day Warranty Tag
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFBFDBFE)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.verified_user_rounded,
-                              size: 12,
-                              color: Color(0xFF2563EB),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.brand,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            SizedBox(width: 4),
-                            Text(
-                              '30-Day Warranty',
+                            child: const Text(
+                              'HOME20',
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF1D4ED8),
+                                color: Colors.white,
+                                letterSpacing: 0.5,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          Icon(
+                            _copiedCoupon ? Icons.check_circle_rounded : Icons.copy_rounded,
+                            size: 18,
+                            color: AppColors.brand,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-
-                      // Appliance Repair Services
+                      const SizedBox(height: 10),
                       const Text(
-                        'Appliance Repair\nServices',
+                        'Flat 20% OFF',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF0F172A),
-                          height: 1.15,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1E1B2E),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'On Your First Booking',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _copiedCoupon ? 'Copied! ✓' : 'Use Code: HOME20',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brand,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+
+              // Offer 2: Refer a friend, earn ₹50
+              GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ReferralsScreen()),
+                  );
+                },
+                child: Container(
+                  width: 260,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFB45309).withValues(alpha: 0.06),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF59E0B),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text(
+                              'REFERRAL',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.card_giftcard_rounded,
+                            size: 18,
+                            color: Color(0xFFB45309),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Refer a friend, earn ₹50',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1E1B2E),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Both get wallet credit on 1st order',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ),
+      ],
     );
-  }
+  }
 
   Widget _buildSearchBar(BuildContext context) {
     return Padding(
@@ -2845,16 +2086,6 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 7),
           ],
         ),
-      ),
-    );
-  }
-
-  void _openCategory(BuildContext context, String slug) {
-    final catalog = Provider.of<CatalogProvider>(context, listen: false);
-    final match = catalog.categories.where((c) => c.slug == slug || c.id == slug).firstOrNull;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ServicesScreen(initialCategory: match?.id ?? slug),
       ),
     );
   }

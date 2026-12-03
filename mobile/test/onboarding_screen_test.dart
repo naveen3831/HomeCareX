@@ -8,7 +8,6 @@ import 'package:homecarex_mobile/providers/cart_provider.dart';
 import 'package:homecarex_mobile/providers/catalog_provider.dart';
 import 'package:homecarex_mobile/providers/notification_provider.dart';
 import 'package:homecarex_mobile/screens/auth/login_screen.dart';
-import 'package:homecarex_mobile/screens/main_navigation_screen.dart';
 import 'package:homecarex_mobile/screens/onboarding/onboarding_screen.dart';
 import 'package:homecarex_mobile/screens/splash/splash_screen.dart';
 import 'package:provider/provider.dart';
@@ -63,13 +62,14 @@ void main() {
 
     // Slide 1 elements
     expect(find.text('CONVENIENT & ON-DEMAND'), findsOneWidget);
-    expect(find.text('Expert Home Services\nAt Your Doorstep'), findsOneWidget);
+    expect(find.text('EXPERT HOME SERVICES\nAT YOUR DOORSTEP'), findsOneWidget);
     expect(find.textContaining('From AC repair and plumbing'), findsOneWidget);
-    expect(find.text('⚡ 60s Booking'), findsOneWidget);
-    expect(find.text('📍 Live Tracking'), findsOneWidget);
-    expect(find.text('🛡️ Certified Pros'), findsOneWidget);
+    expect(find.text('60s Fast Booking'), findsOneWidget);
+    expect(find.text('Live Tracking'), findsOneWidget);
+    expect(find.text('Certified Pros'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('NEXT →'), findsOneWidget);
+    expect(find.byType(Image), findsWidgets);
   });
 
   testWidgets('OnboardingScreen advances through all 3 slides using Next button',
@@ -85,27 +85,27 @@ void main() {
     await tester.pumpAndSettle();
 
     // Slide 1 -> Slide 2
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
 
     expect(find.text('SAFETY GUARANTEED'), findsOneWidget);
-    expect(find.text('Verified & Background\nChecked Pros'), findsOneWidget);
-    expect(find.text('✓ 5-Point KYC'), findsOneWidget);
-    expect(find.text('✓ Police Cleared'), findsOneWidget);
+    expect(find.text('VERIFIED & BACKGROUND\nCHECKED PROS'), findsOneWidget);
+    expect(find.text('5-Point KYC'), findsOneWidget);
+    expect(find.text('Police Cleared'), findsOneWidget);
 
     // Slide 2 -> Slide 3
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
 
     expect(find.text('TRANSPARENT & SECURE'), findsOneWidget);
-    expect(find.text('Live Tracking &\nSecure Start OTP'), findsOneWidget);
-    expect(find.text('🔒 4-Digit OTP'), findsOneWidget);
-    expect(find.text('💳 Razorpay & UPI'), findsOneWidget);
-    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('LIVE TRACKING &\nSECURE START OTP'), findsOneWidget);
+    expect(find.text('4-Digit Start OTP'), findsOneWidget);
+    expect(find.text('Razorpay & UPI'), findsOneWidget);
+    expect(find.text('GET STARTED →'), findsOneWidget);
     expect(find.text('Already have an account? Sign In'), findsOneWidget);
   });
 
-  testWidgets('Tapping Get Started completes onboarding and navigates to MainNavigationScreen',
+  testWidgets('Tapping Get Started completes onboarding and navigates to LoginScreen',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
@@ -118,21 +118,21 @@ void main() {
     await tester.pumpAndSettle();
 
     // Advance to last slide
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
 
     // Tap Get Started
-    await tester.tap(find.text('Get Started'));
+    await tester.tap(find.text('GET STARTED →'));
     await tester.pumpAndSettle();
 
     final isCompleted = await StorageService.isOnboardingCompleted();
     expect(isCompleted, isTrue);
-    expect(find.byType(MainNavigationScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
-  testWidgets('Tapping Skip completes onboarding and navigates to MainNavigationScreen',
+  testWidgets('Tapping Skip completes onboarding and navigates to LoginScreen',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
@@ -149,7 +149,7 @@ void main() {
 
     final isCompleted = await StorageService.isOnboardingCompleted();
     expect(isCompleted, isTrue);
-    expect(find.byType(MainNavigationScreen), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('Tapping Already have an account? Sign In navigates to LoginScreen',
@@ -165,9 +165,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // Advance to slide 3
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('NEXT →'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Already have an account? Sign In'));
@@ -176,7 +176,7 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
-  testWidgets('SplashScreen navigates to OnboardingScreen when onboarding is pending',
+  testWidgets('SplashScreen navigates to OnboardingScreen when app opens',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.0;
@@ -185,7 +185,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await StorageService.resetOnboarding();
+    await StorageService.setOnboardingCompleted(true);
 
     await tester.pumpWidget(
       createWidget(child: const SplashScreen()),
