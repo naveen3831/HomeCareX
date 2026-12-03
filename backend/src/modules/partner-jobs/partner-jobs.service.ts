@@ -414,15 +414,7 @@ export const partnerJobsService = {
     const direct: JobRequestDto[] = [];
     for (const booking of assigned) {
       if (seen.has(booking._id.toString())) continue;
-      const deadline = assignmentDeadlineOf(booking);
-      if (deadline && deadline.getTime() <= now.getTime()) {
-        // Nobody answered in 5 minutes: hand the job back to the admin to assign someone else.
-        await repo
-          .releaseAssignment(booking._id.toString(), partner._id, userId, "No response within 5 minutes", now)
-          .catch(() => false);
-        continue;
-      }
-      direct.push(toDto(booking, deadline, true));
+      direct.push(toDto(booking, null, true));
     }
 
     return [...direct, ...offers];
@@ -451,11 +443,6 @@ export const partnerJobsService = {
       const mine = await repo.findBooking(bookingId);
       if (mine?.partnerId && mine.partnerId.toString() === partner._id.toString() && mine.status === "assigned") {
         if (!isAccepted(mine)) {
-          const deadline = assignmentDeadlineOf(mine);
-          if (deadline && deadline.getTime() <= now.getTime()) {
-            await repo.releaseAssignment(bookingId, partner._id, userId, "No response within 5 minutes", now).catch(() => false);
-            throw httpError(409, ERROR_CODES.CONFLICT, "The 5 minutes to accept this job are over. It went back to the admin");
-          }
           await repo.acceptAssignment(bookingId, partner._id, userId, now);
         }
         return { success: true, message: "Job accepted successfully" };
