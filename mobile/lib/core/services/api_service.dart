@@ -9,6 +9,7 @@ class ApiService {
   static int? lastStatusCode;
   static String? _activeBaseUrl;
   static VoidCallback? onUnauthorized;
+  static VoidCallback? onNetworkError;
 
   static List<String> get _candidateUrls {
     if (_activeBaseUrl != null) {
@@ -68,6 +69,7 @@ class ApiService {
         debugPrint('[ApiService] GET $base$endpoint failed: $e');
         if (i == candidates.length - 1) {
           lastError ??= 'Cannot connect to server. Please check your network connection.';
+          onNetworkError?.call();
           return null;
         }
       }
@@ -108,6 +110,7 @@ class ApiService {
         debugPrint('[ApiService] POST $base$endpoint failed: $e');
         if (i == candidates.length - 1) {
           lastError ??= 'Cannot connect to server. Please check your network connection.';
+          onNetworkError?.call();
           return null;
         }
       }
@@ -141,6 +144,7 @@ class ApiService {
         debugPrint('[ApiService] PATCH $base$endpoint failed: $e');
         if (i == candidates.length - 1) {
           lastError ??= 'Cannot connect to server. Please check your network connection.';
+          onNetworkError?.call();
           return null;
         }
       }
@@ -173,6 +177,7 @@ class ApiService {
         debugPrint('[ApiService] DELETE $base$endpoint failed: $e');
         if (i == candidates.length - 1) {
           lastError ??= 'Cannot connect to server. Please check your network connection.';
+          onNetworkError?.call();
           return null;
         }
       }

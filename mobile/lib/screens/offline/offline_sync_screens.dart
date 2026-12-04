@@ -28,9 +28,13 @@ class _NoInternetConnectionScreenState
     if (!mounted) return;
     setState(() => _checking = false);
     if (res != null) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const SyncCompletedScreen()),
-      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const SplashScreen()),
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1046,3 +1050,4 @@ class _LocalDataStorageScreenState extends State<LocalDataStorageScreen> {
     );
   }
 }
+
