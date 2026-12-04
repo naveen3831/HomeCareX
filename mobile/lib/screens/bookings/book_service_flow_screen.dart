@@ -49,12 +49,12 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
 
   final TextEditingController _mapSearchController = TextEditingController();
   final TextEditingController _houseController = TextEditingController();
-  final TextEditingController _streetController = TextEditingController(text: 'Deepthisree Nagar');
-  final TextEditingController _areaController = TextEditingController(text: 'Deepthisree Nagar');
+  final TextEditingController _streetController = TextEditingController();
+  final TextEditingController _areaController = TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController(text: 'Hyderabad');
-  final TextEditingController _stateController = TextEditingController(text: 'Telangana');
-  final TextEditingController _pincodeController = TextEditingController(text: '500081');
+  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _stateController = TextEditingController();
+  final TextEditingController _pincodeController = TextEditingController();
 
   // Step 3: Schedule
   late List<DateTime> _bookableDates;
@@ -322,20 +322,26 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
   }
 
   void _saveAndSelectCurrentLocation() {
-    final house = _houseController.text.trim().isNotEmpty
-        ? _houseController.text.trim()
-        : 'Flat 302, Manjeera Trinity';
+    final house = _houseController.text.trim();
     final area = _areaController.text.trim();
-    final baseStreet = _streetController.text.trim().isNotEmpty
-        ? _streetController.text.trim()
-        : _locationTitle;
+    final baseStreet = _streetController.text.trim();
     final street = area.isNotEmpty && !baseStreet.contains(area)
-        ? '$baseStreet, $area'
+        ? (baseStreet.isNotEmpty ? '$baseStreet, $area' : area)
         : baseStreet;
     final landmark = _landmarkController.text.trim();
-    final city = _cityController.text.trim().isNotEmpty ? _cityController.text.trim() : 'Hyderabad';
-    final state = _stateController.text.trim().isNotEmpty ? _stateController.text.trim() : 'Telangana';
-    final pincode = _pincodeController.text.trim().isNotEmpty ? _pincodeController.text.trim() : '500081';
+    final city = _cityController.text.trim();
+    final state = _stateController.text.trim();
+    final pincode = _pincodeController.text.trim();
+
+    if (house.isEmpty || baseStreet.isEmpty || city.isEmpty || state.isEmpty || pincode.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please fill in house/flat no., street, city, state, and pincode.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
 
     final newAddress = CustomerAddress(
       id: 'addr_${DateTime.now().millisecondsSinceEpoch}',
@@ -1828,7 +1834,16 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
 
           // Add a new address trigger banner
           GestureDetector(
-            onTap: () => setState(() => _isAddingNewAddress = true),
+            onTap: () => setState(() {
+              _houseController.clear();
+              _streetController.clear();
+              _areaController.clear();
+              _landmarkController.clear();
+              _cityController.clear();
+              _stateController.clear();
+              _pincodeController.clear();
+              _isAddingNewAddress = true;
+            }),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
