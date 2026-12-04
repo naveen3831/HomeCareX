@@ -344,14 +344,16 @@ class _OfflineDashboardScreenState extends State<OfflineDashboardScreen> {
     required String subtitle,
     required Widget screen,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: ListTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFFE2E8F0)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
         leading: Container(
           width: 40,
           height: 40,
@@ -377,6 +379,7 @@ class _OfflineDashboardScreenState extends State<OfflineDashboardScreen> {
         onTap: () {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
         },
+        ),
       ),
     );
   }
