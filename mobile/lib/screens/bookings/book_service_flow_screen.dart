@@ -16,12 +16,14 @@ class BookServiceFlowScreen extends StatefulWidget {
   final ServiceModel service;
   final int initialStep;
   final bool initialAddingNewAddress;
+  final List<Map<String, dynamic>> initialAddOns;
 
   const BookServiceFlowScreen({
     super.key,
     required this.service,
     this.initialStep = 1,
     this.initialAddingNewAddress = true,
+    this.initialAddOns = const [],
   });
 
   @override
@@ -148,7 +150,11 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
     super.dispose();
   }
 
-  int get _itemTotal => (widget.service.price * _quantity).toInt();
+  int get _addOnsTotal => widget.initialAddOns.fold<int>(
+        0,
+        (sum, item) => sum + ((item['price'] as num?)?.toInt() ?? 0),
+      );
+  int get _itemTotal => (widget.service.price * _quantity).toInt() + _addOnsTotal;
   int get _gstAmount => (_itemTotal * 0.18).round();
   int get _platformFee => 29;
   int get _grandTotal => _itemTotal + _gstAmount + _platformFee;

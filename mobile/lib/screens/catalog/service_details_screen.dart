@@ -23,6 +23,22 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   String _activeSection = 'overview';
   bool _isDescriptionExpanded = false;
   final Set<String> _expandedFaqs = {'faq-1'};
+  final Set<String> _selectedAddOnNames = {};
+
+  static const List<Map<String, dynamic>> _addOns = [
+    {'name': 'Anti-bacterial filter coating', 'price': 199},
+    {'name': 'Condenser foam wash & sanitize', 'price': 299},
+    {'name': 'Remote controller & thermostat check', 'price': 99},
+  ];
+
+  List<Map<String, dynamic>> get _selectedAddOnsList => _addOns
+      .where((item) => _selectedAddOnNames.contains(item['name']))
+      .toList();
+
+  int get _selectedAddOnsTotal => _selectedAddOnsList.fold<int>(
+        0,
+        (sum, item) => sum + ((item['price'] as num?)?.toInt() ?? 0),
+      );
 
   // GlobalKeys for scrolling to sections
   final GlobalKey _overviewKey = GlobalKey();
@@ -879,12 +895,6 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   // 3. OPTIONAL ADD-ONS SECTION
   // --------------------------------------------------------------------------
   Widget _buildAddOnsSection() {
-    final addOns = [
-      {'name': 'Anti-bacterial filter coating', 'price': 199},
-      {'name': 'Condenser foam wash & sanitize', 'price': 299},
-      {'name': 'Remote controller & thermostat check', 'price': 99},
-    ];
-
     return Container(
       key: _addOnsKey,
       child: Column(
@@ -900,7 +910,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Extras you can add while booking.',
+            'Tap to include extras with your booking.',
             style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 12),
@@ -913,43 +923,77 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             child: ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: addOns.length,
+              itemCount: _addOns.length,
               separatorBuilder: (_, __) => const Divider(height: 1, indent: 56),
               itemBuilder: (ctx, i) {
-                final item = addOns[i];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEEECFB),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.add_rounded, size: 18, color: Color(0xFF4338CA)),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          item['name'] as String,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF1E1B2E),
+                final item = _addOns[i];
+                final name = item['name'] as String;
+                final isSelected = _selectedAddOnNames.contains(name);
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isSelected) {
+                        _selectedAddOnNames.remove(name);
+                      } else {
+                        _selectedAddOnNames.add(name);
+                      }
+                    });
+                  },
+                  borderRadius: BorderRadius.vertical(
+                    top: i == 0 ? const Radius.circular(20) : Radius.zero,
+                    bottom: i == _addOns.length - 1
+                        ? const Radius.circular(20)
+                        : Radius.zero,
+                  ),
+                  child: Container(
+                    color: isSelected
+                        ? const Color(0xFFF5F3FF)
+                        : Colors.transparent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFF4338CA)
+                                : const Color(0xFFEEECFB),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            isSelected ? Icons.check_rounded : Icons.add_rounded,
+                            size: 18,
+                            color: isSelected
+                                ? Colors.white
+                                : const Color(0xFF4338CA),
                           ),
                         ),
-                      ),
-                      Text(
-                        '+₹${item['price']}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF4338CA),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1E1B2E),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        Text(
+                          '+₹${item['price']}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF4338CA),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -1226,7 +1270,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   // --------------------------------------------------------------------------
   Widget _buildStickyBottomBar(BuildContext context) {
     final s = widget.service;
-    final priceVal = s.price.toInt();
+    final priceVal = s.price.toInt() + _selectedAddOnsTotal;
+    final addOnCount = _selectedAddOnNames.length;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -1249,9 +1294,11 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Starting at',
-                style: TextStyle(
+              Text(
+                addOnCount > 0
+                    ? 'Total ($addOnCount add-on${addOnCount == 1 ? '' : 's'})'
+                    : 'Starting at',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                   color: Color(0xFF64748B),
@@ -1274,7 +1321,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => BookServiceFlowScreen(service: s),
+                  builder: (_) => BookServiceFlowScreen(
+                    service: s,
+                    initialAddOns: _selectedAddOnsList,
+                  ),
                 ),
               );
             },
