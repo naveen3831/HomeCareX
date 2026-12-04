@@ -120,29 +120,6 @@ class _NoInternetConnectionScreenState
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const OfflineDashboardScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.dashboard_outlined),
-                    label: const Text('Open Offline Dashboard'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF4338CA),
-                      side: const BorderSide(color: Color(0xFFC7D2FE)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
