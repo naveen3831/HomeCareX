@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
-import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../partner/partner_onboarding_screen.dart';
@@ -57,7 +56,6 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       final token = await StorageService.getToken();
       final isLoggedOut = await StorageService.isLoggedOut();
       final cachedUser = await StorageService.getUser();
-      final onboardingDone = await StorageService.isOnboardingCompleted();
 
       if (!mounted) return;
 
@@ -81,8 +79,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       auth.checkAuth(); // Non-blocking background call
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) =>
-              onboardingDone ? const LoginScreen() : const OnboardingScreen(),
+          builder: (_) => const OnboardingScreen(),
         ),
       );
     } catch (e) {

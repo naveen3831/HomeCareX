@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
+import '../../core/services/api_service.dart';
 import '../../providers/booking_provider.dart';
 import 'booking_details_screen.dart';
 
@@ -20,25 +22,91 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
   final TextEditingController _chatController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<Map<String, dynamic>> _chatMessages = [];
+  Timer? _chatPollTimer;
+  bool _sendingChat = false;
 
   @override
   void dispose() {
+    _chatPollTimer?.cancel();
     _chatController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _sendChatMessage() {
-    final text = _chatController.text.trim();
-    if (text.isEmpty) return;
-    setState(() {
-      _chatMessages.add({
-        'text': text,
-        'isMe': true,
-        'time': DateFormat('h:mm a').format(DateTime.now()),
+  Future<void> _fetchChatMessages() async {
+    final id = widget.booking.id;
+    if (id.isEmpty || id.startsWith('BK-')) return;
+    final res = await ApiService.get('/bookings/$id/messages?limit=50');
+    if (!mounted) return;
+    if (res is Map && res['messages'] is List) {
+      final parsed = (res['messages'] as List).whereType<Map>().map((m) {
+        final created = DateTime.tryParse((m['createdAt'] ?? '').toString())?.toLocal();
+        return <String, dynamic>{
+          'id': m['id']?.toString() ?? '',
+          'text': (m['text'] ?? '').toString(),
+          'isMe': m['mine'] == true,
+          'time': created != null ? DateFormat('h:mm a').format(created) : '',
+        };
+      }).toList();
+      setState(() {
+        _chatMessages
+          ..clear()
+          ..addAll(parsed);
       });
+    }
+  }
+
+  void _startChatPolling() {
+    _fetchChatMessages();
+    _chatPollTimer?.cancel();
+    _chatPollTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) {
+        if (_showChat) _fetchChatMessages();
+      },
+    );
+  }
+
+  Future<void> _sendChatMessage() async {
+    final text = _chatController.text.trim();
+    if (text.isEmpty || _sendingChat) return;
+    final id = widget.booking.id;
+
+    if (id.isEmpty || id.startsWith('BK-')) {
+      setState(() {
+        _chatMessages.add({
+          'text': text,
+          'isMe': true,
+          'time': DateFormat('h:mm a').format(DateTime.now()),
+        });
+        _chatController.clear();
+      });
+      return;
+    }
+
+    setState(() => _sendingChat = true);
+    final res = await ApiService.post('/bookings/$id/messages', {'text': text});
+    if (!mounted) return;
+    setState(() => _sendingChat = false);
+    if (res is Map) {
       _chatController.clear();
-    });
+      final created = DateTime.tryParse((res['createdAt'] ?? '').toString())?.toLocal();
+      setState(() {
+        _chatMessages.add({
+          'id': res['id']?.toString() ?? '',
+          'text': (res['text'] ?? text).toString(),
+          'isMe': true,
+          'time': DateFormat('h:mm a').format(created ?? DateTime.now()),
+        });
+      });
+    } else if (ApiService.lastError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError!),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
   }
 
   String _formatStatusLabel(String raw) {
@@ -517,6 +585,7 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
                                 onTap: () {
                                   setState(() => _showChat = !_showChat);
                                   if (_showChat) {
+                                    _startChatPolling();
                                     WidgetsBinding.instance.addPostFrameCallback((_) {
                                       if (_scrollController.hasClients) {
                                         _scrollController.animateTo(

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/booking_chat_sheet.dart';
 import '../auth/login_screen.dart';
 import 'partner_services_screen.dart';
 import 'partner_service_area_screen.dart';
@@ -1567,6 +1568,30 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                         ),
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        BookingChatSheet.show(
+                          ctx,
+                          bookingId: jobId,
+                          peerName: customer,
+                          serviceName: service,
+                        );
+                      },
+                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                      label: const Text('Chat with customer'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF4338CA),
+                        side: const BorderSide(color: Color(0xFFC7D2FE)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             );

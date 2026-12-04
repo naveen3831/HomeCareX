@@ -62,15 +62,26 @@ class BookingProvider extends ChangeNotifier {
     }
 
     try {
-      final res = await ApiService.get(ApiConstants.bookings);
-      if (res is List && res.isNotEmpty) {
-        final serverBookings = res
-            .map((b) => BookingModel.fromJson(Map<String, dynamic>.from(b)))
-            .toList();
+      final res = await ApiService.get('${ApiConstants.bookings}?limit=100&sort=newest');
+      if (res is List) {
+        final serverBookings = <BookingModel>[];
+        for (final item in res) {
+          if (item is Map) {
+            try {
+              serverBookings.add(
+                BookingModel.fromJson(Map<String, dynamic>.from(item)),
+              );
+            } catch (parseErr) {
+              debugPrint('[BookingProvider] parse booking error: $parseErr');
+            }
+          }
+        }
 
         // Preserve locally created bookings that haven't synced to server yet
         final serverIds = serverBookings.map((b) => b.id).toSet();
-        final localOnly = _bookings.where((b) => !serverIds.contains(b.id)).toList();
+        final localOnly = _bookings
+            .where((b) => b.id.startsWith('BK-') && !serverIds.contains(b.id))
+            .toList();
 
         _bookings = [...localOnly, ...serverBookings];
         await _persistBookings();
@@ -143,31 +154,9 @@ class BookingProvider extends ChangeNotifier {
             ? items.first['slot'].toString().trim()
             : '';
 
-        final now = DateTime.now();
-        DateTime targetDate = scheduledDate;
-        String rawSlot = slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00';
-        String normalizedSlot = _normalizeBackendSlot(rawSlot);
-
-        final isToday = targetDate.year == now.year &&
-            targetDate.month == now.month &&
-            targetDate.day == now.day;
-        if (isToday) {
-          final slotHour = int.tryParse(normalizedSlot.substring(0, 2)) ?? 10;
-          if (slotHour <= now.hour) {
-            if (now.hour < 10) {
-              normalizedSlot = '10:00-12:00';
-            } else if (now.hour < 12) {
-              normalizedSlot = '12:00-14:00';
-            } else if (now.hour < 14) {
-              normalizedSlot = '14:00-16:00';
-            } else if (now.hour < 16) {
-              normalizedSlot = '16:00-18:00';
-            } else {
-              targetDate = DateTime(now.year, now.month, now.day + 1);
-              normalizedSlot = '10:00-12:00';
-            }
-          }
-        }
+        final DateTime targetDate = scheduledDate;
+        final String rawSlot = slotFromItem.isNotEmpty ? slotFromItem : '10:00-12:00';
+        final String normalizedSlot = _normalizeBackendSlot(rawSlot);
 
         final dateStr =
             "${targetDate.year}-${targetDate.month.toString().padLeft(2, '0')}-${targetDate.day.toString().padLeft(2, '0')}";
@@ -242,7 +231,8 @@ class BookingProvider extends ChangeNotifier {
         cleaned == '10:00-12:00' ||
         cleaned == '12:00-14:00' ||
         cleaned == '14:00-16:00' ||
-        cleaned == '16:00-18:00') {
+        cleaned == '16:00-18:00' ||
+        cleaned == '18:00-20:00') {
       return cleaned;
     }
     if (raw.contains('08:') || raw.contains('09:')) return '08:00-10:00';
@@ -255,6 +245,9 @@ class BookingProvider extends ChangeNotifier {
     }
     if (raw.contains('04:') || raw.contains('05:') || raw.contains('16:') || raw.contains('17:')) {
       return '16:00-18:00';
+    }
+    if (raw.contains('06:') || raw.contains('07:') || raw.contains('18:') || raw.contains('19:')) {
+      return '18:00-20:00';
     }
     return '10:00-12:00';
   }

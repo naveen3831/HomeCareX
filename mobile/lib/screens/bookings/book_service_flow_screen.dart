@@ -16,12 +16,14 @@ class BookServiceFlowScreen extends StatefulWidget {
   final ServiceModel service;
   final int initialStep;
   final bool initialAddingNewAddress;
+  final List<Map<String, dynamic>> initialAddOns;
 
   const BookServiceFlowScreen({
     super.key,
     required this.service,
     this.initialStep = 1,
     this.initialAddingNewAddress = true,
+    this.initialAddOns = const [],
   });
 
   @override
@@ -49,17 +51,42 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
 
   final TextEditingController _mapSearchController = TextEditingController();
   final TextEditingController _houseController = TextEditingController();
-  final TextEditingController _streetController = TextEditingController(text: 'Deepthisree Nagar');
-  final TextEditingController _areaController = TextEditingController(text: 'Deepthisree Nagar');
+  final TextEditingController _streetController = TextEditingController();
+  final TextEditingController _areaController = TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
-  final TextEditingController _cityController = TextEditingController(text: 'Hyderabad');
-  final TextEditingController _stateController = TextEditingController(text: 'Telangana');
-  final TextEditingController _pincodeController = TextEditingController(text: '500081');
+  final TextEditingController _cityController = TextEditingController();
+  final TextEditingController _stateController = TextEditingController();
+  final TextEditingController _pincodeController = TextEditingController();
 
   // Step 3: Schedule
+  static const List<({String value, String label})> _serviceSlots = [
+    (value: '08:00-10:00', label: '08:00 AM - 10:00 AM'),
+    (value: '10:00-12:00', label: '10:00 AM - 12:00 PM'),
+    (value: '12:00-14:00', label: '12:00 PM - 02:00 PM'),
+    (value: '14:00-16:00', label: '02:00 PM - 04:00 PM'),
+    (value: '16:00-18:00', label: '04:00 PM - 06:00 PM'),
+    (value: '18:00-20:00', label: '06:00 PM - 08:00 PM'),
+  ];
+
   late List<DateTime> _bookableDates;
   late DateTime _selectedDate;
-  String _selectedSlot = '10:30 AM - 11:30 AM';
+  String _selectedSlot = '10:00-12:00';
+
+  bool _isSlotPastForDate(String slotValue, DateTime date) {
+    final now = DateTime.now();
+    if (date.year != now.year || date.month != now.month || date.day != now.day) {
+      return false;
+    }
+    final startHour = int.tryParse(slotValue.substring(0, 2)) ?? 0;
+    return startHour <= now.hour;
+  }
+
+  String _formatSlotLabel(String slotValue) {
+    for (final s in _serviceSlots) {
+      if (s.value == slotValue) return s.label;
+    }
+    return slotValue;
+  }
 
   // Step 4: Review & Payment
   String _paymentMethod = 'cash'; // 'cash', 'online', 'wallet'
@@ -99,6 +126,15 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
     final now = DateTime.now();
     _bookableDates = List.generate(7, (i) => DateTime(now.year, now.month, now.day + i));
     _selectedDate = _bookableDates.first;
+    final upcomingToday = _serviceSlots
+        .where((s) => !_isSlotPastForDate(s.value, _selectedDate))
+        .toList();
+    if (upcomingToday.isNotEmpty) {
+      _selectedSlot = upcomingToday.first.value;
+    } else {
+      _selectedDate = _bookableDates[1];
+      _selectedSlot = _serviceSlots.first.value;
+    }
   }
 
   @override
@@ -114,7 +150,11 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
     super.dispose();
   }
 
-  int get _itemTotal => (widget.service.price * _quantity).toInt();
+  int get _addOnsTotal => widget.initialAddOns.fold<int>(
+        0,
+        (sum, item) => sum + ((item['price'] as num?)?.toInt() ?? 0),
+      );
+  int get _itemTotal => (widget.service.price * _quantity).toInt() + _addOnsTotal;
   int get _gstAmount => (_itemTotal * 0.18).round();
   int get _platformFee => 29;
   int get _grandTotal => _itemTotal + _gstAmount + _platformFee;
@@ -322,20 +362,26 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
   }
 
   void _saveAndSelectCurrentLocation() {
-    final house = _houseController.text.trim().isNotEmpty
-        ? _houseController.text.trim()
-        : 'Flat 302, Manjeera Trinity';
+    final house = _houseController.text.trim();
     final area = _areaController.text.trim();
-    final baseStreet = _streetController.text.trim().isNotEmpty
-        ? _streetController.text.trim()
-        : _locationTitle;
+    final baseStreet = _streetController.text.trim();
     final street = area.isNotEmpty && !baseStreet.contains(area)
-        ? '$baseStreet, $area'
+        ? (baseStreet.isNotEmpty ? '$baseStreet, $area' : area)
         : baseStreet;
     final landmark = _landmarkController.text.trim();
-    final city = _cityController.text.trim().isNotEmpty ? _cityController.text.trim() : 'Hyderabad';
-    final state = _stateController.text.trim().isNotEmpty ? _stateController.text.trim() : 'Telangana';
-    final pincode = _pincodeController.text.trim().isNotEmpty ? _pincodeController.text.trim() : '500081';
+    final city = _cityController.text.trim();
+    final state = _stateController.text.trim();
+    final pincode = _pincodeController.text.trim();
+
+    if (house.isEmpty || baseStreet.isEmpty || city.isEmpty || state.isEmpty || pincode.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please fill in house/flat no., street, city, state, and pincode.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
 
     final newAddress = CustomerAddress(
       id: 'addr_${DateTime.now().millisecondsSinceEpoch}',
@@ -1828,7 +1874,16 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
 
           // Add a new address trigger banner
           GestureDetector(
-            onTap: () => setState(() => _isAddingNewAddress = true),
+            onTap: () => setState(() {
+              _houseController.clear();
+              _streetController.clear();
+              _areaController.clear();
+              _landmarkController.clear();
+              _cityController.clear();
+              _stateController.clear();
+              _pincodeController.clear();
+              _isAddingNewAddress = true;
+            }),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
@@ -2004,21 +2059,19 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
-              '09:00 AM - 10:00 AM',
-              '10:30 AM - 11:30 AM',
-              '01:00 PM - 02:00 PM',
-              '02:30 PM - 03:30 PM',
-              '04:00 PM - 05:00 PM',
-              '06:00 PM - 07:00 PM',
-            ].map((slot) {
-              final isSelected = _selectedSlot == slot;
+            children: _serviceSlots.map((slot) {
+              final isPast = _isSlotPastForDate(slot.value, _selectedDate);
+              final isSelected = _selectedSlot == slot.value;
               return GestureDetector(
-                onTap: () => setState(() => _selectedSlot = slot),
+                onTap: isPast
+                    ? null
+                    : () => setState(() => _selectedSlot = slot.value),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFFF5F3FF) : Colors.white,
+                    color: isPast
+                        ? const Color(0xFFF1F5F9)
+                        : (isSelected ? const Color(0xFFF5F3FF) : Colors.white),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFFE2E8F0),
@@ -2026,11 +2079,13 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
                     ),
                   ),
                   child: Text(
-                    slot,
+                    slot.label,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? const Color(0xFF4F46E5) : const Color(0xFF1E1B2E),
+                      color: isPast
+                          ? const Color(0xFF94A3B8)
+                          : (isSelected ? const Color(0xFF4F46E5) : const Color(0xFF1E1B2E)),
                     ),
                   ),
                 ),
@@ -2084,7 +2139,7 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
                 children: [
                   const Icon(Icons.calendar_today_rounded, size: 14, color: Color(0xFF64748B)),
                   const SizedBox(width: 6),
-                  Text('${_formatDate(_selectedDate)} • $_selectedSlot', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  Text('${_formatDate(_selectedDate)} • ${_formatSlotLabel(_selectedSlot)}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                 ],
               ),
               const SizedBox(height: 6),

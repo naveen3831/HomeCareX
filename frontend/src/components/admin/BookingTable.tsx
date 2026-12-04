@@ -235,10 +235,11 @@ export const BookingTable: React.FC<BookingTableProps> = ({
 
         .booking-table th,
         .booking-table td {
-          padding: 12px 12px;
+          padding: 12px 14px;
           text-align: left;
-          vertical-align: top;
-          overflow-wrap: anywhere;
+          vertical-align: middle;
+          overflow-wrap: normal;
+          word-break: normal;
           border-bottom: 1px solid #e5e7eb;
         }
 
@@ -297,9 +298,14 @@ export const BookingTable: React.FC<BookingTableProps> = ({
         }
 
         /* Customer cell: same width for every row; long names/emails are cut with an ellipsis */
-        .booking-table td.booking-table__customer { width: 220px; min-width: 220px; max-width: 220px; overflow-wrap: normal; }
+        .booking-table td.booking-table__customer { width: 195px; min-width: 180px; max-width: 205px; overflow-wrap: normal; }
         .booking-table__customer > div { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .booking-table__customer .booking-table__booking-button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+        .booking-table__service { min-width: 150px; }
+        .booking-table__partner { min-width: 115px; }
+        .booking-table__city { min-width: 110px; white-space: nowrap; }
+        .booking-table__scheduled { min-width: 115px; white-space: nowrap; }
 
         .booking-table__primary {
           font-weight: 500;
@@ -328,6 +334,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
         .booking-table__unassigned {
           color: #9ca3af;
           font-style: italic;
+          white-space: nowrap;
         }
 
         .booking-table__status {
@@ -509,7 +516,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* SERVICE */}
-                <td>
+                <td className="booking-table__service">
                   <div className="booking-table__primary">
                     {booking.service?.name || "-"}
                   </div>
@@ -526,7 +533,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* PARTNER */}
-                <td>
+                <td className="booking-table__partner">
                   {booking.partner ? (
                     <>
                       <div className="booking-table__primary">
@@ -545,7 +552,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* CITY */}
-                <td>
+                <td className="booking-table__city">
                   <div className="booking-table__primary">
                     {booking.city ||
                       booking.address?.city ||
@@ -558,7 +565,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* SCHEDULED */}
-                <td>
+                <td className="booking-table__scheduled">
                   <div className="booking-table__primary">
                     {formatDate(booking.slot?.date || "")}
                   </div>

@@ -617,7 +617,15 @@ export class AdminBookingsController {
       ),
     );
 
-    return matchesCategory || matchesService;
+    const normalizedServiceName = (booking.serviceName ?? '').trim().toLowerCase();
+    const matchesSkill = Boolean(
+      normalizedServiceName &&
+      ((partner as unknown as { skills?: string[] }).skills ?? []).some(
+        (skill) => skill.trim().toLowerCase() === normalizedServiceName,
+      ),
+    );
+
+    return matchesCategory || matchesService || matchesSkill;
   }
 
   private async hasBookingConflict(

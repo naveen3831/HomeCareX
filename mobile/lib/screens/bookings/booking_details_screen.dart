@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
+import '../../core/services/api_service.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/booking_provider.dart';
 import '../reviews/reviews_screen.dart';
@@ -903,61 +904,32 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                showDialog<void>(
-                                  context: context,
-                                  builder: (dlgCtx) => AlertDialog(
-                                    title: const Text('Cancel Booking?'),
-                                    content: Text(
-                                      'Are you sure you want to cancel $shortId?',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.of(dlgCtx).pop(),
-                                        child: const Text('Keep Booking'),
-                                      ),
-                                      ElevatedButton(
-                                        onPressed: () {
-                                          Navigator.of(dlgCtx).pop();
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(
-                                              content: Text('Cancellation request submitted.'),
-                                            ),
-                                          );
-                                        },
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: const Color(0xFFDC2626),
-                                          foregroundColor: Colors.white,
-                                        ),
-                                        child: const Text('Cancel Booking'),
-                                      ),
-                                    ],
+                          if (_canCancelBooking(booking.status)) ...[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _showCancelBookingModal(context, booking),
+                                icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                                label: const Text(
+                                  'Cancel Booking',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                );
-                              },
-                              icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                              label: const Text(
-                                'Cancel Booking',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: const Color(0xFFFFF1F2),
-                                foregroundColor: const Color(0xFFDC2626),
-                                side: const BorderSide(color: Color(0xFFFECACA)),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFFFF1F2),
+                                  foregroundColor: const Color(0xFFDC2626),
+                                  side: const BorderSide(color: Color(0xFFFECACA)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -1236,6 +1208,505 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  bool _canCancelBooking(String rawStatus) {
+    final s = rawStatus.trim().toLowerCase();
+    return s != 'completed' &&
+        s != 'rated' &&
+        s != 'in_progress' &&
+        s != 'cancelled' &&
+        s != 'cancelled_by_customer' &&
+        s != 'cancelled_by_partner' &&
+        s != 'cancelled_by_admin' &&
+        s != 'no_show' &&
+        s != 'refunded';
+  }
+
+  String _formatRupees(num amount) {
+    final rounded = amount.round();
+    if ((amount - rounded).abs() < 0.01) {
+      return NumberFormat.currency(
+        locale: 'en_IN',
+        symbol: '₹',
+        decimalDigits: 0,
+      ).format(rounded);
+    }
+    return NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    ).format(amount);
+  }
+
+  Future<void> _showCancelBookingModal(
+    BuildContext rootContext,
+    BookingModel booking,
+  ) async {
+    const reasons = [
+      'My plans changed',
+      'I booked by mistake',
+      'I found a better price',
+      'The partner is taking too long',
+      'Other',
+    ];
+
+    final isPaidLocally =
+        (booking.paymentStatus ?? '').toLowerCase() == 'paid';
+    double paidAmount = isPaidLocally ? booking.amount : 0.0;
+    double fee = 0.0;
+    double policyFeeAmount = 50.0;
+    int windowHours = 2;
+    double refundAmount = paidAmount;
+    bool loadingPreview = !booking.id.startsWith('BK-');
+    bool previewStarted = false;
+    bool submitting = false;
+    String selectedReason = reasons.first;
+    String? submitError;
+    final otherController = TextEditingController();
+
+    await showModalBottomSheet<void>(
+      context: rootContext,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setModalState) {
+            if (loadingPreview && !previewStarted) {
+              previewStarted = true;
+              ApiService.get('/bookings/${booking.id}/cancel-preview').then((res) {
+                if (!sheetCtx.mounted) return;
+                if (res is Map) {
+                  setModalState(() {
+                    paidAmount = (res['paidAmount'] as num?)?.toDouble() ?? paidAmount;
+                    fee = (res['fee'] as num?)?.toDouble() ?? 0.0;
+                    policyFeeAmount =
+                        (res['feeAmount'] as num?)?.toDouble() ?? policyFeeAmount;
+                    windowHours =
+                        (res['windowHours'] as num?)?.toInt() ?? windowHours;
+                    refundAmount =
+                        (res['refundAmount'] as num?)?.toDouble() ??
+                        (paidAmount - fee).clamp(0.0, double.infinity);
+                    loadingPreview = false;
+                  });
+                } else {
+                  setModalState(() => loadingPreview = false);
+                }
+              });
+            }
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Cancel this booking?',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: submitting ? null : () => Navigator.pop(sheetCtx),
+                          icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF64748B)),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Cancel for free up to $windowHours hours before your slot. Inside $windowHours hours, a ${_formatRupees(policyFeeAmount)} cancellation fee applies.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF475569),
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: loadingPreview
+                          ? const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Center(
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                ),
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Paid amount',
+                                      style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                    ),
+                                    Text(
+                                      _formatRupees(paidAmount),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Cancellation fee',
+                                      style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                                    ),
+                                    Text(
+                                      fee <= 0 ? 'Free' : _formatRupees(fee),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: fee <= 0
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFDC2626),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 10),
+                                  child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Estimated refund',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    Text(
+                                      _formatRupees(refundAmount),
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      refundAmount > 0
+                          ? '${_formatRupees(refundAmount)} is the estimated refund to your original payment method, subject to payment-provider processing.'
+                          : 'No online payment will be charged for this cancellation.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Why are you cancelling?',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...reasons.map((reason) {
+                      final isSelected = selectedReason == reason;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: InkWell(
+                          onTap: submitting
+                              ? null
+                              : () => setModalState(() => selectedReason = reason),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? const Color(0xFFEEF2FF)
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSelected
+                                    ? const Color(0xFF4F46E5)
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  isSelected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 18,
+                                  color: isSelected
+                                      ? const Color(0xFF4F46E5)
+                                      : const Color(0xFF94A3B8),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    reason,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight:
+                                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                                      color: const Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    if (selectedReason == 'Other') ...[
+                      TextField(
+                        controller: otherController,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          hintText: 'Please share your reason...',
+                          hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (submitError != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        submitError!,
+                        style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626)),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: submitting
+                            ? null
+                            : () async {
+                                final custom = otherController.text.trim();
+                                final finalReason = selectedReason == 'Other' && custom.isNotEmpty
+                                    ? custom
+                                    : selectedReason;
+
+                                setModalState(() {
+                                  submitting = true;
+                                  submitError = null;
+                                });
+
+                                double finalFee = fee;
+                                double finalRefund = refundAmount;
+
+                                if (!booking.id.startsWith('BK-')) {
+                                  final res = await ApiService.post(
+                                    '/bookings/${booking.id}/cancel',
+                                    {'reason': finalReason},
+                                  );
+                                  if (!sheetCtx.mounted) return;
+                                  if (res == null) {
+                                    setModalState(() {
+                                      submitting = false;
+                                      submitError =
+                                          ApiService.lastError ?? 'Could not cancel booking.';
+                                    });
+                                    return;
+                                  }
+                                  if (res is Map) {
+                                    finalFee = (res['fee'] as num?)?.toDouble() ?? finalFee;
+                                    finalRefund =
+                                        (res['refundAmount'] as num?)?.toDouble() ?? finalRefund;
+                                  }
+                                }
+
+                                if (rootContext.mounted) {
+                                  await rootContext
+                                      .read<BookingProvider>()
+                                      .fetchBookings(silent: true);
+                                }
+
+                                if (!sheetCtx.mounted) return;
+                                Navigator.pop(sheetCtx);
+                                if (!rootContext.mounted) return;
+                                await _showCancelledConfirmationModal(
+                                  rootContext,
+                                  fee: finalFee,
+                                  refundAmount: finalRefund,
+                                );
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFDC2626),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          submitting ? 'Cancelling...' : 'Cancel booking',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    otherController.dispose();
+  }
+
+  Future<void> _showCancelledConfirmationModal(
+    BuildContext rootContext, {
+    required double fee,
+    required double refundAmount,
+  }) async {
+    final String summary;
+    if (fee <= 0 && refundAmount > 0) {
+      summary =
+          'Your booking has been cancelled. No cancellation fee was reported. Your ${_formatRupees(refundAmount)} refund request has been filed.';
+    } else if (fee > 0 && refundAmount > 0) {
+      summary =
+          'Your booking has been cancelled. A ${_formatRupees(fee)} cancellation fee was applied. Your ${_formatRupees(refundAmount)} refund request has been filed.';
+    } else {
+      summary = 'Your booking has been cancelled. No cancellation fee was applied.';
+    }
+
+    await showModalBottomSheet<void>(
+      context: rootContext,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Booking cancelled',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF64748B)),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 20,
+                    color: Color(0xFF15803D),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      summary,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF334155),
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    if (rootContext.mounted) {
+                      Navigator.of(rootContext).pop();
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

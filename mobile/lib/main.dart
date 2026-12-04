@@ -10,6 +10,7 @@ import 'providers/booking_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/address_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/offline/offline_sync_screens.dart';
 import 'screens/splash/splash_screen.dart';
 
 void main() async {
@@ -103,8 +104,23 @@ class HomeCareXApp extends StatelessWidget {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
   static bool _handlingUnauthorized = false;
+  static bool isShowingNoNetwork = false;
 
   const HomeCareXApp({super.key});
+
+  static void _handleNetworkError() {
+    if (isShowingNoNetwork) return;
+    final nav = navigatorKey.currentState;
+    if (nav == null) return;
+    isShowingNoNetwork = true;
+    nav.push(
+      MaterialPageRoute(
+        builder: (_) => const NoInternetConnectionScreen(),
+      ),
+    ).whenComplete(() {
+      isShowingNoNetwork = false;
+    });
+  }
 
   static Future<void> _handleUnauthorized() async {
     if (_handlingUnauthorized) return;
@@ -128,6 +144,7 @@ class HomeCareXApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     ApiService.onUnauthorized = _handleUnauthorized;
+    ApiService.onNetworkError = _handleNetworkError;
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(
