@@ -1385,7 +1385,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await auth.logout();
       if (context.mounted) {
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const MainNavigationScreen(initialIndex: 2)),
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
           (route) => false,
         );
       }
