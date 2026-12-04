@@ -19,6 +19,7 @@ interface AssignPartnerDialogProps {
 type PartnerCandidateView = BookingPartnerCandidate & {
   eligible?: boolean;
   eligibilityReasons?: string[];
+  categoryMatches?: boolean;
 
   isOnline?: boolean;
   online?: boolean;
@@ -136,8 +137,8 @@ function getDistanceValue(
 }
 
 /**
- * Order: assignable first, then online, then nearest to the
- * service location. Rating is the final tie-breaker.
+ * Order: assignable first, then matching service/category, then online,
+ * then nearest to the service location. Rating is the final tie-breaker.
  */
 function comparePartners(
   a: PartnerCandidateView,
@@ -146,6 +147,10 @@ function comparePartners(
   const eligibleDiff =
     Number(isEligiblePartner(b)) - Number(isEligiblePartner(a));
   if (eligibleDiff !== 0) return eligibleDiff;
+
+  const categoryDiff =
+    Number(b.categoryMatches === true) - Number(a.categoryMatches === true);
+  if (categoryDiff !== 0) return categoryDiff;
 
   const onlineDiff =
     Number(getOnlineStatus(b) === true) -
@@ -251,22 +256,23 @@ export const AssignPartnerDialog: React.FC<
     [partnerViews],
   );
 
-  const onlineOrEligiblePartners = useMemo(
+  const relevantPartners = useMemo(
     () =>
       partnerViews.filter(
         (partner) =>
           isEligiblePartner(partner) ||
+          partner.categoryMatches === true ||
           getOnlineStatus(partner) === true,
       ),
     [partnerViews],
   );
 
   const hiddenPartnersCount =
-    partnerViews.length - onlineOrEligiblePartners.length;
+    partnerViews.length - relevantPartners.length;
 
   const displayedPartners = showAllPartners
     ? partnerViews
-    : onlineOrEligiblePartners;
+    : relevantPartners;
 
   const selectedPartner = useMemo(
     () =>
@@ -409,7 +415,7 @@ export const AssignPartnerDialog: React.FC<
             onClick={() => setShowAllPartners((value) => !value)}
           >
             {showAllPartners
-              ? "Show online & eligible only"
+              ? "Show relevant & online only"
               : `Show all (${partnerViews.length})`}
           </button>
         )}
