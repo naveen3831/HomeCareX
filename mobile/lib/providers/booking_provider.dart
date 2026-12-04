@@ -62,15 +62,26 @@ class BookingProvider extends ChangeNotifier {
     }
 
     try {
-      final res = await ApiService.get(ApiConstants.bookings);
-      if (res is List && res.isNotEmpty) {
-        final serverBookings = res
-            .map((b) => BookingModel.fromJson(Map<String, dynamic>.from(b)))
-            .toList();
+      final res = await ApiService.get('${ApiConstants.bookings}?limit=100&sort=newest');
+      if (res is List) {
+        final serverBookings = <BookingModel>[];
+        for (final item in res) {
+          if (item is Map) {
+            try {
+              serverBookings.add(
+                BookingModel.fromJson(Map<String, dynamic>.from(item)),
+              );
+            } catch (parseErr) {
+              debugPrint('[BookingProvider] parse booking error: $parseErr');
+            }
+          }
+        }
 
         // Preserve locally created bookings that haven't synced to server yet
         final serverIds = serverBookings.map((b) => b.id).toSet();
-        final localOnly = _bookings.where((b) => !serverIds.contains(b.id)).toList();
+        final localOnly = _bookings
+            .where((b) => b.id.startsWith('BK-') && !serverIds.contains(b.id))
+            .toList();
 
         _bookings = [...localOnly, ...serverBookings];
         await _persistBookings();
