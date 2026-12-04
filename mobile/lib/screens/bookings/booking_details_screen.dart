@@ -904,30 +904,32 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () => _showCancelBookingModal(context, booking),
-                              icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                              label: const Text(
-                                'Cancel Booking',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
+                          if (_canCancelBooking(booking.status)) ...[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _showCancelBookingModal(context, booking),
+                                icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                                label: const Text(
+                                  'Cancel Booking',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: const Color(0xFFFFF1F2),
-                                foregroundColor: const Color(0xFFDC2626),
-                                side: const BorderSide(color: Color(0xFFFECACA)),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFFFF1F2),
+                                  foregroundColor: const Color(0xFFDC2626),
+                                  side: const BorderSide(color: Color(0xFFFECACA)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -1207,6 +1209,19 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         ),
       ],
     );
+  }
+
+  bool _canCancelBooking(String rawStatus) {
+    final s = rawStatus.trim().toLowerCase();
+    return s != 'completed' &&
+        s != 'rated' &&
+        s != 'in_progress' &&
+        s != 'cancelled' &&
+        s != 'cancelled_by_customer' &&
+        s != 'cancelled_by_partner' &&
+        s != 'cancelled_by_admin' &&
+        s != 'no_show' &&
+        s != 'refunded';
   }
 
   String _formatRupees(num amount) {
