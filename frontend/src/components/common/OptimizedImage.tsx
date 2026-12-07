@@ -4,7 +4,7 @@ import type { ImgHTMLAttributes } from "react";
 interface OptimizedImageProps
   extends Omit<
     ImgHTMLAttributes<HTMLImageElement>,
-    "src" | "alt" | "width" | "height" | "loading" | "fetchPriority"
+    "src" | "alt" | "width" | "height" | "loading" | "fetchPriority" | "fetchpriority"
   > {
   src: string;
   alt: string;
@@ -29,7 +29,7 @@ export default function OptimizedImage({
       width={width}
       height={height}
       loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : "auto"}
+      fetchpriority={priority ? "high" : "auto"}
       decoding="async"
     />
   );

@@ -11,6 +11,7 @@ import '../offline/offline_sync_screens.dart';
 import '../payments/payments_screen.dart';
 import '../referrals/referrals_screen.dart';
 import '../reviews/reviews_screen.dart';
+import '../settings/server_connection_screen.dart';
 import '../support/my_tickets_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'account_security_screen.dart';
@@ -326,6 +327,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const OfflineDashboardScreen(),
+                      ),
+                    );
+                  },
+                ),
+                _buildDivider(),
+                _buildMenuItem(
+                  icon: Icons.dns_outlined,
+                  tintBg: const Color(0xFFEEF2FF),
+                  tintFg: const Color(0xFF4338CA),
+                  title: 'Backend Server',
+                  subtitle: 'Configure server IP & test connection',
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ServerConnectionScreen(),
                       ),
                     );
                   },

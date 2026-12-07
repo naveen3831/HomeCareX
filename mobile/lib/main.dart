@@ -1,8 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'core/constants/api_constants.dart';
 import 'core/constants/app_colors.dart';
 import 'core/services/api_service.dart';
+import 'core/services/storage_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/catalog_provider.dart';
 import 'providers/cart_provider.dart';
@@ -15,6 +17,11 @@ import 'screens/splash/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  final savedBaseUrl = await StorageService.getCustomBaseUrl();
+  if (savedBaseUrl != null && savedBaseUrl.isNotEmpty) {
+    ApiConstants.setCustomBaseUrl(savedBaseUrl);
+  }
 
   // 1. Catch all synchronous Flutter framework widget / render errors
   FlutterError.onError = (FlutterErrorDetails details) {

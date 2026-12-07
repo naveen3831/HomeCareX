@@ -8,11 +8,15 @@ class CatalogProvider extends ChangeNotifier {
   List<CategoryModel> _categories = _fallbackCategories;
   List<ServiceModel> _services = _fallbackServices;
   bool _isLoading = false;
+  bool _hasRemoteCategories = false;
+  bool _hasRemoteServices = false;
   String? _selectedCategorySlug;
 
   List<CategoryModel> get categories => _categories;
   List<ServiceModel> get services => _services;
   bool get isLoading => _isLoading;
+  bool get hasRemoteCategories => _hasRemoteCategories;
+  bool get hasRemoteServices => _hasRemoteServices;
   String? get selectedCategorySlug => _selectedCategorySlug;
 
   List<ServiceModel> get popularServices => _services.take(6).toList();
@@ -39,6 +43,7 @@ class CatalogProvider extends ChangeNotifier {
         _categories = catRes
             .map((c) => CategoryModel.fromJson(Map<String, dynamic>.from(c)))
             .toList();
+        _hasRemoteCategories = true;
       }
 
       final srvRes = await ApiService.get('${ApiConstants.services}?limit=50');
@@ -46,6 +51,7 @@ class CatalogProvider extends ChangeNotifier {
         _services = srvRes
             .map((s) => ServiceModel.fromJson(Map<String, dynamic>.from(s)))
             .toList();
+        _hasRemoteServices = true;
       }
     } catch (e) {
       debugPrint('[CatalogProvider] Error fetching catalog (using offline seeds): $e');

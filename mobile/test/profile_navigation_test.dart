@@ -96,7 +96,7 @@ void main() {
 
     // 4. Tap Privacy Policy option
     final privacyFinder = find.text('Privacy Policy');
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.drag(find.byType(ListView), const Offset(0, -550));
     await tester.pumpAndSettle();
     expect(privacyFinder, findsOneWidget);
     await tester.tap(privacyFinder);

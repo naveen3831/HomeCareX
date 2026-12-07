@@ -89,7 +89,7 @@ const ServiceCard: React.FC<ServiceCardProps> = ({
             width={500}
             height={312}
             loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : undefined}
+            fetchpriority={priority ? "high" : undefined}
             decoding="async"
             onError={(event) => {
               const img = event.currentTarget;

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/models/booking_model.dart';
+import '../../core/models/category_model.dart';
+import '../../core/models/service_model.dart';
 import '../../core/utils/bell_3d_icon.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/auth_provider.dart';
@@ -11,22 +13,27 @@ import '../../providers/catalog_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/address_provider.dart';
+import '../bookings/active_bookings_screen.dart';
 import '../catalog/categories_screen.dart';
+import '../catalog/service_details_screen.dart';
 import '../catalog/services_screen.dart';
 import '../bookings/bookings_screen.dart';
 import '../bookings/booking_tracking_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/saved_addresses_screen.dart';
 import '../referrals/referrals_screen.dart';
+import '../support/my_tickets_screen.dart';
 
 class _CustomerHeroSlide {
   final String title;
   final String imagePath;
+  final String? networkImageUrl;
   final String slug;
 
   const _CustomerHeroSlide({
     required this.title,
     required this.imagePath,
+    this.networkImageUrl,
     required this.slug,
   });
 }
@@ -105,7 +112,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _customerHeroTimer = Timer.periodic(const Duration(milliseconds: 5000), (timer) {
       if (!mounted) return;
       if (_customerHeroPageController.hasClients) {
-        final next = (_customerHeroIndex + 1) % _customerHeroSlides.length;
+        final count = _resolvedHeroSlides(context.read<CatalogProvider>()).length;
+        if (count < 2) return;
+        final next = (_customerHeroIndex + 1) % count;
         _customerHeroPageController.animateToPage(
           next,
           duration: const Duration(milliseconds: 550),
@@ -180,6 +189,53 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  List<_CustomerHeroSlide> _resolvedHeroSlides(CatalogProvider catalog) {
+    if (!catalog.hasRemoteCategories || catalog.categories.isEmpty) {
+      return _customerHeroSlides;
+    }
+    return catalog.categories.take(8).map((c) {
+      final localImg = _categoryAssetFor(c.slug, c.name);
+      final netImg = (c.imageUrl != null &&
+              c.imageUrl!.startsWith('http') &&
+              !c.imageUrl!.contains('/icons/'))
+          ? c.imageUrl
+          : null;
+      return _CustomerHeroSlide(
+        title: c.name,
+        imagePath: localImg,
+        networkImageUrl: netImg,
+        slug: c.slug,
+      );
+    }).toList();
+  }
+
+  static String _categoryAssetFor(String slug, String name) {
+    final s = slug.toLowerCase();
+    final n = name.toLowerCase();
+    if (s.contains('appliance') || n.contains('appliance')) {
+      return 'assets/images/quality-service.jpg';
+    }
+    if (s.contains('salon') || s.contains('spa') || n.contains('salon') || n.contains('spa')) {
+      return 'assets/images/Home-spa-women.webp';
+    }
+    if (s.contains('clean') || n.contains('clean')) {
+      return 'assets/images/home-cleaning.jpg';
+    }
+    if (s.contains('electr') || s.contains('plumb') || n.contains('electr') || n.contains('plumb')) {
+      return 'assets/images/electrical.jpg';
+    }
+    if (s.contains('paint') || n.contains('paint') || s.contains('waterproof')) {
+      return 'assets/images/painting-category.webp';
+    }
+    if (s.contains('pest') || n.contains('pest')) {
+      return 'assets/images/pest-control-clean.webp';
+    }
+    if (s.contains('carpent') || n.contains('carpent') || s.contains('furniture')) {
+      return 'assets/images/furniture-assembly.jpg';
+    }
+    return ServiceImageResolver.resolve(slug, name);
+  }
+
   String _greetingForNow() {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good morning';
@@ -241,13 +297,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildTopHeader(BuildContext context, {int unreadCount = 0}) {
     final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
-    final selectedAddr = context.watch<AddressProvider>().selectedAddress;
-    final locationLabel = (isAuthenticated && selectedAddr != null && selectedAddr.city.isNotEmpty)
-        ? selectedAddr.city
-        : _selectedCity;
+    var locationLabel = _selectedCity;
+    try {
+      final selectedAddr = context.watch<AddressProvider>().selectedAddress;
+      if (isAuthenticated &&
+          selectedAddr != null &&
+          selectedAddr.city.isNotEmpty) {
+        locationLabel = selectedAddr.city;
+      }
+    } catch (_) {}
     return Container(
-      color: const Color(0xFFFAFAFC),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.96),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1E1B2E).withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -700,7 +770,26 @@ class _HomeScreenState extends State<HomeScreen> {
     final isAuthenticated = auth.isAuthenticated;
     final catalog = context.watch<CatalogProvider>();
     final bookingProvider = context.watch<BookingProvider>();
+    final allBookings = bookingProvider.bookings;
     final activeBookings = bookingProvider.activeBookings;
+
+    final liveActiveBookings = activeBookings.where((b) {
+      final s = b.status.toLowerCase().trim();
+      return s == 'assigned' ||
+          s == 'en_route' ||
+          s == 'arrived' ||
+          s == 'in_progress' ||
+          s == 'ongoing';
+    }).toList();
+
+    final upcomingBookings = activeBookings.where((b) {
+      final s = b.status.toLowerCase().trim();
+      return s != 'assigned' &&
+          s != 'en_route' &&
+          s != 'arrived' &&
+          s != 'in_progress' &&
+          s != 'ongoing';
+    }).toList();
 
     int unreadNotifications = 0;
     try {
@@ -744,39 +833,55 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       const SizedBox(height: 12),
 
-                      // 1. GREETING SECTION (Live badge + Welcome, TATUKULA or Welcome to HomeCareX + subtitle)
+                      // 1. GREETING SECTION (Live badge + Welcome, firstName or Welcome to HomeCareX + subtitle)
                       _buildGreetingSection(context, isAuthenticated: isAuthenticated),
 
                       const SizedBox(height: 16),
 
-                      // 2. CATEGORY HERO BANNER CAROUSEL (Appliance Repair & Service photo + dots + title)
-                      _buildCustomerHeroBanner(context),
+                      // 2. CATEGORY HERO BANNER CAROUSEL (photo + dots + title)
+                      _buildCustomerHeroBanner(context, catalog),
 
                       const SizedBox(height: 14),
 
                       // 3. SEARCH BAR (Search input + Mic + Orange search button)
                       _buildSearchBar(context),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
 
-                      // 4. ACTIVE BOOKING SECTION (ONLY when authenticated and active bookings exist!)
-                      if (isAuthenticated && activeBookings.isNotEmpty) ...[
-                        _buildUpcomingSection(context, activeBookings.first),
+                      // 4. ACTIVE BOOKINGS STEPPER CARD (matches web mobile ActiveBookingCard)
+                      if (isAuthenticated && liveActiveBookings.isNotEmpty) ...[
+                        _buildActiveBookingsSection(context, liveActiveBookings),
                         const SizedBox(height: 18),
                       ],
 
-                      // 5. BROWSE CATEGORIES (2x2 Photographic Grid matching reference)
-                      _buildCustomerBrowseCategoriesSection(context),
+                      // 5. QUICK ACTIONS ROW (matches web mobile QuickActions: Book again / Track order / Refer & earn / Get support)
+                      if (isAuthenticated) ...[
+                        _buildQuickActionsSection(
+                          context,
+                          activeBookings: activeBookings,
+                          hasBookingHistory: allBookings.isNotEmpty,
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 6. UPCOMING BOOKINGS SECTION (matches web mobile UpcomingBookings)
+                      if (isAuthenticated && upcomingBookings.isNotEmpty) ...[
+                        _buildUpcomingSection(context, upcomingBookings.first),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 7. BROWSE CATEGORIES (2x2 Photographic Grid matching web mobile CategoryCard)
+                      _buildCustomerBrowseCategoriesSection(context, catalog),
 
                       const SizedBox(height: 20),
 
-                      // 6. SERVICES FOR YOU (Horizontal Scrolling Service Cards matching reference)
+                      // 8. SERVICES FOR YOU (Horizontal Scrolling Service Cards matching web mobile ServiceCard)
                       _buildCustomerServicesForYouSection(context, catalog),
 
                       const SizedBox(height: 22),
 
-                      // 7. OFFERS FOR YOU (Discount & Referral Carousel Cards)
-                      _buildCustomerOffersSection(context),
+                      // 9. OFFERS FOR YOU (Discount & Referral Carousel Cards matching web mobile OffersCarousel)
+                      _buildCustomerOffersSection(context, auth),
 
                       const SizedBox(height: 36),
               ],
@@ -834,6 +939,532 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (s == 'confirmed' || s == 'assigned') return 'Partner Assigned';
     return 'Pending';
+  }
+
+  Widget _buildActiveBookingsSection(
+    BuildContext context,
+    List<BookingModel> bookings,
+  ) {
+    final visible = bookings.take(2).toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.calendar_today_rounded,
+                    size: 18,
+                    color: AppColors.brand,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Active Bookings',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${bookings.length}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF4F46E5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ActiveBookingsScreen()),
+                  );
+                },
+                behavior: HitTestBehavior.opaque,
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'View all',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                    SizedBox(width: 2),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: AppColors.brand,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...visible.map((booking) => _buildActiveBookingCard(context, booking)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveBookingCard(BuildContext context, BookingModel booking) {
+    final s = booking.status.toLowerCase().trim();
+    late final String label;
+    late final List<String> steps;
+    late final int activeStep;
+    late final Color activeColor;
+    late final Color pillBg;
+    late final Color pillFg;
+
+    switch (s) {
+      case 'arrived':
+        label = 'Arrived';
+        steps = const ['Assigned', 'En Route', 'Arrived', 'In Progress'];
+        activeStep = 2;
+        activeColor = const Color(0xFF10B981);
+        pillBg = const Color(0xFFECFDF5);
+        pillFg = const Color(0xFF059669);
+        break;
+      case 'en_route':
+        label = 'En Route';
+        steps = const ['Assigned', 'En Route', 'On Site', 'Completed'];
+        activeStep = 1;
+        activeColor = const Color(0xFFF97316);
+        pillBg = const Color(0xFFFFF7ED);
+        pillFg = const Color(0xFFEA580C);
+        break;
+      case 'in_progress':
+      case 'ongoing':
+        label = 'In Progress';
+        steps = const ['Assigned', 'En Route', 'In Progress', 'Completed'];
+        activeStep = 2;
+        activeColor = const Color(0xFF4F46E5);
+        pillBg = const Color(0xFFEEF2FF);
+        pillFg = const Color(0xFF4F46E5);
+        break;
+      case 'assigned':
+      default:
+        label = 'Assigned';
+        steps = const ['Assigned', 'En Route', 'Arrived', 'Completed'];
+        activeStep = 0;
+        activeColor = const Color(0xFF2563EB);
+        pillBg = const Color(0xFFEFF6FF);
+        pillFg = const Color(0xFF2563EB);
+        break;
+    }
+
+    final who = (booking.partnerName != null &&
+            booking.partnerName!.trim().isNotEmpty &&
+            booking.partnerName!.toLowerCase() != 'unassigned')
+        ? booking.partnerName!.trim()
+        : 'Partner';
+    final partnerStatus = s == 'en_route'
+        ? '$who is on the way'
+        : s == 'arrived'
+            ? '$who has arrived'
+            : (s == 'in_progress' || s == 'ongoing')
+                ? '$who is working on it'
+                : '$who has been assigned';
+
+    final imagePath = ServiceImageResolver.resolve('', booking.serviceTitle);
+    final focus = ServiceImageResolver.resolveFocus('', booking.serviceTitle);
+
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => BookingTrackingScreen(booking: booking),
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
+              blurRadius: 20,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Image.asset(
+                      imagePath,
+                      fit: BoxFit.cover,
+                      alignment: focus,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: const Color(0xFFEEECFB),
+                        child: const Icon(
+                          Icons.handyman_rounded,
+                          color: AppColors.brand,
+                          size: 26,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              booking.serviceTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pillBg,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: activeColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: pillFg,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 13,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              _formatScheduledDate(booking.scheduledAt),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 13,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              partnerStatus,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: List.generate(steps.length * 2 - 1, (idx) {
+                if (idx.isEven) {
+                  final stepIdx = idx ~/ 2;
+                  final reached = stepIdx <= activeStep;
+                  return Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: reached ? activeColor : const Color(0xFFE2E8F0),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: reached
+                          ? const Icon(
+                              Icons.check_rounded,
+                              size: 12,
+                              color: Colors.white,
+                            )
+                          : Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                    ),
+                  );
+                }
+                final leftStep = idx ~/ 2;
+                final lineDone = leftStep < activeStep;
+                return Expanded(
+                  child: Container(
+                    height: 2,
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: lineDone ? activeColor : const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(steps.length, (idx) {
+                final reached = idx <= activeStep;
+                return Expanded(
+                  child: Text(
+                    steps[idx],
+                    textAlign: idx == 0
+                        ? TextAlign.left
+                        : (idx == steps.length - 1
+                            ? TextAlign.right
+                            : TextAlign.center),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: reached ? FontWeight.w600 : FontWeight.w500,
+                      color: reached
+                          ? const Color(0xFF334155)
+                          : const Color(0xFF94A3B8),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionsSection(
+    BuildContext context, {
+    required List<BookingModel> activeBookings,
+    required bool hasBookingHistory,
+  }) {
+    final hasActive = activeBookings.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
+              blurRadius: 20,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            _buildQuickActionItem(
+              label: 'Book again',
+              icon: Icons.replay_rounded,
+              colors: const [Color(0xFF6366F1), Color(0xFF4F46E5)],
+              shadowColor: const Color(0xFF4F46E5),
+              disabled: !hasBookingHistory,
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ServicesScreen()),
+                );
+              },
+            ),
+            _buildQuickActionItem(
+              label: 'Track order',
+              icon: Icons.navigation_rounded,
+              colors: const [Color(0xFFFB923C), Color(0xFFEA580C)],
+              shadowColor: const Color(0xFFEA580C),
+              disabled: !hasActive,
+              onTap: () {
+                if (activeBookings.length == 1) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          BookingTrackingScreen(booking: activeBookings.first),
+                    ),
+                  );
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ActiveBookingsScreen(),
+                    ),
+                  );
+                }
+              },
+            ),
+            _buildQuickActionItem(
+              label: 'Refer & earn',
+              icon: Icons.card_giftcard_rounded,
+              colors: const [Color(0xFFF472B6), Color(0xFFDB2777)],
+              shadowColor: const Color(0xFFDB2777),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const ReferralsScreen()),
+                );
+              },
+            ),
+            _buildQuickActionItem(
+              label: 'Get support',
+              icon: Icons.headset_mic_rounded,
+              colors: const [Color(0xFF34D399), Color(0xFF059669)],
+              shadowColor: const Color(0xFF059669),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MyTicketsScreen()),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionItem({
+    required String label,
+    required IconData icon,
+    required List<Color> colors,
+    required Color shadowColor,
+    bool disabled = false,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: disabled ? null : onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Opacity(
+          opacity: disabled ? 0.42 : 1.0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: colors,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: disabled
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: shadowColor.withValues(alpha: 0.32),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                ),
+                child: Center(
+                  child: Icon(icon, size: 20, color: Colors.white),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: disabled
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildUpcomingSection(BuildContext context, BookingModel booking) {
@@ -1097,7 +1728,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCustomerHeroBanner(BuildContext context) {
+  Widget _buildCustomerHeroBanner(BuildContext context, CatalogProvider catalog) {
+    final slides = _resolvedHeroSlides(catalog);
+    final activeIndex = _customerHeroIndex.clamp(0, slides.length - 1);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -1108,14 +1742,14 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 180,
             child: PageView.builder(
               controller: _customerHeroPageController,
-              itemCount: _customerHeroSlides.length,
+              itemCount: slides.length,
               onPageChanged: (index) {
                 setState(() {
                   _customerHeroIndex = index;
                 });
               },
               itemBuilder: (context, index) {
-                final slide = _customerHeroSlides[index];
+                final slide = slides[index];
                 return GestureDetector(
                   onTap: () {
                     Navigator.of(context).push(
@@ -1140,16 +1774,26 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          Image.asset(
-                            slide.imagePath,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              color: const Color(0xFFEEECFB),
-                              child: const Center(
-                                child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 48),
+                          if (slide.networkImageUrl != null)
+                            Image.network(
+                              slide.networkImageUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Image.asset(
+                                slide.imagePath,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          else
+                            Image.asset(
+                              slide.imagePath,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: const Color(0xFFEEECFB),
+                                child: const Center(
+                                  child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 48),
+                                ),
                               ),
                             ),
-                          ),
                           // Subtle dark gradient overlay at bottom
                           Positioned(
                             left: 0,
@@ -1175,8 +1819,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             right: 14,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
-                              children: List.generate(_customerHeroSlides.length, (dotIdx) {
-                                final isActive = dotIdx == _customerHeroIndex;
+                              children: List.generate(slides.length, (dotIdx) {
+                                final isActive = dotIdx == activeIndex;
                                 return AnimatedContainer(
                                   duration: const Duration(milliseconds: 250),
                                   margin: const EdgeInsets.only(left: 5),
@@ -1205,7 +1849,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // Category name below photo
           GestureDetector(
             onTap: () {
-              final currentSlide = _customerHeroSlides[_customerHeroIndex];
+              final currentSlide = slides[activeIndex];
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ServicesScreen(initialCategory: currentSlide.slug),
@@ -1213,7 +1857,7 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
             child: Text(
-              _customerHeroSlides[_customerHeroIndex].title,
+              slides[activeIndex].title,
               style: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
@@ -1227,7 +1871,71 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCustomerBrowseCategoriesSection(BuildContext context) {
+  Widget _buildCustomerBrowseCategoriesSection(
+    BuildContext context,
+    CatalogProvider catalog,
+  ) {
+    final List<Widget> categoryCards;
+    if (catalog.hasRemoteCategories && catalog.categories.isNotEmpty) {
+      final list = List<CategoryModel>.from(catalog.categories);
+      const preferredOrder = [
+        'salon-spa',
+        'appliance-repair-service',
+        'appliance-repair',
+        'home-cleaning',
+        'electrical-plumbing',
+      ];
+      list.sort((a, b) {
+        final iA = preferredOrder.indexWhere((p) => a.slug.toLowerCase().contains(p));
+        final iB = preferredOrder.indexWhere((p) => b.slug.toLowerCase().contains(p));
+        final pA = iA == -1 ? 999 : iA;
+        final pB = iB == -1 ? 999 : iB;
+        return pA.compareTo(pB);
+      });
+      categoryCards = list.take(4).map((c) {
+        final count = c.servicesCount;
+        final netImg = (c.imageUrl != null &&
+                c.imageUrl!.startsWith('http') &&
+                !c.imageUrl!.contains('/icons/'))
+            ? c.imageUrl
+            : null;
+        return _buildCustomerCategoryCard(
+          title: c.name,
+          subtitle: '$count ${count == 1 ? 'service' : 'services'}',
+          imagePath: _categoryAssetFor(c.slug, c.name),
+          networkImageUrl: netImg,
+          slug: c.slug,
+        );
+      }).toList();
+    } else {
+      categoryCards = [
+        _buildCustomerCategoryCard(
+          title: 'Salon & Spa',
+          subtitle: '6 services',
+          imagePath: 'assets/images/Home-spa-women.webp',
+          slug: 'salon-spa',
+        ),
+        _buildCustomerCategoryCard(
+          title: 'Appliance Repair &\nService',
+          subtitle: '6 services',
+          imagePath: 'assets/images/quality-service.jpg',
+          slug: 'appliance-repair-service',
+        ),
+        _buildCustomerCategoryCard(
+          title: 'Home Cleaning',
+          subtitle: '5 services',
+          imagePath: 'assets/images/home-cleaning.jpg',
+          slug: 'home-cleaning',
+        ),
+        _buildCustomerCategoryCard(
+          title: 'Electrical & Plumbing',
+          subtitle: '6 services',
+          imagePath: 'assets/images/electrical.jpg',
+          slug: 'electrical-plumbing',
+        ),
+      ];
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1274,32 +1982,7 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             childAspectRatio: 1.15,
-            children: [
-              _buildCustomerCategoryCard(
-                title: 'Salon & Spa',
-                subtitle: '6 services',
-                imagePath: 'assets/images/Home-spa-women.webp',
-                slug: 'salon-spa',
-              ),
-              _buildCustomerCategoryCard(
-                title: 'Appliance Repair &\nService',
-                subtitle: '6 services',
-                imagePath: 'assets/images/quality-service.jpg',
-                slug: 'appliance-repair-service',
-              ),
-              _buildCustomerCategoryCard(
-                title: 'Home Cleaning',
-                subtitle: '5 services',
-                imagePath: 'assets/images/home-cleaning.jpg',
-                slug: 'home-cleaning',
-              ),
-              _buildCustomerCategoryCard(
-                title: 'Electrical & Plumbing',
-                subtitle: '6 services',
-                imagePath: 'assets/images/electrical.jpg',
-                slug: 'electrical-plumbing',
-              ),
-            ],
+            children: categoryCards,
           ),
         ),
       ],
@@ -1310,6 +1993,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required String title,
     required String subtitle,
     required String imagePath,
+    String? networkImageUrl,
     required String slug,
   }) {
     return GestureDetector(
@@ -1323,6 +2007,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white, width: 1),
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF1E1B2E).withValues(alpha: 0.08),
@@ -1332,21 +2017,31 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(19),
           child: Stack(
             fit: StackFit.expand,
             children: [
               // Photo
-              Image.asset(
-                imagePath,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                  color: const Color(0xFFEEECFB),
-                  child: const Center(
-                    child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
+              if (networkImageUrl != null)
+                Image.network(
+                  networkImageUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Image.asset(
+                    imagePath,
+                    fit: BoxFit.cover,
+                  ),
+                )
+              else
+                Image.asset(
+                  imagePath,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: const Color(0xFFEEECFB),
+                    child: const Center(
+                      child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
+                    ),
                   ),
                 ),
-              ),
 
               // Gradient Overlay (dark at bottom for high legibility)
               Container(
@@ -1432,7 +2127,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  String _formatDurationText(int minutes) {
+    if (minutes < 60) return '$minutes mins';
+    final hrs = minutes ~/ 60;
+    final rem = minutes % 60;
+    if (rem == 0) return '$hrs ${hrs == 1 ? 'hr' : 'hrs'}';
+    return '$hrs hr $rem mins';
+  }
+
   Widget _buildCustomerServicesForYouSection(BuildContext context, CatalogProvider catalog) {
+    final services = catalog.popularServices;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1453,53 +2157,9 @@ class _HomeScreenState extends State<HomeScreen> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
-            children: [
-              _buildCustomerServiceCard(
-                context: context,
-                title: 'AC Service & Gas Refill',
-                imagePath: 'assets/images/quality-service.jpg',
-                categorySlug: 'appliance-repair-service',
-                rating: '4.8',
-                duration: '45 mins',
-                price: 499,
-              ),
-              _buildCustomerServiceCard(
-                context: context,
-                title: 'Deep Home Cleaning',
-                imagePath: 'assets/images/home-cleaning.jpg',
-                categorySlug: 'home-cleaning',
-                rating: '4.9',
-                duration: '120 mins',
-                price: 899,
-              ),
-              _buildCustomerServiceCard(
-                context: context,
-                title: 'At-Home Spa for Women',
-                imagePath: 'assets/images/Home-spa-women.webp',
-                categorySlug: 'salon-spa',
-                rating: '4.9',
-                duration: '75 mins',
-                price: 699,
-              ),
-              _buildCustomerServiceCard(
-                context: context,
-                title: 'Electrician Visit & Repair',
-                imagePath: 'assets/images/electrical.jpg',
-                categorySlug: 'electrical-plumbing',
-                rating: '4.7',
-                duration: '45 mins',
-                price: 199,
-              ),
-              _buildCustomerServiceCard(
-                context: context,
-                title: 'Tap Leak Repair & Fix',
-                imagePath: 'assets/images/plumbing-1200.webp',
-                categorySlug: 'electrical-plumbing',
-                rating: '4.8',
-                duration: '45 mins',
-                price: 249,
-              ),
-            ],
+            children: services
+                .map((s) => _buildCustomerServiceCard(context: context, service: s))
+                .toList(),
           ),
         ),
       ],
@@ -1508,18 +2168,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildCustomerServiceCard({
     required BuildContext context,
-    required String title,
-    required String imagePath,
-    required String categorySlug,
-    required String rating,
-    required String duration,
-    required int price,
+    required ServiceModel service,
   }) {
+    final localImagePath = ServiceImageResolver.resolve(service.slug, service.name);
+    final focus = ServiceImageResolver.resolveFocus(service.slug, service.name);
+    final networkImg = (service.imageUrl != null && service.imageUrl!.startsWith('http'))
+        ? service.imageUrl
+        : null;
+    final ratingLabel =
+        service.reviewsCount > 0 ? service.rating.toStringAsFixed(1) : 'New';
+    final durationLabel = _formatDurationText(service.durationMinutes);
+    final priceLabel = service.price.round();
+
     return GestureDetector(
       onTap: () {
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ServicesScreen(initialCategory: categorySlug),
+            builder: (_) => ServiceDetailsScreen(service: service),
           ),
         );
       },
@@ -1533,9 +2198,9 @@ class _HomeScreenState extends State<HomeScreen> {
           border: Border.all(color: const Color(0xFFF1F5F9)),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: 0.06),
-              blurRadius: 18,
-              offset: const Offset(0, 4),
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.07),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -1548,27 +2213,39 @@ class _HomeScreenState extends State<HomeScreen> {
               child: SizedBox(
                 height: 110,
                 width: double.infinity,
-                child: Image.asset(
-                  imagePath,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: const Color(0xFFEEECFB),
-                    child: const Center(
-                      child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 30),
-                    ),
-                  ),
-                ),
+                child: networkImg != null
+                    ? Image.network(
+                        networkImg,
+                        fit: BoxFit.cover,
+                        alignment: focus,
+                        errorBuilder: (_, __, ___) => Image.asset(
+                          localImagePath,
+                          fit: BoxFit.cover,
+                          alignment: focus,
+                        ),
+                      )
+                    : Image.asset(
+                        localImagePath,
+                        fit: BoxFit.cover,
+                        alignment: focus,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: const Color(0xFFEEECFB),
+                          child: const Center(
+                            child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 30),
+                          ),
+                        ),
+                      ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
-              title,
+              service.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 4),
@@ -1577,69 +2254,69 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Icon(
                   Icons.star_rounded,
                   size: 14,
-                  color: Color(0xFFF59E0B),
+                  color: AppColors.accent,
                 ),
                 const SizedBox(width: 3),
                 Text(
-                  rating,
+                  ratingLabel,
                   style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
                   ),
                 ),
                 const Text(
                   ' · ',
                   style: TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF94A3B8),
+                    fontSize: 12,
+                    color: AppColors.muted,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const Icon(
                   Icons.access_time_rounded,
                   size: 12,
-                  color: Color(0xFF94A3B8),
+                  color: AppColors.muted,
                 ),
                 const SizedBox(width: 3),
                 Expanded(
                   child: Text(
-                    duration,
+                    durationLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: Color(0xFF64748B),
+                      color: AppColors.muted,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '₹$price',
+                  '₹$priceLabel',
                   style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF59E0B),
-                    borderRadius: BorderRadius.circular(16),
+                    color: AppColors.accent,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: const Text(
                     'Book',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF0F172A),
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
                     ),
                   ),
                 ),
@@ -1651,7 +2328,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCustomerOffersSection(BuildContext context) {
+  Widget _buildCustomerOffersSection(BuildContext context, AuthProvider auth) {
+    final referralCode = (auth.user?.referralCode != null &&
+            auth.user!.referralCode!.trim().isNotEmpty)
+        ? auth.user!.referralCode!.trim()
+        : 'REFERRAL';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1673,25 +2355,25 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              // Offer 1: Flat 20% OFF
+              // Offer 1: Flat 20% OFF (matches web mobile OffersCarousel)
               GestureDetector(
                 onTap: () => _copyCouponCode('HOME20'),
                 child: Container(
-                  width: 260,
+                  width: 300,
                   margin: const EdgeInsets.only(right: 12),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFFEEECFB), Color(0xFFF5F3FF)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFEEF2FE), Color(0xFFEDF0FB)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
                     ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFDDD6FE)),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFFD9E1FA)),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF4338CA).withValues(alpha: 0.06),
-                        blurRadius: 16,
+                        color: const Color(0xFF1E1B2E).withValues(alpha: 0.06),
+                        blurRadius: 20,
                         offset: const Offset(0, 4),
                       ),
                     ],
@@ -1699,64 +2381,100 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.brand,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Text(
-                              'HOME20',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            _copiedCoupon ? Icons.check_circle_rounded : Icons.copy_rounded,
-                            size: 18,
-                            color: AppColors.brand,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
                       const Text(
                         'Flat 20% OFF',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1E1B2E),
+                          color: Color(0xFF0F172A),
                         ),
                       ),
                       const SizedBox(height: 2),
                       const Text(
                         'On Your First Booking',
                         style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
+                          fontSize: 12.5,
+                          color: Color(0xFF475569),
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         _copiedCoupon ? 'Copied! ✓' : 'Use Code: HOME20',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.brand,
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: const Text(
+                                'HOME20',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF97316),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _copiedCoupon
+                                      ? Icons.check_rounded
+                                      : Icons.copy_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  _copiedCoupon ? 'Copied' : 'Copy',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
 
-              // Offer 2: Refer a friend, earn ₹50
+              // Offer 2: Referral Card (matches web mobile OffersCarousel)
               GestureDetector(
                 onTap: () {
                   Navigator.of(context).push(
@@ -1764,20 +2482,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
                 child: Container(
-                  width: 260,
+                  width: 300,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFEEF2FE), Color(0xFFEDF0FB)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
                     ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFFD9E1FA)),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFFB45309).withValues(alpha: 0.06),
-                        blurRadius: 16,
+                        color: const Color(0xFF4F46E5).withValues(alpha: 0.06),
+                        blurRadius: 20,
                         offset: const Offset(0, 4),
                       ),
                     ],
@@ -1785,48 +2503,105 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      const Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF59E0B),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Text(
-                              'REFERRAL',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          const Icon(
+                          Icon(
                             Icons.card_giftcard_rounded,
-                            size: 18,
-                            color: Color(0xFFB45309),
+                            size: 26,
+                            color: Color(0xFF16A34A),
+                          ),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Refer a friend, earn ₹50',
+                                  style: TextStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Both of you get wallet credit on their first booking.',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF475569),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Refer a friend, earn ₹50',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF1E1B2E),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Both get wallet credit on 1st order',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                        ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: const Color(0xFFCBD5E1),
+                                ),
+                              ),
+                              child: Text(
+                                referralCode,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () => _copyCouponCode(referralCode),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF97316),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.copy_rounded,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Copy',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
