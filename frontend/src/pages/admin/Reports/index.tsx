@@ -1,5 +1,5 @@
-
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   SlidersHorizontal,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Search,
 } from 'lucide-react';
 import http from '@/lib/http';
+import { TablePagination, usePagination } from '@/components/tables';
 import './index.css';
 
 type ReportFilters = {
@@ -257,7 +258,34 @@ function toParams(
   return params;
 }
 
+/** Pages the rows of one report table (10 per page). A plain function cannot hold the page state. */
+function ReportRowsPager({
+  rows,
+  resetKey,
+  children,
+}: {
+  rows: ReportRow[];
+  resetKey: string;
+  children: (pageRows: ReportRow[]) => React.ReactNode;
+}) {
+  const pager = usePagination(rows, { resetKey });
+
+  return (
+    <>
+      {children(pager.pageItems)}
+
+      <TablePagination
+        {...pager}
+        onPageChange={pager.setPage}
+        onPageSizeChange={pager.setPageSize}
+        label="report rows"
+      />
+    </>
+  );
+}
+
 const AdminReportsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [filters, setFilters] =
     useState<ReportFilters>({ ...initialFilters });
 
@@ -545,12 +573,12 @@ const AdminReportsPage: React.FC = () => {
 
   const columns: Record<ReportSection, string[]> = {
     bookings: [
-      'bookingId',
+      'customerName',
       'createdAt',
       'status',
       'paymentStatus',
       'city',
-      'categoryId',
+      'categoryName',
       'partnerId',
       'total',
     ],
@@ -572,6 +600,8 @@ const AdminReportsPage: React.FC = () => {
 
   const labels: Record<string, string> = {
     bookingId: 'Booking ID',
+    customerName: 'Customer',
+    categoryName: 'Category',
     createdAt: 'Created At',
     status: 'Status',
     paymentStatus: 'Payment Status',
@@ -589,6 +619,20 @@ const AdminReportsPage: React.FC = () => {
     netEarnings: 'Net Earnings',
     averageRating: 'Average Rating',
     ratingCount: 'Rating Count',
+  };
+
+  const openDetails = (
+    reportType: 'bookings' | 'partners',
+    row: ReportRow,
+  ) => {
+    const id = String(
+      (reportType === 'bookings' ? row.bookingId : row.partnerId) ?? '',
+    );
+    if (!id) return;
+    navigate(
+      `/admin/reports/${reportType}/${encodeURIComponent(id)}`,
+      { state: { row } },
+    );
   };
 
   const renderTable = (
@@ -620,15 +664,20 @@ const AdminReportsPage: React.FC = () => {
           </p>
         )}
 
-        <div className="w-full overflow-x-auto rounded-xl border border-gray-200 bg-white">
-          <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
+        <ReportRowsPager
+          rows={rows}
+          resetKey={`${reportType}|${normalizedSearch}|${rows.length}`}
+        >
+          {(pageRows) => (
+        <div className="w-full overflow-x-hidden rounded-xl border border-gray-200 bg-white">
+          <table className="w-full divide-y divide-gray-200 text-left text-sm">
             <thead className="bg-gray-50">
               <tr>
                 {reportColumns.map((column) => (
                   <th
                     scope="col"
                     key={column}
-                    className="whitespace-nowrap px-4 py-3 font-semibold"
+                    className="px-4 py-3 font-semibold"
                   >
                     {labels[column] || column}
                   </th>
@@ -637,11 +686,20 @@ const AdminReportsPage: React.FC = () => {
             </thead>
 
             <tbody className="divide-y divide-gray-100">
-              {rows.map((row, index) => (
+              {pageRows.map((row, index) => (
                 <tr
                   key={String(
                     row.bookingId ?? row.partnerId ?? index,
                   )}
+                  className="report-row--clickable"
+                  tabIndex={0}
+                  onClick={() => openDetails(reportType, row)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openDetails(reportType, row);
+                    }
+                  }}
                 >
                   {reportColumns.map((column) => {
                     const value = row[column];
@@ -665,6 +723,10 @@ const AdminReportsPage: React.FC = () => {
                       ].includes(column)
                     ) {
                       display = formatCurrency(Number(value) || 0);
+                    } else if (column === 'status' && value) {
+                      // cancelled_by_customer -> Cancelled by customer
+                      const text = String(value).replace(/_/g, ' ');
+                      display = text.charAt(0).toUpperCase() + text.slice(1);
                     } else if (column === 'completionRate') {
                       display =
                         `${(Number(value) || 0).toFixed(1)}%`;
@@ -687,7 +749,7 @@ const AdminReportsPage: React.FC = () => {
                             ? String(value)
                             : undefined
                         }
-                        className={`whitespace-nowrap px-4 py-3 ${
+                        className={`px-4 py-3 ${
                           isIdentifier ? 'report-id-cell' : ''
                         }`}
                       >
@@ -700,12 +762,14 @@ const AdminReportsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+          )}
+        </ReportRowsPager>
       </>
     );
   };
 
   return (
-    <main className="admin-page-container p-4 sm:p-6">
+    <main className="admin-page-container reports-page p-4 sm:p-6">
       <header className="mb-6">
         <h1 className="text-2xl font-bold">
           Admin Reports
@@ -734,7 +798,7 @@ const AdminReportsPage: React.FC = () => {
               aria-label={`Search ${reportConfig[activeReport].title}`}
               placeholder={
                 activeReport === 'bookings'
-                  ? 'Search by booking ID, city, status...'
+                  ? 'Search by customer, category, city, status...'
                   : 'Search by partner name or ID...'
               }
               value={searchTerm}
@@ -1113,6 +1177,18 @@ const AdminReportsPage: React.FC = () => {
                       </div>
                     ) : (
                       <div className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
+                        <button
+                          type="button"
+                          className="report-detail__link mb-3"
+                          onClick={() =>
+                            navigate('/admin/reports/revenue/summary', {
+                              state: { row: revenueSummary },
+                            })
+                          }
+                        >
+                          View details
+                        </button>
+                        <br />
                         Revenue summary covers{' '}
                         {formatNumber(current.total)} bookings.
                         Use <strong>Export CSV</strong> to download

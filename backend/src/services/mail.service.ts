@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer';
-import { accountCreatedEmail, accountCreatedUrls, partnerCredentialsEmail, passwordResetEmail, passwordResetOtpEmail, type AccountCreatedEmailData } from './mail.templates';
+import { accountCreatedEmail, accountCreatedUrls, adminPartnerKycEmail, adminPartnerTrainingEmail, partnerApprovedEmail, partnerTrainingApprovedEmail, partnerCredentialsEmail, passwordResetEmail, passwordResetOtpEmail, type AccountCreatedEmailData } from './mail.templates';
 
 let transporter: Transporter | null = null;
 
@@ -36,6 +36,15 @@ function logo(): { src?: string; attachments: Mail.Attachment[] } {
   }
   return { attachments: [] }; // falls back to a text wordmark
 }
+
+const _escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]!);
 
 export const mailService = {
   async sendAccountCreatedEmail(data: Omit<AccountCreatedEmailData, 'loginUrl' | 'profileUrl' | 'logoSrc' | 'supportEmail'>) {
@@ -105,6 +114,84 @@ export const mailService = {
       logoSrc: src,
       supportEmail: process.env.SUPPORT_EMAIL,
     });
+
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER,
+      to: data.email,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  },
+
+  /** Partner KYC approved: link to set a new password (login is blocked until they do). */
+  async sendPartnerApprovedEmail(data: { name: string; email: string; setPasswordUrl: string; validHours: number }) {
+    const { src, attachments } = logo();
+    const { subject, html, text } = partnerApprovedEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
+
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER,
+      to: data.email,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  },
+
+  /** Tells the admin team a partner is waiting for KYC review. `to` may hold several addresses. */
+  async sendAdminPartnerKycEmail(to: string[], data: { partnerName: string; partnerEmail: string; partnerPhone?: string; category?: string; reviewUrl: string }) {
+    if (to.length === 0) return;
+    const { src, attachments } = logo();
+    const { subject, html, text } = adminPartnerKycEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
+
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER,
+      to,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  },
+
+  /** Tells the admin team a partner finished the training and waits for approval. */
+  async sendAdminPartnerTrainingEmail(to: string[], data: { partnerName: string; partnerEmail: string; partnerPhone?: string; reviewUrl: string }) {
+    if (to.length === 0) return;
+    const { src, attachments } = logo();
+    const { subject, html, text } = adminPartnerTrainingEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
+
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER,
+      to,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  },
+
+  /** Training approved: tells the partner they can log in and go online. */
+  async sendPartnerTrainingApprovedEmail(data: { name: string; email: string; loginUrl: string }) {
+    const { src, attachments } = logo();
+    const { subject, html, text } = partnerTrainingApprovedEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
+
+    await getTransporter().sendMail({
+      from: process.env.MAIL_FROM || process.env.SMTP_USER,
+      to: data.email,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  },
+
+  async sendStaffInviteEmail(data: { name: string; email: string; inviteUrl: string; invitedBy?: string }) {
+    const { attachments } = logo();
+    const subject = 'You have been invited to join HomeCareX';
+    const text = `Hello ${data.name},\n\nYou have been invited to join HomeCareX${data.invitedBy ? ` by ${data.invitedBy}` : ''}.\nPlease accept your invite by visiting: ${data.inviteUrl}\n\nHomeCareX Team`;
+    const html = `<p>Hello ${data.name},</p><p>You have been invited to join HomeCareX${data.invitedBy ? ` by ${data.invitedBy}` : ''}.</p><p><a href="${data.inviteUrl}">Accept Invite</a></p><p>HomeCareX Team</p>`;
 
     await getTransporter().sendMail({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,

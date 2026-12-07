@@ -30,16 +30,15 @@ export const STATUS_OPTIONS: Record<BookingTab, StatusOption[]> = {
     { value: "searching_for_partner", label: "Finding a partner" },
     { value: "assigned", label: "Partner assigned" },
   ],
+  overdue: [
+    { value: "confirmed,created", label: "Confirmed" },
+    { value: "searching_for_partner", label: "Finding a partner" },
+    { value: "assigned", label: "Partner assigned" },
+  ],
   live: [
     { value: "en_route", label: "En route" },
     { value: "arrived", label: "Arrived" },
     { value: "in_progress", label: "In progress" },
-  ],
-  overdue: [
-    { value: "pending_payment", label: "Awaiting payment" },
-    { value: "confirmed,created", label: "Confirmed" },
-    { value: "searching_for_partner", label: "Finding a partner" },
-    { value: "assigned", label: "Partner assigned" },
   ],
   completed: [
     { value: "completed,rated", label: "Completed" },
@@ -65,6 +64,7 @@ export const SORT_OPTIONS: { value: BookingSort; label: string }[] = [
 export const DEFAULT_SORT: Record<BookingTab, BookingSort> = {
   upcoming: "date_asc",
   live: "date_asc",
+  // Most recently missed first, so the oldest leftovers sink to the bottom.
   overdue: "date_desc",
   completed: "date_desc",
   cancelled: "date_desc",
@@ -83,8 +83,8 @@ export const EMPTY_COPY: Record<BookingTab, { title: string; description: string
     description: "When a partner is on the way or working, you can follow it live here.",
   },
   overdue: {
-    title: "No overdue bookings",
-    description: "Bookings with a passed service window and unconfirmed completion will show up here.",
+    title: "Nothing overdue",
+    description: "Bookings whose scheduled time has passed without the service being completed will show up here.",
   },
   completed: {
     title: "No completed bookings",

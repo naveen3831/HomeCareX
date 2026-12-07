@@ -18,6 +18,7 @@ export interface QuoteInput {
   addOns: QuoteAddOnInput[];
   date: string;
   slot: string;
+  city?: string;
   couponCode?: string;
 }
 
@@ -28,6 +29,7 @@ export interface PricingBreakdown {
   surgeLabel?: string;
   /** base + add-ons + surge */
   subtotal: number;
+  /** coupon discount + referral discount */
   discount: number;
   convenienceFee: number;
   gst: number;
@@ -36,10 +38,16 @@ export interface PricingBreakdown {
 
 /** Response of POST /pricing/quote. Matches frontend/src/types/pricing.ts (PriceQuote). */
 export interface PriceQuote extends PricingBreakdown {
+  quoteId?: string;
+  expiresAt?: string;
   currency: 'INR';
+  mode?: string;
+  cancellationFee?: number;
   lines: QuoteLine[];
   coupon: { code: string; discount: number } | null;
   couponError?: { code: string; minOrder?: number };
+  /** First-booking discount for a referred customer. Already included in `discount`. */
+  referral?: { programId: string; name: string; discount: number } | null;
   computedAt: string;
 }
 

@@ -1,27 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CheckCircle2, Eye, EyeOff, History, ImageIcon, Package, Pencil, Plus, Trash2, WifiOff, X, XCircle, Clock, ArrowDown, ArrowUp, GripVertical,
-} from 'lucide-react';
-import clsx from 'clsx';
-import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { QueryClientContext } from '@tanstack/react-query';
 import {
   DndContext, DragOverlay, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core';
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import {
+  SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable,
+} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import {
+  CheckCircle2, Eye, EyeOff, History, ImageIcon, Package, Pencil, Plus, Trash2, WifiOff, X, XCircle, Clock, ArrowDown, ArrowUp, GripVertical,
+} from 'lucide-react';
+import clsx from 'clsx';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { FullScreenPanel } from '@/components/admin/FullScreenPanel';
 import { AuditDiffDrawer, type AuditEntry } from '@/components/admin/AuditDiffDrawer';
 import { StatusBadge } from '@/components/admin/StatusBadge';
+import { PageSearch } from '@/components/admin/PageSearch';
+import { BulkActionBar } from '@/components/admin/BulkActionBar';
 import { CategoryFilterMenu } from '@/components/admin/CategoryFilterMenu';
 import { PermissionGate } from '@/components/admin/PermissionGate';
 import { ServiceForm, type CategoryOption } from '@/components/admin/ServiceForm';
 import { ServicePreview } from '@/components/admin/ServicePreview';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useUIStore } from '@/store/useUIStore';
+import { TablePagination, usePagination } from '@/components/tables';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { adminServiceApi, getServiceApiMode, getServiceApiModeReason, type ServiceApiError } from '@/services/adminServiceApi';
 import { adminCategoryApi } from './adminCategoryApi';
@@ -46,49 +51,74 @@ function toOptions(cats: AdminCategory[]): CategoryOption[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-interface RowProps {
-  s: AdminService; index: number; count: number; busy: boolean; reorderEnabled: boolean; canManage: boolean; online: boolean;
-  onMove: (d: -1 | 1) => void; onToggle: () => void; onPreview: () => void; onEdit: () => void; onDelete: () => void;
-}
-
-const ServiceRow: React.FC<RowProps> = ({ s, index, count, busy, reorderEnabled, canManage, online, onMove, onToggle, onPreview, onEdit, onDelete }) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: s.id, disabled: !reorderEnabled });
-  const cover = s.images.find((i) => i.isPrimary) ?? s.images[0];
-  return (
-    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className="cat-group">
-      <div className={clsx('svc-row-item', !s.active && 'is-inactive', busy && 'is-busy', isDragging && 'is-dragging')}>
-        <button type="button" className="cat-grip" disabled={!reorderEnabled} aria-label={`Drag ${s.name} to reorder`} {...attributes} {...listeners}><GripVertical size={18} /></button>
-        <div className="cat-media">
-          <span className="cat-cover">{cover ? <img src={cover.url} alt="" loading="lazy" /> : <span className="cat-cover__empty"><ImageIcon size={18} aria-hidden /></span>}</span>
-          {s.images.length > 1 && <span className="svc-count">{s.images.length} photos</span>}
-        </div>
-        <div className="cat-main">
-          <div className="cat-name"><span>{s.name}</span>{!s.active && <span className="cat-meta">Inactive</span>}</div>
-          <div className="cat-sub"><code>/{s.slug}</code></div>
-          <div className="svc-facts"><b>{rupees(s.basePrice)}</b><span><Clock size={12} aria-hidden /> {duration(s.durationMinutes)}</span></div>
-        </div>
-        <button
-          type="button" role="switch" aria-checked={s.active} aria-label={`${s.name} is ${s.active ? 'active' : 'inactive'}`}
-          className={clsx('cat-switch', s.active && 'is-on')} disabled={!canManage || !online || busy} onClick={onToggle}
-        ><span /></button>
-        <div className="cat-actions">
-          <button type="button" className="cat-iconbtn" onClick={() => onMove(-1)} disabled={!reorderEnabled || index === 0} aria-label={`Move ${s.name} up`} title="Move up"><ArrowUp size={16} /></button>
-          <button type="button" className="cat-iconbtn" onClick={() => onMove(1)} disabled={!reorderEnabled || index === count - 1} aria-label={`Move ${s.name} down`} title="Move down"><ArrowDown size={16} /></button>
-          <button type="button" className="cat-iconbtn" onClick={onPreview} aria-label={`Preview ${s.name}`} title="Preview"><Eye size={16} /></button>
-          <PermissionGate permission={CATALOG_MANAGE}>
-            <button type="button" className="cat-iconbtn" onClick={onEdit} aria-label={`Edit ${s.name}`} title="Edit"><Pencil size={16} /></button>
-            <button type="button" className="cat-iconbtn cat-iconbtn--danger" onClick={onDelete} disabled={!online} aria-label={`Delete ${s.name}`} title="Delete"><Trash2 size={16} /></button>
-          </PermissionGate>
-        </div>
-      </div>
-    </li>
-  );
-};
-
 const toInput = (s: AdminService): ServiceInput => ({
   name: s.name, categoryId: s.categoryId, description: s.description, basePrice: s.basePrice, durationMinutes: s.durationMinutes,
   images: s.images, inclusions: s.inclusions, exclusions: s.exclusions, faqs: s.faqs, addOns: s.addOns, checklist: s.checklist, active: s.active,
 });
+
+interface ServiceRowProps {
+  s: AdminService; index: number; count: number; busy: boolean; reorderEnabled: boolean;
+  canManage: boolean; online: boolean; selected: boolean;
+  onSelect: (checked: boolean) => void; onMove: (dir: -1 | 1) => void; onToggle: () => void;
+  onPreview: () => void; onEdit: () => void; onDelete: () => void;
+}
+
+/** One service in the list: select box, drag handle, cover, details, status switch and actions. */
+const ServiceRow: React.FC<ServiceRowProps> = ({
+  s, index, count, busy, reorderEnabled, canManage, online, selected, onSelect, onMove, onToggle, onPreview, onEdit, onDelete,
+}) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: s.id, disabled: !reorderEnabled });
+  const cover = s.images.find((i) => i.isPrimary) ?? s.images[0];
+  const editable = canManage && online;
+  return (
+    <li
+      ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={clsx('svc-row-item', !s.active && 'is-inactive', isDragging && 'is-dragging', busy && 'is-busy')}
+    >
+      {canManage && (
+        <input type="checkbox" className="svc-select" checked={selected} onChange={(e) => onSelect(e.target.checked)} aria-label={`Select ${s.name}`} />
+      )}
+      <button
+        type="button" className="cat-grip" disabled={!reorderEnabled} aria-label={`Drag ${s.name}`}
+        title={reorderEnabled ? 'Drag to reorder' : 'Clear the search / filter to drag'} {...attributes} {...listeners}
+      ><GripVertical size={16} /></button>
+      <span className="cat-media">
+        <span className="cat-cover">
+          {cover ? <img src={cover.url} alt="" loading="lazy" /> : <span className="cat-cover__empty"><ImageIcon size={18} /></span>}
+        </span>
+      </span>
+      <div
+        className="cat-main" role="button" tabIndex={0} onClick={onPreview} aria-label={`Preview ${s.name}`}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPreview(); } }}
+      >
+        <div className="cat-name"><span>{s.name}</span></div>
+        <div className="cat-sub"><code>/{s.slug}</code>{s.categoryName && <span className="cat-desc">{s.categoryName}</span>}</div>
+        <div className="svc-facts">
+          <b>{rupees(s.basePrice)}</b>
+          <span><Clock size={11} aria-hidden /> {duration(s.durationMinutes)}</span>
+          <span>{s.images.length} photo{s.images.length === 1 ? '' : 's'}</span>
+        </div>
+      </div>
+      {canManage && (
+        <div className="cat-actions">
+          <button
+            type="button" role="switch" aria-checked={s.active} className={clsx('cat-toggle', s.active && 'is-on')}
+            onClick={onToggle} disabled={busy || !editable} aria-label={`${s.name} is ${s.active ? 'active' : 'inactive'}`}
+          >
+            <span className="cat-toggle__track"><i /></span>
+            <span className="cat-toggle__text">{s.active ? 'Active' : 'Inactive'}</span>
+          </button>
+          <span className="cat-actions__move">
+            <button type="button" className="cat-iconbtn" onClick={() => onMove(-1)} disabled={!reorderEnabled || index === 0 || busy} aria-label={`Move ${s.name} up`} title="Move up"><ArrowUp size={15} /></button>
+            <button type="button" className="cat-iconbtn" onClick={() => onMove(1)} disabled={!reorderEnabled || index === count - 1 || busy} aria-label={`Move ${s.name} down`} title="Move down"><ArrowDown size={15} /></button>
+          </span>
+          <button type="button" className="cat-iconbtn" onClick={onEdit} disabled={!editable} aria-label={`Edit ${s.name}`} title="Edit"><Pencil size={15} /></button>
+          <button type="button" className="cat-iconbtn svc-danger" onClick={onDelete} disabled={!editable} aria-label={`Delete ${s.name}`} title="Delete"><Trash2 size={15} /></button>
+        </div>
+      )}
+    </li>
+  );
+};
 
 export const AdminServicesPage: React.FC = () => {
   const online = useOnlineStatus();
@@ -102,12 +132,21 @@ export const AdminServicesPage: React.FC = () => {
   // Search text comes from the search bar below the navbar (same as Manage Partners).
   const search = useUIStore((state) => state.pageSearch);
   const setPageSearch = useUIStore((state) => state.setPageSearch);
+  const queryClient = React.useContext(QueryClientContext);
+  const invalidateCatalog = useCallback(() => {
+    try {
+      void queryClient?.invalidateQueries({ queryKey: ['catalog'] });
+    } catch {
+      // safe in non-provider test environments
+    }
+  }, [queryClient]);
   const [order, setOrder] = useState<string[]>(() => adminServiceApi.getOrder());
   const [params, setParams] = useSearchParams();
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [previewing, setPreviewing] = useState<AdminService | null>(null);
   const [savingImages, setSavingImages] = useState(false);
-  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
 
   const [toast, setToast] = useState<Toast>(null);
   const toastTimer = useRef<number>();
@@ -172,6 +211,8 @@ export const AdminServicesPage: React.FC = () => {
       return [s.name, s.slug, s.categoryName].some((v) => (v ?? '').toLowerCase().includes(needle));
     });
   }, [ordered, categories, search, categoryParam]);
+  const pager = usePagination(visible, { resetKey: `${search}|${categoryParam}` });
+  const pageOffset = (pager.page - 1) * pager.pageSize;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -181,6 +222,7 @@ export const AdminServicesPage: React.FC = () => {
     const name = items.find((x) => x.id === movedId)?.name ?? 'Service';
     setOrder(ids);
     adminServiceApi.reorder(ids, { id: movedId, name, from, to });
+    invalidateCatalog();
     flash(`“${name}” moved to position ${to + 1}`);
   }
   const move = (id: string, dir: -1 | 1) => {
@@ -208,9 +250,6 @@ export const AdminServicesPage: React.FC = () => {
   }, [options, categories, items]);
   const chooseCategory = (id: string) => setParams(id ? { category: id } : {});
   const filterMenu = <CategoryFilterMenu options={filterOptions} value={categoryParam} onChange={chooseCategory} total={visible.length} />;
-  // The navbar search row is rendered by AdminLayout; find its slot after mount.
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSlot(document.getElementById('admin-search-slot')); }, []);
 
   const stats = useMemo(() => ({
     total: items.length, active: items.filter((s) => s.active).length, inactive: items.filter((s) => !s.active).length,
@@ -236,7 +275,8 @@ export const AdminServicesPage: React.FC = () => {
       setFormOpen(false);
       await load();
       if (ignored.length) flash(`“${service.name}” saved, but ${ignored.join(', ')} could not be kept: browser storage is full. Use smaller or fewer images.`, 'error');
-      else flash(`${editing ? `“${service.name}” updated` : `“${service.name}” created and added to the catalog`}${localOnly?.length ? ` (${localOnly.join(', ')} are kept in this browser until the backend stores them)` : ''}`);
+      else invalidateCatalog();
+      flash(`${editing ? `“${service.name}” updated` : `“${service.name}” created and added to the catalog`}${localOnly?.length ? ` (${localOnly.join(', ')} are kept in this browser until the backend stores them)` : ''}`);
     } catch (e) {
       const err = e as ServiceApiError;
       setFormError(err.message);
@@ -250,6 +290,7 @@ export const AdminServicesPage: React.FC = () => {
     setBusyIds((b) => new Set(b).add(s.id));
     try {
       await adminServiceApi.setActive([s.id], next);
+      invalidateCatalog();
       flash(`“${s.name}” ${next ? 'activated' : 'deactivated'}`);
     } catch (e) {
       setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, active: s.active } : x)));
@@ -259,12 +300,37 @@ export const AdminServicesPage: React.FC = () => {
     }
   }
 
+  /** Bulk activate / deactivate every selected service (one PATCH per service; failures are listed). */
+  async function bulkSetActive(next: boolean) {
+    const ids = items.filter((x) => selectedIds.has(x.id)).map((x) => x.id);
+    if (ids.length === 0) return;
+    setBusyIds((b) => new Set([...b, ...ids]));
+    try {
+      const result = await adminServiceApi.setActive(ids, next);
+      const changed = new Set(result.changed);
+      setItems((prev) => prev.map((x) => (changed.has(x.id) ? { ...x, active: next } : x)));
+      const verb = next ? 'activated' : 'deactivated';
+      if (result.failed.length) {
+        flash(`${result.changed.length} ${verb}, ${result.failed.length} failed: ${result.failed.map((f) => `${f.name} (${f.message})`).join('; ')}`, 'error');
+      } else {
+        invalidateCatalog();
+      flash(result.changed.length ? `${result.changed.length} service${result.changed.length === 1 ? '' : 's'} ${verb}` : `Already ${next ? 'active' : 'inactive'}`);
+      }
+      setSelectedIds(new Set(result.failed.map((f) => f.id)));
+    } catch (e) {
+      flash((e as ServiceApiError).message, 'error');
+    } finally {
+      setBusyIds((b) => { const n = new Set(b); ids.forEach((id) => n.delete(id)); return n; });
+    }
+  }
+
   async function saveImages(svc: AdminService, images: ServiceImage[]) {
     setSavingImages(true);
     try {
       const { service } = await adminServiceApi.update(svc.id, { ...toInput(svc), images }, options);
       setItems((prev) => prev.map((x) => (x.id === service.id ? service : x)));
       setPreviewing(service);
+      invalidateCatalog();
       flash(`Photos for “${service.name}” saved`);
     } catch (e) {
       flash((e as ServiceApiError).message, 'error');
@@ -276,6 +342,7 @@ export const AdminServicesPage: React.FC = () => {
     setDeleting(true);
     try {
       await adminServiceApi.remove(toDelete.id);
+      invalidateCatalog();
       flash(`“${toDelete.name}” deleted`);
       setToDelete(null);
       await load();
@@ -324,8 +391,10 @@ export const AdminServicesPage: React.FC = () => {
         <div className="cat-stat"><span className="cat-stat__i is-off"><EyeOff size={18} /></span><div><b>{stats.inactive}</b><small>Inactive</small></div></div>
       </div>
 
-      {/* Filter button sits beside the navbar search bar (portal); inline fallback if the slot is missing. */}
-      {slot ? createPortal(filterMenu, slot) : <div className="svc-toolbar">{filterMenu}</div>}
+      <div className="svc-toolbar">
+        <PageSearch placeholder="Search name, slug or category…" />
+        {filterMenu}
+      </div>
       <p className="svc-count-note">{visible.length} of {items.length} services{categoryParam && filterOptions.find((o) => o.id === categoryParam) ? ` in ${filterOptions.find((o) => o.id === categoryParam)!.name}` : ''}</p>
       {filtered && <p className="cat-note">Drag-and-drop and Move Up/Down are paused while a search or category filter is active.</p>}
 
@@ -344,14 +413,26 @@ export const AdminServicesPage: React.FC = () => {
         </div>
       ) : (
         <>
+          {canManage && (
+            <BulkActionBar
+              selectedCount={selectedIds.size} noun="services"
+              onClear={() => setSelectedIds(new Set())}
+              actions={[
+                { label: 'Activate', icon: <Eye size={16} />, onClick: () => void bulkSetActive(true), disabled: !online },
+                { label: 'Deactivate', icon: <EyeOff size={16} />, onClick: () => void bulkSetActive(false), disabled: !online },
+              ]}
+            />
+          )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
-            <SortableContext items={visible.map((x) => x.id)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={pager.pageItems.map((x) => x.id)} strategy={verticalListSortingStrategy}>
               <div className="cat-tree">
                 <ul className="cat-list" aria-label="Services">
-                  {visible.map((s, i) => (
+                  {pager.pageItems.map((s, i) => (
                     <ServiceRow
-                      key={s.id} s={s} index={i} count={visible.length} busy={busyIds.has(s.id)} reorderEnabled={reorderEnabled}
+                      key={s.id} s={s} index={pageOffset + i} count={visible.length} busy={busyIds.has(s.id)} reorderEnabled={reorderEnabled}
                       canManage={canManage} online={online}
+                      selected={selectedIds.has(s.id)}
+                      onSelect={(checked) => setSelectedIds((prev) => { const n = new Set(prev); if (checked) n.add(s.id); else n.delete(s.id); return n; })}
                       onMove={(d) => move(s.id, d)} onToggle={() => void toggle(s)} onPreview={() => setPreviewing(s)}
                       onEdit={() => openEdit(s)} onDelete={() => setToDelete(s)}
                     />
@@ -361,6 +442,7 @@ export const AdminServicesPage: React.FC = () => {
             </SortableContext>
             <DragOverlay>{activeSvc && <div className="cat-overlay"><GripVertical size={16} /><strong>{activeSvc.name}</strong></div>}</DragOverlay>
           </DndContext>
+          <TablePagination {...pager} onPageChange={pager.setPage} onPageSizeChange={pager.setPageSize} label="services" />
         </>
       )}
 

@@ -1,4 +1,6 @@
 export type BookingStatus =
+  | "confirmed"
+  | "pending_payment"
   | "created"
   | "searching_for_partner"
   | "assigned"
@@ -65,8 +67,13 @@ export interface BookingSlot {
 
 export interface BookingPricing {
   baseAmount: number;
-  tax: number;
-  discount: number;
+  /** The API sends taxAmount / discountAmount; tax / discount are kept for older mock data. */
+  addOnAmount?: number;
+  convenienceFee?: number;
+  taxAmount?: number;
+  discountAmount?: number;
+  tax?: number;
+  discount?: number;
   totalAmount: number;
 }
 
@@ -88,6 +95,15 @@ export interface BookingTimelineItem {
   location?: string;
 }
 
+/** A photo or video the partner added when starting the job. Bytes: GET /admin/bookings/:id/start-media/:key */
+export interface AdminStartMedia {
+  key: string;
+  kind: "image" | "video";
+  mimeType: string;
+  size: number;
+  uploadedAt?: string;
+}
+
 export interface AdminBooking {
   id: string;
   customer: BookingCustomer;
@@ -102,6 +118,8 @@ export interface AdminBooking {
   createdAt: string;
   updatedAt: string;
   timeline: BookingTimelineItem[];
+  /** Photos / videos from the start of the job (empty until the partner starts it). */
+  startMedia?: AdminStartMedia[];
 }
 
 export interface BookingFilters {

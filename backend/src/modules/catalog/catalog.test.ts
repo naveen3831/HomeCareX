@@ -15,7 +15,12 @@ const oid = () => new Types.ObjectId();
 const CLEAN = oid(), REPAIR = oid(), HIDDEN = oid();
 const categories: (CategoryRow & { active: boolean })[] = [
   { _id: REPAIR, name: 'Appliance Repair', slug: 'appliance-repair', sortOrder: 2, active: true },
-  { _id: CLEAN, name: 'Home Cleaning', slug: 'home-cleaning', sortOrder: 1, active: true },
+  {
+    _id: CLEAN, name: 'Home Cleaning', slug: 'home-cleaning', sortOrder: 1, active: true,
+    iconUrl: '/icons/3d/broom.png',
+    // The admin's Primary image is the cover even when it is not first in the list.
+    images: [{ url: '/images/extra.jpg', isPrimary: false }, { url: '/images/cover.jpg', isPrimary: true }],
+  },
   { _id: HIDDEN, name: 'Hidden', slug: 'hidden', sortOrder: 0, active: false },
 ];
 type Doc = ServiceRow & { active: boolean; bookingsCount: number; createdAt: Date; __v: number };
@@ -26,6 +31,7 @@ for (let i = 1; i <= 30; i++) {
     categoryId: i <= 12 ? CLEAN : i <= 28 ? REPAIR : HIDDEN, basePrice: 100 * i, durationMinutes: 30 + (i % 4) * 30,
     ratingAvg: 3 + (i % 5) / 2, ratingCount: 10 * i, bookingsCount: i * 3, active: i !== 7, availability: i % 3 === 0 ? 'today' : i % 3 === 1 ? 'tomorrow' : 'scheduled',
     createdAt: new Date(2026, 0, i), __v: 0,
+    sortOrder: 31 - i, // admin order is the reverse of creation order, so a default-sort bug cannot pass by luck
   });
 }
 
@@ -75,7 +81,7 @@ interface Svc {
   id: string; slug: string; basePrice: number; durationMinutes: number; rating: number; availability: string;
   category: Record<string, string>;
 }
-interface Cat { slug: string; serviceCount: number; fromPrice: number; popular: boolean }
+interface Cat { slug: string; serviceCount: number; fromPrice: number; popular: boolean; imageUrl: string; iconUrl: string }
 interface Body<T> {
   success: boolean; code?: string; details?: unknown[];
   meta: { page: number; limit: number; total: number; totalPages: number };
@@ -199,11 +205,25 @@ test('q searches name and description; sort variants all work', async () => {
   const q = await get('/services?q=ac+repair');
   assert.equal(q.status, 200);
   assert.ok(q.body.data.some((s: { slug: string }) => s.slug === 'svc-5'));
-  for (const sort of ['popular', 'rating', 'price-asc', 'price-desc', 'newest', 'relevance']) {
+  for (const sort of ['order', 'popular', 'rating', 'price-asc', 'price-desc', 'newest', 'relevance']) {
     assert.equal((await get(`/services?sort=${sort}`)).status, 200, sort);
   }
   const desc = await get('/services?sort=price-desc&limit=3');
   assert.deepEqual(desc.body.data.map((s: { basePrice: number }) => s.basePrice), [2800, 2700, 2600]);
+});
+
+test('default listing follows the admin-defined service order (lowest sortOrder first)', async () => {
+  const r = await get('/services?limit=3');
+  assert.equal(r.status, 200);
+  // svc-28 has the lowest sortOrder among visible services (svc-29/30 are in an inactive category, svc-7 is inactive)
+  assert.deepEqual(r.body.data.map((s: { slug: string }) => s.slug), ['svc-28', 'svc-27', 'svc-26']);
+  const popular = await get('/services?sort=popular&limit=1');
+  assert.equal(popular.body.data[0].slug, 'svc-28'); // explicit sorts still work (highest bookings is also svc-28 here)
+});
+
+test('buildServiceQuery: no search and no sort uses the admin order', () => {
+  const built = buildServiceQuery(serviceQuerySchema.parse({}), [CLEAN]);
+  assert.deepEqual(Object.keys(built.sort), ['sortOrder', 'createdAt', '_id']);
 });
 
 test('buildServiceQuery: text search switches default sort to relevance; explicit sort wins', () => {
@@ -233,12 +253,23 @@ test('GET /categories: active only, admin order, public fields, service counts',
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.data.map((c: { slug: string }) => c.slug), ['home-cleaning', 'appliance-repair']);
   assert.equal(r.body.data[0].serviceCount, 11);
-  assert.deepEqual(Object.keys(r.body.data[0]).sort(), ['description', 'fromPrice', 'icon', 'id', 'name', 'popular', 'serviceCount', 'slug', 'sortOrder']);
+  assert.deepEqual(Object.keys(r.body.data[0]).sort(), ['description', 'fromPrice', 'icon', 'iconUrl', 'id', 'imageUrl', 'name', 'popular', 'serviceCount', 'slug', 'sortOrder']);
   assert.equal(r.body.data[0].fromPrice, 100); // cheapest active service in Home Cleaning (svc-1)
   assert.equal(r.body.data.filter((c) => c.popular).length, 1, 'exactly one most-booked category');
   assert.equal(r.body.data.find((c) => c.popular)?.slug, 'appliance-repair'); // higher bookings than Home Cleaning
   assert.ok(!JSON.stringify(r.body).includes('bookings'), 'raw booking counts must not be exposed');
   assert.ok(!JSON.stringify(r.body).includes('active'));
+});
+
+test('GET /categories: carries the admin cover (primary image) and icon, and never the whole gallery', async () => {
+  const r = await get<Cat[]>('/categories');
+  const clean = r.body.data.find((c) => c.slug === 'home-cleaning');
+  const repair = r.body.data.find((c) => c.slug === 'appliance-repair');
+  assert.equal(clean?.imageUrl, '/images/cover.jpg');
+  assert.equal(clean?.iconUrl, '/icons/3d/broom.png');
+  assert.equal(repair?.imageUrl, ''); // nothing uploaded: the sites fall back to their built-in photo
+  assert.equal(repair?.iconUrl, '');
+  assert.ok(!JSON.stringify(r.body).includes('extra.jpg'), 'only the cover is sent, not every gallery image');
 });
 
 test('GET /services/:idOrSlug: found by slug, 404 for inactive, 400 for malformed', async () => {

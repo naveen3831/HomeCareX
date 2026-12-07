@@ -11,18 +11,6 @@ interface BookingTableProps {
   onBookingSelect?: (booking: AdminBooking) => void;
 }
 
-function formatBookingId(id: string): string {
-  if (!id) {
-    return "-";
-  }
-
-  if (id.length <= 16) {
-    return id;
-  }
-
-  return `${id.slice(0, 8)}...${id.slice(-7)}`;
-}
-
 function formatDate(value: string): string {
   if (!value) {
     return "-";
@@ -163,7 +151,30 @@ function getPaymentClass(status: PaymentStatus): string {
       return "booking-table__status booking-table__status--payment-pending";
   }
 }
+const SLOT_RANGE = /^\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}$/;
 
+const toClock = (value?: string) => {
+  if (!value) return "";
+  if (/^\d{1,2}:\d{2}$/.test(value)) return value;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        timeZone: "Asia/Kolkata",
+      });
+};
+
+/** startTime may already be a "18:00-20:00" range, and endTime may be an ISO timestamp. Show one clean range. */
+const formatSlotRange = (slot?: { startTime?: string; endTime?: string }) => {
+  const start = slot?.startTime ?? "";
+  if (SLOT_RANGE.test(start)) return start.replace(/\s+/g, "");
+  const a = toClock(start);
+  const b = toClock(slot?.endTime);
+  return a && b && a !== b ? `${a}-${b}` : a || b || "-";
+};
 export const BookingTable: React.FC<BookingTableProps> = ({
   bookings,
   onBookingSelect,
@@ -217,14 +228,18 @@ export const BookingTable: React.FC<BookingTableProps> = ({
 
         .booking-table {
           width: 100%;
-          min-width: 1100px;
+          min-width: 0;
+          table-layout: auto;
           border-collapse: collapse;
         }
 
         .booking-table th,
         .booking-table td {
-          padding: 12px 16px;
+          padding: 12px 14px;
           text-align: left;
+          vertical-align: middle;
+          overflow-wrap: normal;
+          word-break: normal;
           border-bottom: 1px solid #e5e7eb;
         }
 
@@ -234,6 +249,9 @@ export const BookingTable: React.FC<BookingTableProps> = ({
           font-size: 13px;
           font-weight: 600;
           white-space: nowrap;
+           position: sticky;                  /* new */
+  top: 0;                            /* new */
+  z-index: 1;  
         }
 
         .booking-table td {
@@ -279,6 +297,16 @@ export const BookingTable: React.FC<BookingTableProps> = ({
           border-radius: 3px;
         }
 
+        /* Customer cell: same width for every row; long names/emails are cut with an ellipsis */
+        .booking-table td.booking-table__customer { width: 195px; min-width: 180px; max-width: 205px; overflow-wrap: normal; }
+        .booking-table__customer > div { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .booking-table__customer .booking-table__booking-button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+        .booking-table__service { min-width: 150px; }
+        .booking-table__partner { min-width: 115px; }
+        .booking-table__city { min-width: 110px; white-space: nowrap; }
+        .booking-table__scheduled { min-width: 115px; white-space: nowrap; }
+
         .booking-table__primary {
           font-weight: 500;
           color: #111827;
@@ -306,6 +334,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
         .booking-table__unassigned {
           color: #9ca3af;
           font-style: italic;
+          white-space: nowrap;
         }
 
         .booking-table__status {
@@ -390,16 +419,30 @@ export const BookingTable: React.FC<BookingTableProps> = ({
           font-size: 14px;
         }
 
-        @media (max-width: 768px) {
-          .booking-table__wrapper {
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-          }
+        /* Phones and small tablets: one card per booking instead of a 1100px-wide table (nothing to swipe sideways) */
+        .booking-cards { display: none; margin: 0; padding: 0; list-style: none; }
 
-          .booking-table {
-            min-width: 1100px;
-          }
+        @media (max-width: 768px) {
+          .booking-table__wrapper { display: none; }
+
+          .booking-cards { display: flex; flex-direction: column; gap: 10px; }
+          .booking-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; background: #fff; border: 1px solid #e8ebf3; border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+          .booking-card:active { background: #f8fafc; }
+          .booking-card:focus-visible { outline: 2px solid #4338ca; outline-offset: 2px; }
+          .booking-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+          .booking-card__who { min-width: 0; }
+          .booking-card__name { display: block; overflow: hidden; font-size: 15px; font-weight: 700; color: #0f172a; text-overflow: ellipsis; white-space: nowrap; }
+          .booking-card__sub { display: block; margin-top: 1px; font-size: 12px; color: #64748b; }
+          .booking-card__top .booking-table__status { flex: none; }
+          .booking-card__service { padding: 8px 10px; font-size: 13px; font-weight: 600; color: #0f172a; background: #f8fafc; border-radius: 10px; }
+          .booking-card__service small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; color: #64748b; }
+          .booking-card__meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0; }
+          .booking-card__meta div { min-width: 0; }
+          .booking-card__meta dt { font-size: 11px; color: #94a3b8; }
+          .booking-card__meta dd { margin: 1px 0 0; overflow: hidden; font-size: 13px; font-weight: 600; color: #0f172a; text-overflow: ellipsis; white-space: nowrap; }
+          .booking-card__meta dd.is-unassigned { font-weight: 500; color: #b45309; }
+          .booking-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid #f1f5f9; }
+          .booking-card__created { font-size: 11px; color: #94a3b8; }
         }
 
         @media (max-width: 360px) {
@@ -414,7 +457,6 @@ export const BookingTable: React.FC<BookingTableProps> = ({
         <table className="booking-table">
           <thead>
             <tr>
-              <th scope="col">Booking ID</th>
               <th scope="col">Customer</th>
               <th scope="col">Service</th>
               <th scope="col">Partner</th>
@@ -422,7 +464,6 @@ export const BookingTable: React.FC<BookingTableProps> = ({
               <th scope="col">Scheduled</th>
               <th scope="col">Amount</th>
               <th scope="col">Status</th>
-              <th scope="col">Payment</th>
               <th scope="col">Created</th>
             </tr>
           </thead>
@@ -438,31 +479,27 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 }
                 onClick={() => onBookingSelect?.(booking)}
               >
-                {/* BOOKING ID */}
-                <td className="booking-table__booking-id">
-                  {onBookingSelect ? (
-                    <button
-                      type="button"
-                      className="booking-table__booking-button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onBookingSelect(booking);
-                      }}
-                      aria-label={`Open booking ${formatBookingId(
-                        booking.id,
-                      )}`}
-                    >
-                      {formatBookingId(booking.id)}
-                    </button>
-                  ) : (
-                    formatBookingId(booking.id)
-                  )}
-                </td>
-
-                {/* CUSTOMER */}
-                <td>
+                {/* CUSTOMER (first column; opens the booking) */}
+                <td className="booking-table__customer">
                   <div className="booking-table__primary">
-                    {booking.customer?.name || "-"}
+                    {onBookingSelect ? (
+                      <button
+                        type="button"
+                        className="booking-table__booking-button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onBookingSelect(booking);
+                        }}
+                        title={booking.customer?.name || undefined}
+                        aria-label={`Open booking for ${
+                          booking.customer?.name || "customer"
+                        }`}
+                      >
+                        {booking.customer?.name || "-"}
+                      </button>
+                    ) : (
+                      booking.customer?.name || "-"
+                    )}
                   </div>
 
                   {booking.customer?.phone && (
@@ -479,7 +516,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* SERVICE */}
-                <td>
+                <td className="booking-table__service">
                   <div className="booking-table__primary">
                     {booking.service?.name || "-"}
                   </div>
@@ -496,7 +533,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* PARTNER */}
-                <td>
+                <td className="booking-table__partner">
                   {booking.partner ? (
                     <>
                       <div className="booking-table__primary">
@@ -515,7 +552,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* CITY */}
-                <td>
+                <td className="booking-table__city">
                   <div className="booking-table__primary">
                     {booking.city ||
                       booking.address?.city ||
@@ -528,16 +565,14 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                 </td>
 
                 {/* SCHEDULED */}
-                <td>
+                <td className="booking-table__scheduled">
                   <div className="booking-table__primary">
                     {formatDate(booking.slot?.date || "")}
                   </div>
 
-                  <div className="booking-table__secondary">
-                    {booking.slot?.startTime || "-"}
-                    {" - "}
-                    {booking.slot?.endTime || "-"}
-                  </div>
+                 <div className="booking-table__secondary">
+  {formatSlotRange(booking.slot)}
+</div>
                 </td>
 
                 {/* AMOUNT */}
@@ -549,8 +584,9 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                   )}
                 </td>
 
-                {/* STATUS */}
+                {/* STATUS + PAYMENT (stacked so the table fits without sideways scrolling) */}
                 <td>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
                   <span
                     className={getStatusClass(
                       booking.status,
@@ -560,10 +596,6 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                       booking.status,
                     )}
                   </span>
-                </td>
-
-                {/* PAYMENT */}
-                <td>
                   <span
                     className={getPaymentClass(
                       booking.payment?.status ||
@@ -573,6 +605,7 @@ export const BookingTable: React.FC<BookingTableProps> = ({
                     {booking.payment?.status ||
                       "Pending"}
                   </span>
+                  </div>
                 </td>
 
                 {/* CREATED */}
@@ -588,6 +621,53 @@ export const BookingTable: React.FC<BookingTableProps> = ({
           </tbody>
         </table>
       </div>
+
+      <ul className="booking-cards" aria-label="Bookings">
+        {bookings.map((booking) => (
+          <li key={booking.id}>
+            <div
+              className="booking-card"
+              role={onBookingSelect ? "button" : undefined}
+              tabIndex={onBookingSelect ? 0 : undefined}
+              onClick={() => onBookingSelect?.(booking)}
+              onKeyDown={(event) => {
+                if (onBookingSelect && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  onBookingSelect(booking);
+                }
+              }}
+            >
+              <div className="booking-card__top">
+                <div className="booking-card__who">
+                  <span className="booking-card__name">
+                    {booking.customer?.name || "-"}
+                  </span>
+                  <span className="booking-card__sub">
+                    {booking.service?.name || "-"}
+                  </span>
+                </div>
+                <span className={getStatusClass(booking.status)}>
+                  {getStatusLabel(booking.status)}
+                </span>
+              </div>
+
+              <dl className="booking-card__meta">
+                <div>
+                  <dt>Scheduled</dt>
+                  <dd>
+                    {formatDate(booking.slot?.date || "")}
+                    {booking.slot?.startTime ? `, ${booking.slot.startTime}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Amount</dt>
+                  <dd>{formatAmount(Number(booking.pricing?.totalAmount ?? 0))}</dd>
+                </div>
+              </dl>
+            </div>
+          </li>
+        ))}
+      </ul>
     </>
   );
 };

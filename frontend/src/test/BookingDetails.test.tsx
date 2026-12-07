@@ -313,12 +313,76 @@ describe("BookingDetails page", () => {
     getBookingDetail.mockResolvedValue(detail({ status: "completed" }));
     const first = renderPage();
     const actions = (await screen.findByRole("heading", { name: /booking actions/i })).closest("section")!;
-    expect(within(actions).getByRole("link", { name: /write a review/i })).toHaveAttribute("href", "/customer/reviews");
+    expect(within(actions).getByRole("link", { name: /write a review/i })).toHaveAttribute("href", expect.stringMatching(/^\/customer\/reviews\?booking=/));
     first.unmount();
 
     getBookingDetail.mockResolvedValue(detail({ status: "cancelled_by_customer" }));
     renderPage();
     await screen.findByRole("heading", { name: /booking actions/i });
     expect(screen.queryByText(/rate your experience/i)).not.toBeInTheDocument();
+  });
+  it("treats an expired hold on pending_payment as Payment expired and cancelled", async () => {
+    getBookingDetail.mockResolvedValue(
+      detail({
+        status: "pending_payment",
+        holdExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+        paymentStatus: "FAILED",
+        partnerId: undefined,
+      }),
+    );
+    renderPage();
+    expect((await screen.findAllByText("Payment expired")).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("Awaiting payment")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /cancel booking/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/rate your experience/i)).not.toBeInTheDocument();
+    expect(screen.getByText("No partner was assigned for this booking.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Invoice is not available as this booking was not completed."),
+    ).toBeInTheDocument();
+  });
+
+  it("displays extra charges and their status in mobile responsive view", async () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("767px"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    try {
+      getBookingDetail.mockResolvedValue(
+        detail({
+          status: "in_progress",
+          extraCharges: [
+            {
+              _id: "x_rej",
+              title: "axxcv",
+              amount: 123,
+              status: "rejected",
+              requestedAt: "2026-11-10T08:58:00.000Z",
+            },
+          ],
+        }),
+      );
+      renderPage();
+
+      // On Overview tab:
+      expect(await screen.findByText("axxcv")).toBeInTheDocument();
+      expect(screen.getByText("Rejected")).toBeInTheDocument();
+      expect(screen.getByText("₹123")).toBeInTheDocument();
+
+      // Switch to Details tab:
+      await userEvent.click(screen.getByRole("button", { name: "Details" }));
+      expect(screen.getByText("axxcv")).toBeInTheDocument();
+      expect(screen.getByText("Rejected")).toBeInTheDocument();
+      expect(screen.getByText("₹123")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

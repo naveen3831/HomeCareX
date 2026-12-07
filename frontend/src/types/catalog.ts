@@ -1,6 +1,6 @@
 /** Mirrors backend/src/modules/catalog/catalog.types.ts (public fields only). */
 
-export type ServiceSort = "popular" | "rating" | "price-asc" | "price-desc" | "newest" | "relevance";
+export type ServiceSort = "order" | "popular" | "rating" | "price-asc" | "price-desc" | "newest" | "relevance";
 export type AvailabilityFilter = "today" | "tomorrow";
 export type ServiceAvailability = AvailabilityFilter | "scheduled";
 
@@ -10,6 +10,10 @@ export interface CatalogCategory {
   slug: string;
   description: string;
   icon: string;
+  /** Cover photo the admin set in Categories. Empty when none: cards fall back to the built-in photo. */
+  imageUrl?: string;
+  /** Icon image the admin uploaded. Empty when none: cards fall back to the emoji / 3D icon. */
+  iconUrl?: string;
   sortOrder: number;
   /** Active services in this category. */
   serviceCount: number;
@@ -25,6 +29,8 @@ export interface CatalogService {
   name: string;
   description: string;
   icon: string;
+  iconUrl?: string;
+  image?: string;
   category: { id: string; name: string; slug: string };
   basePrice: number;
   durationMinutes: number;

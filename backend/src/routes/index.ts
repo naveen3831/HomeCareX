@@ -1,234 +1,230 @@
-import { Router } from 'express';
 
-import paymentRoutes from '../modules/payments/payments.routes';
-import walletRoutes from '../modules/wallet/wallet.routes';
+import { Router } from "express";
 
-import { authRoutes } from '../modules/auth/auth.routes';
-import { auditRoutes } from '../modules/audit/audit.routes';
-import { adminRoutes } from '../modules/admin/admin.routes';
-import { partnersRoutes } from '../modules/partners/partners.routes';
-import { availabilityRoutes } from '../modules/availability/availability.routes';
-import { blackoutRoutes } from '../modules/availability/blackout.routes';
-import { scheduleRoutes } from '../modules/availability/schedule.routes';
-import { partnerDashboardRoutes } from '../modules/partners/partner-dashboard.routes';
-import { earningsRoutes } from '../modules/earnings/earnings.routes';
-import { adminDashboardRoutes } from '../modules/admin-dashboard/admin-dashboard.routes';
-import { settingsRoutes } from '../modules/settings/settings.routes';
-import { designationsRoutes } from '../modules/designations/designations.routes';
-import { notificationsRoutes } from '../modules/notifications/notifications.routes';
-import { categoriesRoutes } from '../modules/categories/categories.routes';
-import { servicesRoutes } from '../modules/services/services.routes';
-import { catalogRoutes } from '../modules/catalog/catalog.routes';
-import { incentivesRoutes } from '../modules/incentives/incentives.routes';
-import { adminCustomersRoutes } from '../modules/admin-customers/admin-customers.routes';
-import leadsRoutes from '../modules/leads/leads.routes';
-import { bookingsRoutes } from '../modules/bookings/bookings.routes';
-import customerDashboardRoutes from '../modules/customer-dashboard/customer-dashboard.routes';
-import { addressesRoutes } from '../modules/addresses/addresses.routes';
-import { reviewsRoutes } from '../modules/reviews/reviews.routes';
+import { authMiddleware } from "../middleware/auth.middleware";
+import { requireTrainingApproved } from "../modules/partner-onboarding/partner-onboarding.middleware";
+import { requireAdmin } from "../middleware/role.middleware";
+import { requirePermission, requireResourceAccess } from "../middleware/permission.middleware";
 
-
+import { authRoutes } from "../modules/auth/auth.routes";
+import { adminRoutes } from "../modules/admin/admin.routes";
+import { adminCustomersRoutes } from "../modules/admin-customers/admin-customers.routes";
+import { adminDashboardRoutes } from "../modules/admin-dashboard/admin-dashboard.routes";
+import { adminPaymentsRoutes } from "../modules/admin-payments/admin-payments.routes";
 import {
-  couponsRoutes,
+  adminStaffRoutes,
+  adminTicketsRoutes,
+} from "../modules/admin-tickets/admin-tickets.routes";
+import { auditRoutes } from "../modules/audit/audit.routes";
+import { categoriesRoutes } from "../modules/categories/categories.routes";
+import {
   couponCustomerRoutes,
-} from '../modules/coupons/coupons.routes';
+  couponsRoutes,
+} from "../modules/coupons/coupons.routes";
+import { designationsRoutes } from "../modules/designations/designations.routes";
+import { incentivesRoutes } from "../modules/incentives/incentives.routes";
 
 import {
   marketingRoutes,
   publicMarketingRoutes,
-} from '../modules/marketing/marketing.routes';
-
-import refundsRoutes from '../modules/refunds/refunds.routes';
-import partnerWalletRoutes, { partnerWalletSummaryRoutes } from '../modules/partner-wallet/partner-wallet.routes';
-
-export const rootRouter = Router();
-
-// Routes are registered under /api/v1.
-// Add new modules here; don't replace the list.
-
-rootRouter.use('/auth', authRoutes);
-
-rootRouter.use(
-  '/admin/dashboard',
-  adminDashboardRoutes,
-); // GET /admin/dashboard/summary, /trends
-
-rootRouter.use(
-  '/admin/settings',
-  settingsRoutes,
-); // GET /admin/settings, PUT /admin/settings/:key
-
-rootRouter.use(
-  '/admin/designations',
-  designationsRoutes,
-); // GET, POST, PATCH /:id, DELETE /:id
-
-rootRouter.use(
-  '/admin/categories',
-  categoriesRoutes,
-); // GET, POST, PATCH /:id, DELETE /:id
-
-rootRouter.use(
-  '/admin/services',
-  servicesRoutes,
-); // GET, GET /:id, POST, PATCH /:id, DELETE /:id
-
-rootRouter.use(
-  catalogRoutes,
-); // PUBLIC: GET /categories, GET /services?q&category&rating&minPrice&maxPrice&duration&availability&sort&page&limit, GET /services/:idOrSlug
-
-rootRouter.use(
-  '/notifications',
-  notificationsRoutes,
-); // GET /notifications, PATCH /:id/read, PATCH /read-all
-
-rootRouter.use(
-  '/admin',
-  auditRoutes,
-); // GET /admin/audit-logs
-
-rootRouter.use(
-  '/admin',
-  adminRoutes,
-); // GET /admin/bookings
-
-rootRouter.use(
-  '/admin/partners',
-  partnersRoutes,
-); // GET /admin/partners, GET /admin/partners/stats, POST /admin/partners
-
-// =========================================================
-// Refunds
-// =========================================================
-
-// GET    /api/v1/admin/refunds
-// POST   /api/v1/admin/refunds
-// PATCH  /api/v1/admin/refunds/:id
-
-rootRouter.use(
-  '/admin',
-  refundsRoutes,
-);
-
-rootRouter.use(
-  '/partner/dashboard',
-  partnerDashboardRoutes,
-);
-
-rootRouter.use(
-  '/customer/dashboard',
-  customerDashboardRoutes,
-); // GET /customer/dashboard
-
-rootRouter.use(
-  '/partner/availability',
-  availabilityRoutes,
-);
-
-rootRouter.use(
-  '/partner/blackout-dates',
-  blackoutRoutes,
-); // GET, POST, PATCH, DELETE /partner/blackout-dates
-
-rootRouter.use(
-  '/partner/schedule',
-  scheduleRoutes,
-); // GET /partner/schedule
-
-rootRouter.use(
-  leadsRoutes,
-); // POST /public/leads
-
-rootRouter.use(
-  bookingsRoutes,
-); // GET /services/:id/slots, POST /bookings/check-slot, POST /bookings, GET /bookings/:id
-
-rootRouter.use(
-  '/partner/earnings',
-  earningsRoutes,
-); // GET /partner/earnings/summary
-
-rootRouter.use(
-  '/partner/transactions',
-  partnerWalletRoutes,
-); // GET /partner/transactions ?type&from&to&page&limit
-
-rootRouter.use(
-  '/partner/wallet',
-  partnerWalletSummaryRoutes,
-} from "../modules/partner-wallet/partner-wallet.routes";
-import { partnerPerformanceRoutes } from "../modules/partner-performance/partner-performance.routes";
-import { partnerReviewsRoutes } from "../modules/partner-reviews/partner-reviews.routes";
-import { partnerTicketsRoutes } from "../modules/partner-tickets/partner-tickets.routes";
-import { partnerSettingsRoutes } from "../modules/partner-settings/partner-settings.routes";
+} from "../modules/marketing/marketing.routes";
+import { partnersRoutes } from "../modules/partners/partners.routes";
+import { payoutsRoutes } from "../modules/payouts/payouts.routes";
 import {
-  partnerServiceAreaRoutes,
-  partnerServicesRoutes,
-} from "../modules/partner-services/partner-services.routes";
-import paymentRoutes from "../modules/payments/payments.routes";
+  adminWithdrawalsRoutes,
+  partnerWithdrawalsRoutes,
+} from "../modules/partner-withdrawals/partner-withdrawals.routes";
 import {
   adminPricingRoutes,
   pricingRoutes,
 } from "../modules/pricing/pricing.routes";
-import payoutsRoutes from "../modules/payouts/payouts.routes";
-import { reportsRoutes } from "../modules/reports/reports.routes";
 import refundsRoutes from "../modules/refunds/refunds.routes";
-import { reviewsRoutes } from "../modules/reviews/reviews.routes";
+import { reportsRoutes } from "../modules/reports/reports.routes";
 import { servicesRoutes } from "../modules/services/services.routes";
 import { settingsRoutes } from "../modules/settings/settings.routes";
-import { ticketsRoutes } from "../modules/tickets/tickets.routes";
-import { referralsRoutes } from "../modules/referrals/referrals.routes";
-import walletRoutes from "../modules/wallet/wallet.routes";
-
-rootRouter.use(
-  '/addresses',
+import { publicSettingsRoutes } from "../modules/settings/settings.public.routes";
+import { catalogRoutes } from "../modules/catalog/catalog.routes";
+import leadsRoutes from "../modules/leads/leads.routes";
+import { adminLeadsRoutes } from "../modules/leads/admin-leads.routes";
+import {
   addressesRoutes,
-); // GET/POST /addresses, GET /addresses/serviceability
+  serviceabilityRoutes,
+} from "../modules/addresses/addresses.routes";
+import { bookingsRoutes } from "../modules/bookings/bookings.routes";
+import { chatRoutes } from "../modules/chat/chat.routes";
+import paymentRoutes from "../modules/payments/payments.routes";
+import { reviewsRoutes } from "../modules/reviews/reviews.routes";
+import walletRoutes from "../modules/wallet/wallet.routes";
+import { uploadRoutes } from "./upload.routes";
+import customerNotificationsRoutes from "../modules/notifications/customer-notifications.routes";
+import { notificationsRoutes } from "../modules/notifications/notifications.routes";
+import customerDashboardRoutes from "../modules/customer-dashboard/customer-dashboard.routes";
+import {
+  customerPreferencesRoutes,
+  customerProfileRoutes,
+} from "../modules/customer-profile/customer-profile.routes";
+import { referralsRoutes, partnerReferralsRoutes } from "../modules/referrals/referrals.routes";
+import { referralProgramsRoutes } from "../modules/referrals/referral-programs.routes";
+import { ticketsRoutes } from "../modules/tickets/tickets.routes";
+import { availabilityRoutes } from "../modules/availability/availability.routes";
+import { blackoutRoutes } from "../modules/availability/blackout.routes";
+import { scheduleRoutes } from "../modules/availability/schedule.routes";
+import { earningsRoutes } from "../modules/earnings/earnings.routes";
+import { maskedCallRoutes } from "../modules/masked-call/masked-call.routes";
+import {
+  bookingStatusRoutes,
+  partnerJobRequestsRoutes,
+  partnerJobsRoutes,
+} from "../modules/partner-jobs/partner-jobs.routes";
+import { partnerDashboardRoutes } from "../modules/partners/partner-dashboard.routes";
+import { partnerOnboardingRoutes } from "../modules/partner-onboarding/partner-onboarding.routes";
+import { partnerLocationRoutes } from "../modules/partner-location/partner-location.routes";
+import {
+  partnerBankAccountsRoutes,
+} from "../modules/partner-withdrawals/partner-withdrawals.routes";
+import { partnerPayoutsRoutes } from "../modules/partner-payouts/partner-payouts.routes";
+import { partnerPerformanceRoutes } from "../modules/partner-performance/partner-performance.routes";
+import { partnerReviewsRoutes } from "../modules/partner-reviews/partner-reviews.routes";
+import {
+  partnerServiceAreaRoutes,
+  partnerServicesRoutes,
+} from "../modules/partner-services/partner-services.routes";
+import { partnerSettingsRoutes } from "../modules/partner-settings/partner-settings.routes";
+import { partnerTicketsRoutes } from "../modules/partner-tickets/partner-tickets.routes";
+import {
+  partnerWalletRoutes,
+  partnerWalletSummaryRoutes,
+} from "../modules/partner-wallet/partner-wallet.routes";
+import { sosRoutes } from "../modules/sos/sos.routes";
+import { partnerKycRoutes } from "../modules/partners/partner-kyc.routes";
+import { adminSkillRequestsRoutes, partnerSkillsRoutes } from "../modules/partner-skills/partner-skills.routes";
+import { partnerDocumentsRoutes } from "../modules/partner-documents/partner-documents.routes";
+import { partnerProfileRoutes } from "../modules/partner-profile/partner-profile.routes";
 
-rootRouter.use(
-  '/payments',
-  paymentRoutes,
-); // GET /payments, POST /payments/order, /cod, /verify, /attempt, /webhook (public, HMAC)
-
-rootRouter.use(
-  '/wallet',
-  walletRoutes,
-); // GET /wallet
+export const rootRouter = Router();
 
 rootRouter.use("/auth", authRoutes);
 
+// ---- Admin ----
+// Keep specific admin mounts before the general /admin router.
 rootRouter.use("/admin/dashboard", adminDashboardRoutes);
 rootRouter.use("/admin/settings", settingsRoutes);
 rootRouter.use("/admin/designations", designationsRoutes);
-rootRouter.use("/admin/categories", categoriesRoutes);
-rootRouter.use("/admin/services", servicesRoutes);
-rootRouter.use("/admin/customers", adminCustomersRoutes);
+
+rootRouter.use(
+  "/admin/categories",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("catalog"),
+  categoriesRoutes,
+);
+
+rootRouter.use(
+  "/admin/services",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("catalog"),
+  servicesRoutes,
+);
+
+rootRouter.use(
+  "/admin/skill-requests",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("partners"),
+  adminSkillRequestsRoutes,
+);
+
+rootRouter.use(
+  "/admin/leads",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("leads"),
+  adminLeadsRoutes,
+);
+
+rootRouter.use(
+  "/admin/customers",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("customers"),
+  adminCustomersRoutes,
+);
+
 rootRouter.use("/admin/payments", adminPaymentsRoutes);
+rootRouter.use("/admin/withdrawals", adminWithdrawalsRoutes);
 rootRouter.use("/admin/tickets", adminTicketsRoutes);
 rootRouter.use("/admin/ticket-assignees", adminStaffRoutes);
-rootRouter.use("/admin/partners", partnersRoutes);
-rootRouter.use("/admin/coupons", couponsRoutes);
-rootRouter.use("/admin/banners", marketingRoutes);
+
+rootRouter.use(
+  "/admin/partners",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("partners"),
+  partnersRoutes,
+);
+
+rootRouter.use(
+  "/admin/coupons",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("coupons"),
+  couponsRoutes,
+);
+
+rootRouter.use(
+  "/admin/referral-programs",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("coupons"),
+  referralProgramsRoutes,
+);
+
+rootRouter.use(
+  "/admin/banners",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("marketing"),
+  marketingRoutes,
+);
+
 rootRouter.use("/admin/pricing", adminPricingRoutes);
 rootRouter.use("/admin/incentives", incentivesRoutes);
 
+// B08: Reports & CSV exports.
+rootRouter.use(
+  "/admin/reports",
+  authMiddleware,
+  requireAdmin,
+  requireResourceAccess("reports"),
+  reportsRoutes,
+);
+
+// B05: Refunds and payouts; B09: read-only audit logs.
+rootRouter.use("/admin/withdrawals", adminWithdrawalsRoutes);
 rootRouter.use("/admin", payoutsRoutes);
 rootRouter.use("/admin", refundsRoutes);
 rootRouter.use("/admin", auditRoutes);
+
+// General admin routes should be mounted after specific /admin routes.
 rootRouter.use("/admin", adminRoutes);
 
-// Admin reports and CSV exports.
-rootRouter.use("/admin/reports", reportsRoutes);
-
+// ---- Catalog & Public ----
 rootRouter.use(catalogRoutes);
+rootRouter.use("/banners", publicMarketingRoutes);
+rootRouter.use("/site-settings", publicSettingsRoutes);
+rootRouter.use("/serviceability", serviceabilityRoutes);
+rootRouter.use("/pricing", pricingRoutes);
+rootRouter.use("/uploads", uploadRoutes);
+rootRouter.use("/upload", uploadRoutes);
+rootRouter.use(leadsRoutes);
+
+// ---- Notifications ----
 rootRouter.use("/notifications", notificationsRoutes);
 rootRouter.use("/partner/notifications", notificationsRoutes);
 rootRouter.use("/customer/notifications", customerNotificationsRoutes);
-rootRouter.use("/banners", publicMarketingRoutes);
-rootRouter.use("/serviceability", serviceabilityRoutes);
-rootRouter.use("/pricing", pricingRoutes);
-rootRouter.use(leadsRoutes);
 
+// ---- Customer ----
 rootRouter.use("/customer/dashboard", customerDashboardRoutes);
 rootRouter.use("/customer/profile", customerProfileRoutes);
 rootRouter.use("/customer/preferences", customerPreferencesRoutes);
@@ -236,29 +232,49 @@ rootRouter.use("/addresses", addressesRoutes);
 rootRouter.use("/payments", paymentRoutes);
 rootRouter.use("/wallet", walletRoutes);
 rootRouter.use("/tickets", ticketsRoutes);
+rootRouter.use("/support/tickets", ticketsRoutes);
 rootRouter.use("/referrals", referralsRoutes);
+rootRouter.use("/partner/referrals", partnerReferralsRoutes);
 rootRouter.use("/coupons", couponCustomerRoutes);
 
-rootRouter.use("/partner/dashboard", partnerDashboardRoutes);
-rootRouter.use("/partner/availability", availabilityRoutes);
-rootRouter.use("/partner/blackout-dates", blackoutRoutes);
-rootRouter.use("/partner/schedule", scheduleRoutes);
-rootRouter.use("/partner/earnings", earningsRoutes);
-rootRouter.use("/partner/transactions", partnerWalletRoutes);
-rootRouter.use("/partner/wallet", partnerWalletSummaryRoutes);
-rootRouter.use("/partner/incentives", incentivesRoutes);
-rootRouter.use("/partner/services", partnerServicesRoutes);
-rootRouter.use("/partner/service-area", partnerServiceAreaRoutes);
-rootRouter.use("/partner/performance", partnerPerformanceRoutes);
-rootRouter.use("/partner/reviews", partnerReviewsRoutes);
+// ---- Partner ----
+// Pages that need the finished + admin-approved training go through requireTrainingApproved.
+// Open on purpose: onboarding, kyc, notifications, support tickets, settings, safety (SOS).
+rootRouter.use("/partner/dashboard", authMiddleware, requireTrainingApproved, partnerDashboardRoutes);
+rootRouter.use("/partner/onboarding", partnerOnboardingRoutes);
+// KYC documents are not behind the training gate: they are part of KYC, not of the work area.
+rootRouter.use("/partner/kyc", partnerKycRoutes);
+rootRouter.use("/partner/documents", partnerDocumentsRoutes);
+rootRouter.use("/partner/availability", authMiddleware, requireTrainingApproved, availabilityRoutes);
+rootRouter.use("/partner/blackout-dates", authMiddleware, requireTrainingApproved, blackoutRoutes);
+rootRouter.use("/partner/schedule", authMiddleware, requireTrainingApproved, scheduleRoutes);
+rootRouter.use("/partner/earnings", authMiddleware, requireTrainingApproved, earningsRoutes);
+rootRouter.use("/partner/transactions", authMiddleware, requireTrainingApproved, partnerWalletRoutes);
+rootRouter.use("/partner/wallet", authMiddleware, requireTrainingApproved, partnerWalletSummaryRoutes);
+rootRouter.use("/partner/payouts", authMiddleware, requireTrainingApproved, partnerPayoutsRoutes);
+rootRouter.use("/partner/bank-accounts", authMiddleware, requireTrainingApproved, partnerBankAccountsRoutes);
+rootRouter.use("/partner/withdrawals", authMiddleware, requireTrainingApproved, partnerWithdrawalsRoutes);
+rootRouter.use("/partner/incentives", authMiddleware, requireTrainingApproved, incentivesRoutes);
+rootRouter.use("/partner/skills", authMiddleware, requireTrainingApproved, partnerSkillsRoutes);
+rootRouter.use("/partner/services", authMiddleware, requireTrainingApproved, partnerServicesRoutes);
+rootRouter.use("/partner/service-area", authMiddleware, requireTrainingApproved, partnerServiceAreaRoutes);
+rootRouter.use("/partner/performance", authMiddleware, requireTrainingApproved, partnerPerformanceRoutes);
+rootRouter.use("/partner/reviews", authMiddleware, requireTrainingApproved, partnerReviewsRoutes);
 rootRouter.use("/partner/support/tickets", partnerTicketsRoutes);
 rootRouter.use("/partner/settings", partnerSettingsRoutes);
-rootRouter.use("/partner/jobs", partnerJobsRoutes);
-rootRouter.use("/partner/job-requests", partnerJobRequestsRoutes);
-rootRouter.use("/partner/jobs", maskedCallRoutes);
-rootRouter.use("/partner/jobs", partnerLocationRoutes);
+// Profile (name + phone + what the partner gave at joining). Like settings, it is not behind the training gate.
+// The router applies authenticate + requireRole("partner") + permissions itself.
+rootRouter.use("/partner/profile", partnerProfileRoutes);
+rootRouter.use("/partner/safety", sosRoutes);
+rootRouter.use("/partner/jobs", authMiddleware, requireTrainingApproved, partnerJobsRoutes);
+rootRouter.use("/partner/job-requests", authMiddleware, requireTrainingApproved, partnerJobRequestsRoutes);
+rootRouter.use("/partner/jobs", authMiddleware, requireTrainingApproved, maskedCallRoutes);
+rootRouter.use("/partner/jobs", authMiddleware, requireTrainingApproved, partnerLocationRoutes);
 
+// ---- Bookings, chat & reviews ----
 rootRouter.use(bookingsRoutes);
+rootRouter.use("/bookings", bookingStatusRoutes);
+rootRouter.use("/bookings", chatRoutes);
 rootRouter.use(reviewsRoutes);
 
 export default rootRouter;

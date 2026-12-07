@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { ERROR_CODES } from '../../constants/errorCodes';
 import { HttpError } from '../auth/auth.types';
+import { primaryImageUrl } from '../categories/categories.media';
 import { summarizeAvailability } from './catalog.availability';
 import { buildServiceQuery } from './catalog.query';
 import { catalogRepository as repo, type CategoryRow, type ServiceRow } from './catalog.repository';
@@ -17,6 +18,8 @@ const toService = (s: ServiceRow, cat: CategoryLite): PublicServiceDto => ({
   name: s.name,
   description: s.description ?? '',
   icon: s.icon ?? '',
+  ...(s.iconUrl ? { iconUrl: s.iconUrl } : {}),
+  ...(s.media?.[0]?.url ? { image: s.media[0].url } : {}),
   category: cat,
   basePrice: s.basePrice,
   durationMinutes: s.durationMinutes,
@@ -29,21 +32,32 @@ export const catalogService = {
   /** Active categories in admin-defined order, each with its number of active services. */
   async listCategories(query: unknown): Promise<PublicCategoryDto[]> {
     categoryQuerySchema.parse(query);
-    const [cats, stats] = await Promise.all([repo.activeCategories(), repo.activeServiceStats()]);
+    const [cats, stats] = await Promise.all([repo.activeCategories(true), repo.activeServiceStats()]);
     const top = Math.max(0, ...[...stats.values()].map((x) => x.bookings));
     // Exactly one category is "popular": the first with the highest bookings (none while nothing is booked yet).
     const popularId = top > 0 ? cats.find((c) => stats.get(String(c._id))?.bookings === top)?._id : undefined;
-    return cats.map((c) => ({
-      id: String(c._id),
-      name: c.name,
-      slug: c.slug,
-      description: c.description ?? '',
-      icon: c.icon ?? '',
-      sortOrder: c.sortOrder ?? 0,
-      serviceCount: stats.get(String(c._id))?.count ?? 0,
-      fromPrice: stats.get(String(c._id))?.fromPrice ?? 0,
-      popular: popularId !== undefined && String(popularId) === String(c._id),
-    }));
+    const seenCategoryIds = new Set<string>();
+    const result: PublicCategoryDto[] = [];
+    for (const c of cats) {
+      if (/test/i.test(c.slug) || /test/i.test(c.name)) continue;
+      const id = String(c._id);
+      if (seenCategoryIds.has(id)) continue;
+      seenCategoryIds.add(id);
+      result.push({
+        id,
+        name: c.name,
+        slug: c.slug,
+        description: c.description ?? '',
+        icon: c.icon ?? '',
+        iconUrl: c.iconUrl ?? '',
+        imageUrl: primaryImageUrl(c.images),
+        sortOrder: c.sortOrder ?? 0,
+        serviceCount: stats.get(id)?.count ?? 0,
+        fromPrice: stats.get(id)?.fromPrice ?? 0,
+        popular: popularId !== undefined && String(popularId) === id,
+      });
+    }
+    return result;
   },
 
   /** Validated, filtered, sorted, paginated. A page past the end returns an empty list, not an error. */
@@ -54,19 +68,71 @@ export const catalogService = {
     const cats = await repo.activeCategories();
     let scope = cats;
     if (parsed.category) {
-      scope = cats.filter((c) => String(c._id) === parsed.category || c.slug === parsed.category);
+      const catKey = parsed.category.toLowerCase().trim();
+      scope = cats.filter((c) => {
+        const idStr = String(c._id).toLowerCase();
+        const slug = (c.slug || '').toLowerCase();
+        const name = (c.name || '').toLowerCase();
+        if (idStr === catKey || slug === catKey || name === catKey) return true;
+
+        const isAppliance = (s: string) =>
+          s.includes('appliance');
+        if (isAppliance(catKey) && (isAppliance(slug) || isAppliance(name))) return true;
+
+        const isCleaning = (s: string) =>
+          s.includes('clean');
+        if (isCleaning(catKey) && (isCleaning(slug) || isCleaning(name))) return true;
+
+        const isPlumbingOrElectrical = (s: string) =>
+          s.includes('plumb') || s.includes('electr');
+        if (isPlumbingOrElectrical(catKey) && (isPlumbingOrElectrical(slug) || isPlumbingOrElectrical(name))) return true;
+
+        const isPainting = (s: string) =>
+          s.includes('paint') || s.includes('waterproof');
+        if (isPainting(catKey) && (isPainting(slug) || isPainting(name))) return true;
+
+        const isPest = (s: string) =>
+          s.includes('pest');
+        if (isPest(catKey) && (isPest(slug) || isPest(name))) return true;
+
+        const isSalon = (s: string) =>
+          s.includes('salon') || s.includes('spa');
+        if (isSalon(catKey) && (isSalon(slug) || isSalon(name))) return true;
+
+        const isCarpentry = (s: string) =>
+          s.includes('carpent') || s.includes('furniture');
+        if (isCarpentry(catKey) && (isCarpentry(slug) || isCarpentry(name))) return true;
+
+        const isSanitization = (s: string) =>
+          s === 'full-home-sanitization' || s === 'home-sanitization' || s.includes('sanitiz');
+        if (isSanitization(catKey) && (isSanitization(slug) || isSanitization(name))) return true;
+
+        const isAcRepair = (s: string) =>
+          s.includes('ac-repair') || s.includes('ac repair') || s === 'ac';
+        if (isAcRepair(catKey) && (isAppliance(slug) || isAppliance(name))) return true;
+
+        return false;
+      });
     }
     const emptyMeta: PageMeta = { page, limit, total: 0, totalPages: 0 };
     if (scope.length === 0) return { items: [], meta: emptyMeta };
 
-    const built = buildServiceQuery(parsed, scope.map((c) => new Types.ObjectId(String(c._id))));
+    const categoryScope = scope.map((c) => new Types.ObjectId(String(c._id)));
+    const built = buildServiceQuery(parsed, categoryScope);
     const [rows, total] = await Promise.all([repo.findServices(built, (page - 1) * limit, limit), repo.countServices(built)]);
 
     const byId = new Map(cats.map((c) => [String(c._id), toCategoryLite(c)]));
-    const items = rows.flatMap((r) => {
-      const cat = byId.get(String(r.categoryId));
-      return cat ? [toService(r, cat)] : [];
-    });
+    const seenServiceIds = new Set<string>();
+    const items: PublicServiceDto[] = [];
+    for (const r of rows) {
+      const id = String(r._id);
+      if (seenServiceIds.has(id)) continue;
+      seenServiceIds.add(id);
+      const cat = byId.get(String(r.categoryId)) ?? (scope.length > 0 ? toCategoryLite(scope[0]) : undefined);
+      if (cat) {
+        items.push(toService(r, cat));
+      }
+    }
     return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   },
 

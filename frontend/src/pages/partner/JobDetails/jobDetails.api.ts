@@ -1,975 +1,561 @@
-import type { JobDetails } from './jobDetails.types';
-import type { JobAction, JobStatus } from './jobStatus';
-
-export const MOCK_PARTNER_ROUTE_STORAGE_KEY = 'homecarex_partner_route_mock_job_v1';
-export const MOCK_PARTNER_ASSIGNED_LIST_STORAGE_KEY = 'homecarex_partner_assigned_services_v2';
-export const DEMO_START_OTP = '123456';
-
-function getActionsForStatus(status: JobStatus): JobAction[] {
-  if (status === 'confirmed' || status === 'assigned') {
-    return [{ status: 'en_route', label: 'On the way' }];
-  }
-  if (status === 'en_route') {
-    return [{ status: 'arrived', label: 'Arrived at location' }];
-  }
-  return [];
-}
-
 /**
-* Creates the catalog of assigned service bookings for the partner.
-* The first card is #BK-20418 (Deep home cleaning) followed by 5 additional realistic assigned services.
-*/
-export function createInitialAssignedServicesCatalog(): JobDetails[] {
-  const started1h24m36sAgo = new Date(Date.now() - (1 * 3600 + 24 * 60 + 36) * 1000).toISOString();
-
-  return [
-    {
-      id: 'BK-20418',
-      bookingCode: '#BK-20418',
-      status: 'assigned',
-      customer: {
-        name: 'Rohan K.',
-        phoneMasked: '+91 ••••• ••214',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Deep home cleaning',
-        description: '2 BHK · Kitchen, bathrooms, floors',
-        quantity: 1,
-        durationMinutes: 180,
-      },
-      location: {
-        address: 'Flat •••, Green Meadows Apartments',
-        city: 'Hyderabad',
-        pincode: '500039',
-        hint: 'Full address unlocks at start · 6.4 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-14T04:30:00.000Z',
-        dateLabel: 'Tue, 14 Oct 2026',
-        slot: '10:00 – 13:00',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '10:02 AM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 1499,
-        total: 1997,
-        partnerEarning: 1498,
-      },
-      addOns: [
-        { id: 'addon-1', name: 'Fridge cleaning', quantity: 1, amount: 299 },
-        { id: 'addon-2', name: 'Balcony wash', quantity: 1, amount: 199 },
-      ],
-      instructions: 'Pet cat at home. Please bring your own mop. Ring the bell once only.',
-      checklist: [
-        { id: 'chk-1', label: 'Dust and wipe all surfaces', done: true },
-        { id: 'chk-2', label: 'Scrub kitchen counters and sink', done: true },
-        { id: 'chk-3', label: 'Fridge cleaning (add-on)', done: true },
-        { id: 'chk-4', label: 'Clean both bathrooms', done: false },
-        { id: 'chk-5', label: 'Balcony wash (add-on)', done: false },
-        { id: 'chk-6', label: 'Sweep and mop floors', done: false },
-      ],
-      payment: {
-        status: 'PENDING',
-        amount: 1997,
-        method: 'Pay after service (UPI / cash)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T04:00:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20425',
-      bookingCode: '#BK-20425',
-      status: 'assigned',
-      customer: {
-        name: 'Ananya S.',
-        phoneMasked: '+91 ••••• ••842',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Bathroom & kitchen sanitization',
-        description: '2 Bathrooms + Modular Kitchen · Steam & descaling',
-        quantity: 1,
-        durationMinutes: 120,
-      },
-      location: {
-        address: 'Flat •••, Prestige High Fields, Gachibowli',
-        city: 'Hyderabad',
-        pincode: '500032',
-        hint: 'Full address unlocks at start · 3.8 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-14T09:00:00.000Z',
-        dateLabel: 'Tue, 14 Oct 2026',
-        slot: '14:30 – 16:30',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '02:32 PM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 999,
-        total: 1299,
-        partnerEarning: 995,
-      },
-      addOns: [
-        { id: 'addon-20425-1', name: 'Exhaust fan degreasing', quantity: 1, amount: 199 },
-        { id: 'addon-20425-2', name: 'Hard-water tile descaling', quantity: 1, amount: 101 },
-      ],
-      instructions: 'Use mild low-odor disinfectant in the kitchen. Gate passcode shared in app.',
-      checklist: [
-        { id: 'chk-20425-1', label: 'Degrease kitchen tiles and chimney exterior', done: true },
-        { id: 'chk-20425-2', label: 'Exhaust fan degreasing (add-on)', done: true },
-        { id: 'chk-20425-3', label: 'Descale bathroom taps and shower glass', done: false },
-        { id: 'chk-20425-4', label: 'Sanitize washbasins and commodes', done: false },
-        { id: 'chk-20425-5', label: 'Mop and dry bathroom floors', done: false },
-      ],
-      payment: {
-        status: 'PAID',
-        amount: 1299,
-        method: 'Online prepaid (UPI)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T05:15:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20431',
-      bookingCode: '#BK-20431',
-      status: 'assigned',
-      customer: {
-        name: 'Vikram R.',
-        phoneMasked: '+91 ••••• ••519',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'AC foam-jet service & gas check',
-        description: '2 Split AC units · Filter, cooling coil & drain tray wash',
-        quantity: 2,
-        durationMinutes: 90,
-      },
-      location: {
-        address: 'Plot •••, Jubilee Enclave, Hitech City',
-        city: 'Hyderabad',
-        pincode: '500081',
-        hint: 'Full address unlocks at start · 4.2 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-15T05:30:00.000Z',
-        dateLabel: 'Wed, 15 Oct 2026',
-        slot: '11:00 – 12:30',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '11:04 AM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 899,
-        total: 1148,
-        partnerEarning: 880,
-      },
-      addOns: [
-        { id: 'addon-20431-1', name: 'Anti-rust coil coating', quantity: 1, amount: 249 },
-      ],
-      instructions: 'Please bring a step ladder for the living room outdoor unit.',
-      checklist: [
-        { id: 'chk-20431-1', label: 'Inspect cooling performance and thermostat', done: true },
-        { id: 'chk-20431-2', label: 'Foam-jet clean indoor evaporator coils', done: true },
-        { id: 'chk-20431-3', label: 'Clean air filters and flush drain pipe', done: false },
-        { id: 'chk-20431-4', label: 'Anti-rust coil coating (add-on)', done: false },
-        { id: 'chk-20431-5', label: 'Check refrigerant gas pressure', done: false },
-      ],
-      payment: {
-        status: 'PENDING',
-        amount: 1148,
-        method: 'Pay after service (UPI / cash)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T06:00:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20439',
-      bookingCode: '#BK-20439',
-      status: 'assigned',
-      customer: {
-        name: 'Priya M.',
-        phoneMasked: '+91 ••••• ••673',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Sofa & carpet shampooing',
-        description: '5-seater fabric sofa + living room carpet · Wet extraction',
-        quantity: 1,
-        durationMinutes: 120,
-      },
-      location: {
-        address: 'Villa •••, My Home Bhooja, Madhapur',
-        city: 'Hyderabad',
-        pincode: '500081',
-        hint: 'Full address unlocks at start · 5.1 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-15T10:30:00.000Z',
-        dateLabel: 'Wed, 15 Oct 2026',
-        slot: '16:00 – 18:00',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '04:05 PM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 1199,
-        total: 1599,
-        partnerEarning: 1220,
-      },
-      addOns: [
-        { id: 'addon-20439-1', name: 'Scotchgard fabric protection', quantity: 1, amount: 250 },
-        { id: 'addon-20439-2', name: 'Cushion dry vacuuming', quantity: 1, amount: 150 },
-      ],
-      instructions: 'Light beige linen sofa — test shampoo on back corner first.',
-      checklist: [
-        { id: 'chk-20439-1', label: 'Dry vacuum sofa crevices and carpet', done: true },
-        { id: 'chk-20439-2', label: 'Spot-treat fabric stains', done: true },
-        { id: 'chk-20439-3', label: 'Foam shampoo and soft brush agitation', done: false },
-        { id: 'chk-20439-4', label: 'Wet vacuum moisture extraction', done: false },
-        { id: 'chk-20439-5', label: 'Scotchgard fabric protection (add-on)', done: false },
-      ],
-      payment: {
-        status: 'PAID',
-        amount: 1599,
-        method: 'Online prepaid (Card)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T07:10:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20444',
-      bookingCode: '#BK-20444',
-      status: 'assigned',
-      customer: {
-        name: 'Karthik V.',
-        phoneMasked: '+91 ••••• ••308',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Herbal pest control & gel treatment',
-        description: '3 BHK · Odorless cockroach, ant & silverfish control',
-        quantity: 1,
-        durationMinutes: 90,
-      },
-      location: {
-        address: 'Flat •••, Aparna Serene Park, Kondapur',
-        city: 'Hyderabad',
-        pincode: '500084',
-        hint: 'Full address unlocks at start · 7.0 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-16T04:00:00.000Z',
-        dateLabel: 'Thu, 16 Oct 2026',
-        slot: '09:30 – 11:00',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '09:33 AM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 899,
-        total: 1099,
-        partnerEarning: 840,
-      },
-      addOns: [
-        { id: 'addon-20444-1', name: 'Balcony drain spray', quantity: 1, amount: 200 },
-      ],
-      instructions: 'Toddler at home — use only herbal gel inside kitchen cabinets.',
-      checklist: [
-        { id: 'chk-20444-1', label: 'Apply herbal gel in kitchen hinges and drawers', done: true },
-        { id: 'chk-20444-2', label: 'Spray odorless barrier along skirting boards', done: false },
-        { id: 'chk-20444-3', label: 'Treat bathroom drain traps and utility area', done: false },
-        { id: 'chk-20444-4', label: 'Balcony drain spray (add-on)', done: false },
-      ],
-      payment: {
-        status: 'PENDING',
-        amount: 1099,
-        method: 'Pay after service (UPI / cash)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T08:00:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20452',
-      bookingCode: '#BK-20452',
-      status: 'assigned',
-      customer: {
-        name: 'Meera N.',
-        phoneMasked: '+91 ••••• ••951',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Regular home cleaning & floor polish',
-        description: '3 BHK · Living area, bedrooms, windows & floor buffing',
-        quantity: 1,
-        durationMinutes: 150,
-      },
-      location: {
-        address: 'Flat •••, Rainbow Vistas, Moosapet',
-        city: 'Hyderabad',
-        pincode: '500018',
-        hint: 'Full address unlocks at start · 5.6 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-16T09:30:00.000Z',
-        dateLabel: 'Thu, 16 Oct 2026',
-        slot: '15:00 – 17:30',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '03:02 PM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 1099,
-        total: 1399,
-        partnerEarning: 1070,
-      },
-      addOns: [
-        { id: 'addon-20452-1', name: 'Window track detailing', quantity: 1, amount: 300 },
-      ],
-      instructions: 'Focus on sliding window tracks in the master bedroom.',
-      checklist: [
-        { id: 'chk-20452-1', label: 'Dust furniture, fans and light fixtures', done: true },
-        { id: 'chk-20452-2', label: 'Window track detailing (add-on)', done: true },
-        { id: 'chk-20452-3', label: 'Sanitize bathroom fixtures and mirrors', done: false },
-        { id: 'chk-20452-4', label: 'Vacuum and mop all bedroom floors', done: false },
-        { id: 'chk-20452-5', label: 'Machine buff living room marble floor', done: false },
-      ],
-      payment: {
-        status: 'PAID',
-        amount: 1399,
-        method: 'Online prepaid (UPI)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'assigned',
-          at: '2026-10-14T08:30:00.000Z',
-          actor: 'System',
-        },
-      ],
-    },
-    {
-      id: 'BK-20460',
-      bookingCode: '#BK-20460',
-      status: 'confirmed',
-      customer: {
-        name: 'Suresh P.',
-        phoneMasked: '+91 ••••• ••410',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Kitchen chimney & hob deep cleaning',
-        description: 'Baffle filter degreasing, motor carbon cleaning & gas stove scrub',
-        quantity: 1,
-        durationMinutes: 90,
-      },
-      location: {
-        address: 'Tower •••, Lodha Bellezza, KPHB Colony',
-        city: 'Hyderabad',
-        pincode: '500072',
-        hint: 'Full address unlocks at start · 4.8 km away',
-      },
-      schedule: {
-        scheduledAt: '2026-10-15T08:00:00.000Z',
-        dateLabel: 'Wed, 15 Oct 2026',
-        slot: '13:30 – 15:00',
-        startedAt: started1h24m36sAgo,
-        startedTimeLabel: '01:32 PM',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 799,
-        total: 999,
-        partnerEarning: 760,
-      },
-      addOns: [
-        { id: 'addon-20460-1', name: 'Burner brass polish', quantity: 1, amount: 200 },
-      ],
-      instructions: 'Heavy oil build-up on duct pipe. Please bring caustic-free cleaner.',
-      checklist: [
-        { id: 'chk-20460-1', label: 'Dismantle and soak chimney baffle filters', done: true },
-        { id: 'chk-20460-2', label: 'Degrease outer stainless steel body and hood', done: false },
-        { id: 'chk-20460-3', label: 'Scrub 4-burner glass hob and drip trays', done: false },
-        { id: 'chk-20460-4', label: 'Burner brass polish (add-on)', done: false },
-      ],
-      payment: {
-        status: 'PAID',
-        amount: 999,
-        method: 'Online prepaid (Card)',
-      },
-      actions: [{ status: 'en_route', label: 'On the way' }],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'confirmed',
-          at: '2026-10-14T09:00:00.000Z',
-          actor: 'Partner',
-        },
-      ],
-    },
-    {
-      id: 'BK-20388',
-      bookingCode: '#BK-20388',
-      status: 'cancelled_by_partner',
-      customer: {
-        name: 'Deepak T.',
-        phoneMasked: '+91 ••••• ••190',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Terrace water tank cleaning',
-        description: '1000L Sintex tank · Sludge removal, high pressure wash & UV sanitization',
-        quantity: 1,
-        durationMinutes: 90,
-      },
-      location: {
-        address: 'House •••, Road No. 12, Banjara Hills',
-        city: 'Hyderabad',
-        pincode: '500034',
-        hint: 'Terrace access via external spiral staircase',
-      },
-      schedule: {
-        scheduledAt: '2026-10-13T04:00:00.000Z',
-        dateLabel: 'Mon, 13 Oct 2026',
-        slot: '09:30 – 11:00',
-        startedAt: null,
-        startedTimeLabel: '',
-        completedAt: null,
-      },
-      price: {
-        basePrice: 699,
-        total: 899,
-        partnerEarning: 680,
-      },
-      addOns: [
-        { id: 'addon-20388-1', name: 'Anti-algae spray', quantity: 1, amount: 200 },
-      ],
-      instructions: 'Terrace tank has heavy silt. Water connection available on rooftop.',
-      checklist: [
-        { id: 'chk-20388-1', label: 'De-water tank and extract bottom sediment', done: false },
-        { id: 'chk-20388-2', label: 'Scrub interior walls with food-grade disinfectant', done: false },
-        { id: 'chk-20388-3', label: 'UV germicidal lamp exposure (15 mins)', done: false },
-      ],
-      payment: {
-        status: 'PENDING',
-        amount: 899,
-        method: 'Pay after service (UPI / cash)',
-      },
-      actions: [],
-      otpRequired: false,
-      otpVerified: false,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'cancelled_by_partner',
-          at: '2026-10-13T04:15:00.000Z',
-          actor: 'Partner',
-        },
-      ],
-    },
-    {
-      id: 'BK-20394',
-      bookingCode: '#BK-20394',
-      status: 'completed',
-      customer: {
-        name: 'Pooja G.',
-        phoneMasked: '+91 ••••• ••772',
-        subtitle: 'Calls are routed through the app',
-      },
-      service: {
-        name: 'Full bathroom steam sanitization',
-        description: '2 Bathrooms · Tile grouting, steam disinfection & glass scale removal',
-        quantity: 2,
-        durationMinutes: 100,
-      },
-      location: {
-        address: 'Flat •••, My Home Jewel, Madinaguda',
-        city: 'Hyderabad',
-        pincode: '500049',
-        hint: 'Job completed successfully',
-      },
-      schedule: {
-        scheduledAt: '2026-10-12T05:00:00.000Z',
-        dateLabel: 'Sun, 12 Oct 2026',
-        slot: '10:30 – 12:10',
-        startedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-        startedTimeLabel: '10:31 AM',
-        completedAt: new Date(Date.now() - 22 * 3600 * 1000).toISOString(),
-      },
-      price: {
-        basePrice: 899,
-        total: 1099,
-        partnerEarning: 840,
-      },
-      addOns: [
-        { id: 'addon-20394-1', name: 'Mirror anti-fog coating', quantity: 1, amount: 200 },
-      ],
-      instructions: 'Completed service. Customer rated 5.0 stars.',
-      checklist: [
-        { id: 'chk-20394-1', label: 'Scrub wall and floor tiles with anti-scaling agent', done: true },
-        { id: 'chk-20394-2', label: 'High-temperature steam treatment for corners', done: true },
-        { id: 'chk-20394-3', label: 'Descale shower cubicle glass', done: true },
-        { id: 'chk-20394-4', label: 'Mirror anti-fog coating (add-on)', done: true },
-      ],
-      payment: {
-        status: 'PAID',
-        amount: 1099,
-        method: 'Online prepaid (UPI)',
-      },
-      actions: [],
-      otpRequired: false,
-      otpVerified: true,
-      sosTriggeredAt: null,
-      history: [
-        {
-          status: 'completed',
-          at: '2026-10-12T07:10:00.000Z',
-          actor: 'Partner',
-        },
-      ],
-    },
-  ];
-}
-
-/**
- * Creates the initial mock booking matching the reference design (#BK-20418 — Deep home cleaning).
- * Elapsed timer starts at 01:24:36 on the Active Job screen and persists across browser refreshes.
+ * Partner job API.
+ *
+ * Two back ends live behind the same functions:
+ *  - the real server (ids that look like Mongo ObjectIds, when a login token exists), and
+ *  - a demo store kept in localStorage (demo ids such as "BK-20418", or VITE_USE_MOCKS=true).
+ *
+ * The demo store follows the same rules as the server (status steps, 4-digit start code,
+ * 5 attempts, 1 hour validity, photo checks) so the screens behave the same in both modes.
  */
-export function createInitialPartnerRouteMockJob(requestedId?: string): JobDetails {
-  const cleanId = requestedId && requestedId.trim() ? requestedId.trim() : 'BK-20418';
-  const catalog = createInitialAssignedServicesCatalog();
-  const matched = catalog.find(
-    (item) => item.id.toLowerCase() === cleanId.toLowerCase() || item.bookingCode.toLowerCase() === `#${cleanId.toLowerCase()}`,
-  );
-  if (matched) {
-    return {
-      ...matched,
-      status: 'confirmed',
-    };
-  }
+import api from '@/lib/api';
+import { tokenStore } from '@/lib/tokenStore';
+import { sendSos } from '@/pages/partner/Safety/safety.api';
+import { mapJob, mapJobListItemToJobDetails, normalizePayment, getDefaultChecklistForService } from './jobDetails.mapper';
+import type { ApiJob, JobChecklistItem, JobDetails, StartVerification } from './jobDetails.types';
+import type { JobStatus } from './jobStatus';
 
-  const fallback = catalog[0];
+/* ------------------------------------------------------------------ constants */
+
+const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
+
+/** The demo start code the customer "shows" the partner. */
+export const DEMO_START_OTP = '1234';
+export const START_OTP_MAX_ATTEMPTS = 5;
+export const START_OTP_TTL_MS = 60 * 60 * 1000;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Holds the one demo job that is currently being worked on (the route job). */
+export const MOCK_PARTNER_ROUTE_STORAGE_KEY = 'homecarex_partner_route_job_v1';
+/** Holds the demo "Assigned Services" list. */
+export const MOCK_PARTNER_ASSIGNED_STORAGE_KEY = 'homecarex_partner_assigned_services_v2';
+
+const OBJECT_ID = /^[a-f\d]{24}$/i;
+const isDemoId = (id: string): boolean => !OBJECT_ID.test(id);
+const useDemo = (id: string): boolean => USE_MOCKS || isDemoId(id);
+
+/* ------------------------------------------------------------------ error helpers */
+
+type ErrorLike = {
+  message?: unknown;
+  status?: unknown;
+  code?: unknown;
+  response?: { status?: unknown; data?: { message?: unknown; code?: unknown; details?: unknown } };
+};
+
+const asErr = (err: unknown): ErrorLike | null => (err && typeof err === 'object' ? (err as ErrorLike) : null);
+
+/** HTTP status of a failed call, or undefined when there was none. */
+export function getHttpStatus(err: unknown): number | undefined {
+  const e = asErr(err);
+  const status = e?.response?.status ?? e?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/** The server's `code` (for example INVALID_OTP), or undefined. */
+export function getErrorCode(err: unknown): string | undefined {
+  const e = asErr(err);
+  const code = e?.response?.data?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** Message to show the person. Uses what the server said, otherwise the fallback. */
+export function getErrorMessage(err: unknown, fallback: string): string {
+  const message = asErr(err)?.response?.data?.message;
+  return typeof message === 'string' && message.trim() ? message : fallback;
+}
+
+/** true only when no response came back at all (offline, DNS, CORS, timeout). */
+export function isNetworkError(err: unknown): boolean {
+  const e = asErr(err);
+  return Boolean(e) && !e?.response;
+}
+
+/** How many start-code attempts are left, read from the error details. null when unknown. */
+export function getAttemptsRemaining(err: unknown): number | null {
+  const details = asErr(err)?.response?.data?.details;
+  if (!Array.isArray(details)) return null;
+  const entry = details.find(
+    (d): d is { field: string; message: string } =>
+      Boolean(d) && typeof d === 'object' && (d as { field?: unknown }).field === 'attemptsRemaining',
+  );
+  if (!entry || typeof entry.message !== 'string' || !/^\d+$/.test(entry.message.trim())) return null;
+  return Number(entry.message.trim());
+}
+
+/** Builds an error shaped like an Axios error, so the screens handle demo and real errors the same way. */
+function demoError(status: number, code: string, message: string, details?: Array<{ field: string; message: string }>) {
+  const err = new Error(message) as Error & { response: { status: number; data: Record<string, unknown> } };
+  err.response = { status, data: { code, message, ...(details ? { details } : {}) } };
+  return err;
+}
+
+/* ------------------------------------------------------------------ demo store */
+
+type StoredJob = JobDetails & { startAttempts?: number };
+
+const hasStorage = (): boolean => {
+  try {
+    return typeof window !== 'undefined' && !!window.localStorage;
+  } catch {
+    return false;
+  }
+};
+
+function readJson<T>(key: string): T | null {
+  if (!hasStorage()) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  if (!hasStorage()) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: the demo keeps working for this page load only */
+  }
+}
+
+const dayAt = (daysFromNow: number, hour: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromNow);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
+};
+
+const demoPayment = (total: number, code: string, paid = false) =>
+  normalizePayment(
+    {
+      status: paid ? 'PAID' : 'PENDING',
+      paidAt: paid ? new Date().toISOString() : null,
+      method: paid ? 'upi' : null,
+      upi: { payeeId: 'homecarex@upi', payeeName: 'HomeCareX' },
+    },
+    total,
+    code,
+  );
+
+interface SeedInput {
+  n: number;
+  status: JobStatus;
+  service: string;
+  description: string;
+  customer: string;
+  phone: string;
+  address: string;
+  minutes: number;
+  total: number;
+  earning: number;
+  day: number;
+  hour: number;
+  addOns?: Array<{ name: string; amount: number }>;
+  checklist?: JobChecklistItem[];
+}
+
+function seedJob(s: SeedInput): JobDetails {
+  const id = `BK-${20417 + s.n}`;
+  const code = `#${id}`;
+  const done = s.status === 'completed';
   return {
-    ...fallback,
-    id: cleanId,
-    status: 'confirmed',
+    id,
+    bookingCode: code,
+    status: s.status,
+    customer: { name: s.customer, phoneMasked: s.phone },
+    service: { name: s.service, description: s.description, quantity: 1, durationMinutes: s.minutes },
+    location: { address: s.address, city: 'Hyderabad', pincode: '500081', coordinates: null },
+    schedule: {
+      scheduledAt: dayAt(s.day, s.hour),
+      slot: `${s.hour}:00 – ${s.hour + Math.ceil(s.minutes / 60)}:00`,
+      startedAt: null,
+      completedAt: done ? dayAt(s.day, s.hour + 2) : null,
+    },
+    price: { basePrice: s.total - 49, total: s.total, partnerEarning: s.earning },
+    addOns: (s.addOns ?? []).map((a, i) => ({ id: `addon-${s.n}-${i}`, name: a.name, quantity: 1, amount: a.amount })),
+    extraCharges: [],
+    instructions: 'Please call 10 minutes before reaching. Parking is available near the gate.',
+    checklist: s.checklist ?? getDefaultChecklistForService(s.service),
+    payment: demoPayment(s.total, code, done),
+    actions: [],
+    otpRequired: false,
+    history: [{ status: s.status, at: new Date().toISOString(), actor: 'System' }],
   };
 }
 
-function loadAssignedCatalogFromStorage(): JobDetails[] {
-  try {
-    const raw = window.localStorage.getItem(MOCK_PARTNER_ASSIGNED_LIST_STORAGE_KEY);
-    if (!raw) {
-      const initial = createInitialAssignedServicesCatalog();
-      window.localStorage.setItem(MOCK_PARTNER_ASSIGNED_LIST_STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      const initial = createInitialAssignedServicesCatalog();
-      window.localStorage.setItem(MOCK_PARTNER_ASSIGNED_LIST_STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-    return parsed as JobDetails[];
-  } catch {
-    return createInitialAssignedServicesCatalog();
+function seedAssigned(): JobDetails[] {
+  const base = { customer: 'Customer', phone: '+91 ••••• ••000', address: 'Madhapur, Hyderabad', minutes: 120 };
+  return [
+    seedJob({
+      ...base,
+      n: 1,
+      status: 'assigned',
+      service: 'Deep home cleaning',
+      description: 'Top-to-bottom cleaning of rooms, kitchen and bathrooms',
+      customer: 'Rohan K.',
+      phone: '+91 ••••• ••214',
+      address: '12 MG Road, Madhapur',
+      minutes: 180,
+      total: 1899,
+      earning: 1500,
+      day: 0,
+      hour: 16,
+      addOns: [
+        { name: 'Fridge cleaning', amount: 199 },
+        { name: 'Balcony wash', amount: 149 },
+      ],
+      checklist: [
+        { id: 'chk-1', label: 'Dust ceilings, fans and light fixtures', done: true },
+        { id: 'chk-2', label: 'Wipe walls, switches and windows', done: true },
+        { id: 'chk-3', label: 'Scrub kitchen counters and chimney', done: true },
+        { id: 'chk-4', label: 'Deep clean bathrooms and fittings', done: false },
+        { id: 'chk-5', label: 'Vacuum and mop all floors', done: false },
+        { id: 'chk-6', label: 'Final walkthrough with customer', done: false },
+      ],
+    }),
+    seedJob({ ...base, n: 2, status: 'assigned', service: 'Bathroom & kitchen sanitization', description: 'Anti-bacterial treatment for wet areas', customer: 'Anita R.', phone: '+91 ••••• ••318', total: 1299, earning: 1000, day: 0, hour: 18 }),
+    seedJob({ ...base, n: 3, status: 'assigned', service: 'AC foam-jet service & gas check', description: 'Foam-jet cleaning with pressure test', customer: 'Vikram S.', phone: '+91 ••••• ••427', minutes: 90, total: 699, earning: 520, day: 1, hour: 10 }),
+    seedJob({ ...base, n: 4, status: 'assigned', service: 'Sofa & carpet shampooing', description: 'Dry vacuum, shampoo and suction extraction', customer: 'Meera P.', phone: '+91 ••••• ••536', minutes: 90, total: 899, earning: 700, day: 1, hour: 14 }),
+    seedJob({ ...base, n: 5, status: 'assigned', service: 'General pest control', description: 'Odourless spray and gel bait treatment', customer: 'Sanjay D.', phone: '+91 ••••• ••645', minutes: 60, total: 799, earning: 600, day: 2, hour: 11 }),
+    seedJob({ ...base, n: 6, status: 'assigned', service: 'Interior wall touch-up painting', description: 'Patch, prime and repaint selected walls', customer: 'Lakshmi N.', phone: '+91 ••••• ••754', total: 2499, earning: 1900, day: 2, hour: 15 }),
+    seedJob({ ...base, n: 7, status: 'confirmed', service: 'Kitchen chimney & hob deep cleaning', description: 'Degreasing of chimney, filters and hob', customer: 'Farhan A.', phone: '+91 ••••• ••863', minutes: 90, total: 999, earning: 780, day: 3, hour: 10 }),
+    seedJob({ ...base, n: 8, status: 'cancelled_by_partner', service: 'Terrace water tank cleaning', description: 'Empty, scrub and disinfect the tank', customer: 'Gopal M.', phone: '+91 ••••• ••972', total: 1199, earning: 900, day: 3, hour: 14 }),
+    seedJob({ ...base, n: 9, status: 'completed', service: 'Full bathroom steam sanitization', description: 'Steam cleaning and disinfection', customer: 'Divya T.', phone: '+91 ••••• ••081', minutes: 60, total: 849, earning: 650, day: -1, hour: 11 }),
+  ];
+}
+
+/** Fills the gaps in a stored job so a partial record (older version, hand-edited) still renders. */
+function hydrate(raw: Partial<StoredJob> & { id: string }): StoredJob {
+  const total = raw.price?.total ?? 0;
+  const code = raw.bookingCode ?? `#${raw.id}`;
+  const payment = raw.payment
+    ? raw.payment.phase
+      ? raw.payment
+      : normalizePayment(raw.payment as never, raw.payment.amount ?? total, code)
+    : normalizePayment(undefined, total, code);
+  return {
+    status: 'assigned',
+    instructions: null,
+    otpRequired: false,
+    ...raw,
+    bookingCode: code,
+    customer: { name: 'Customer', phoneMasked: '—', ...raw.customer },
+    service: { name: 'Service', quantity: 1, durationMinutes: null, ...raw.service },
+    location: { address: '', city: '', pincode: null, ...raw.location },
+    schedule: { scheduledAt: new Date().toISOString(), slot: null, startedAt: null, ...raw.schedule },
+    price: { total: 0, partnerEarning: 0, ...raw.price },
+    addOns: raw.addOns ?? [],
+    extraCharges: raw.extraCharges ?? [],
+    checklist: raw.checklist ?? [],
+    payment,
+    actions: raw.actions ?? [],
+    history: raw.history ?? [],
+  } as StoredJob;
+}
+
+function loadAssigned(): StoredJob[] {
+  const stored = readJson<Array<Partial<StoredJob> & { id: string }>>(MOCK_PARTNER_ASSIGNED_STORAGE_KEY);
+  if (Array.isArray(stored)) return stored.filter((j) => j && typeof j.id === 'string').map(hydrate);
+  const seeded = seedAssigned() as StoredJob[];
+  writeJson(MOCK_PARTNER_ASSIGNED_STORAGE_KEY, seeded);
+  return seeded;
+}
+
+const saveAssigned = (list: StoredJob[]): void => writeJson(MOCK_PARTNER_ASSIGNED_STORAGE_KEY, list);
+
+function loadRoute(id: string): StoredJob | null {
+  const stored = readJson<Partial<StoredJob> & { id: string }>(MOCK_PARTNER_ROUTE_STORAGE_KEY);
+  if (stored && stored.id === id) return hydrate(stored);
+  const fromList = loadAssigned().find((j) => j.id === id);
+  return fromList ? { ...fromList } : null;
+}
+
+/** Saves the route job and keeps the matching list card in step. */
+function saveRoute(job: StoredJob): void {
+  writeJson(MOCK_PARTNER_ROUTE_STORAGE_KEY, job);
+  const list = loadAssigned();
+  const index = list.findIndex((j) => j.id === job.id);
+  if (index >= 0) {
+    list[index] = { ...job };
+    saveAssigned(list);
   }
 }
 
-function saveAssignedCatalogToStorage(list: JobDetails[]): JobDetails[] {
-  try {
-    window.localStorage.setItem(MOCK_PARTNER_ASSIGNED_LIST_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    /* ignore storage quota errors */
-  }
-  return list;
+const nextActions = (status: JobStatus): JobDetails['actions'] =>
+  status === 'confirmed' || status === 'assigned'
+    ? [{ status: 'en_route', label: 'I am on the way' }]
+    : status === 'en_route'
+      ? [{ status: 'arrived', label: 'I have arrived' }]
+      : [];
+
+function startVerificationFor(job: StoredJob): StartVerification | null {
+  if (job.status !== 'arrived') return null;
+  const arrived = [...job.history].reverse().find((h) => h.status === 'arrived');
+  const arrivedMs = arrived ? Date.parse(arrived.at) : NaN;
+  const expiresAt = Number.isNaN(arrivedMs) ? null : new Date(arrivedMs + START_OTP_TTL_MS).toISOString();
+  const used = job.startAttempts ?? 0;
+  return {
+    maxAttempts: START_OTP_MAX_ATTEMPTS,
+    attemptsRemaining: Math.max(0, START_OTP_MAX_ATTEMPTS - used),
+    expiresAt,
+    expired: expiresAt ? Date.now() > Date.parse(expiresAt) : false,
+    locked: used >= START_OTP_MAX_ATTEMPTS,
+  };
 }
 
-function syncJobIntoCatalog(job: JobDetails): void {
-  const catalog = loadAssignedCatalogFromStorage();
-  const idx = catalog.findIndex((item) => item.id === job.id);
-  if (idx >= 0) {
-    const next = [...catalog];
-    next[idx] = job;
-    saveAssignedCatalogToStorage(next);
-  }
+/** What the screens get: no internal counters, and the computed fields filled in. */
+function view(job: StoredJob): JobDetails {
+  const { startAttempts: _attempts, ...rest } = job;
+  void _attempts;
+  return {
+    ...rest,
+    actions: nextActions(job.status),
+    otpRequired: job.status === 'arrived',
+    startVerification: startVerificationFor(job),
+  };
 }
 
-function loadMockJobFromStorage(requestedId?: string): JobDetails {
-  try {
-    const cleanId = requestedId?.trim();
-    if (cleanId) {
-      const catalog = loadAssignedCatalogFromStorage();
-      const fromCatalog = catalog.find(
-        (item) => item.id.toLowerCase() === cleanId.toLowerCase(),
-      );
-      const rawCurrent = window.localStorage.getItem(MOCK_PARTNER_ROUTE_STORAGE_KEY);
-      if (rawCurrent) {
-        const parsedCurrent = JSON.parse(rawCurrent) as Partial<JobDetails>;
-        if (
-          parsedCurrent &&
-          typeof parsedCurrent === 'object' &&
-          parsedCurrent.id === cleanId &&
-          Array.isArray(parsedCurrent.checklist) &&
-          parsedCurrent.service &&
-          parsedCurrent.customer
-        ) {
-          return parsedCurrent as JobDetails;
-        }
-      }
-      if (fromCatalog) {
-        const normalized: JobDetails =
-          fromCatalog.status === 'assigned'
-            ? { ...fromCatalog, status: 'confirmed' }
-            : fromCatalog;
-        window.localStorage.setItem(MOCK_PARTNER_ROUTE_STORAGE_KEY, JSON.stringify(normalized));
-        return normalized;
-      }
-    }
-
-    const raw = window.localStorage.getItem(MOCK_PARTNER_ROUTE_STORAGE_KEY);
-    if (!raw) {
-      const initial = createInitialPartnerRouteMockJob(requestedId);
-      window.localStorage.setItem(MOCK_PARTNER_ROUTE_STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-    const parsed = JSON.parse(raw) as Partial<JobDetails>;
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      typeof parsed.id !== 'string' ||
-      !Array.isArray(parsed.checklist) ||
-      !parsed.service ||
-      !parsed.customer
-    ) {
-      const recovered = createInitialPartnerRouteMockJob(requestedId);
-      window.localStorage.setItem(MOCK_PARTNER_ROUTE_STORAGE_KEY, JSON.stringify(recovered));
-      return recovered;
-    }
-    return parsed as JobDetails;
-  } catch {
-    return createInitialPartnerRouteMockJob(requestedId);
-  }
-}
-
-function saveMockJobToStorage(job: JobDetails): JobDetails {
-  try {
-    window.localStorage.setItem(MOCK_PARTNER_ROUTE_STORAGE_KEY, JSON.stringify(job));
-    syncJobIntoCatalog(job);
-  } catch {
-    /* ignore storage quota errors */
-  }
+function requireRoute(id: string): StoredJob {
+  const job = loadRoute(id);
+  if (!job) throw demoError(404, 'NOT_FOUND', 'Job not found');
   return job;
 }
 
-export async function fetchAssignedServices(): Promise<JobDetails[]> {
-  return loadAssignedCatalogFromStorage();
+const pushHistory = (job: StoredJob, status: JobStatus): void => {
+  job.status = status;
+  job.history = [...job.history, { status, at: new Date().toISOString(), actor: 'Partner' }];
+};
+
+/** Back to the state right after the partner accepted the job. Used by the "Reset demo" buttons and tests. */
+export function resetMockPartnerJob(id: string): JobDetails {
+  const fresh = seedAssigned().find((j) => j.id === id) ?? seedAssigned()[0];
+  const job: StoredJob = { ...fresh, id, bookingCode: `#${id}`, status: 'confirmed', startAttempts: 0 };
+  job.history = [{ status: 'confirmed', at: new Date().toISOString(), actor: 'System' }];
+  saveRoute(job);
+  return view(job);
 }
 
-export async function acceptAssignedService(bookingId: string): Promise<JobDetails> {
-  const catalog = loadAssignedCatalogFromStorage();
-  const target =
-    catalog.find((item) => item.id === bookingId) ??
-    createInitialPartnerRouteMockJob(bookingId);
-  const nowIso = new Date().toISOString();
-  const isPendingOrDeclined =
-    target.status === 'assigned' || target.status.startsWith('cancelled');
-  const nextStatus: JobStatus = isPendingOrDeclined ? 'confirmed' : target.status;
+/* ------------------------------------------------------------------ file checks (start photo) */
 
-  const acceptedJob: JobDetails = {
-    ...target,
-    status: nextStatus,
-    actions: getActionsForStatus(nextStatus),
-    history: [
-      ...target.history,
-      ...(isPendingOrDeclined
-        ? [{ status: 'confirmed' as JobStatus, at: nowIso, actor: 'Partner' }]
-        : []),
-    ],
-  };
-
-  return saveMockJobToStorage(acceptedJob);
-}
-
-export async function declineAssignedService(bookingId: string): Promise<JobDetails[]> {
-  const catalog = loadAssignedCatalogFromStorage();
-  const next = catalog.map((item) =>
-    item.id === bookingId
-      ? {
-          ...item,
-          status: 'cancelled_by_partner' as JobStatus,
-          history: [
-            ...item.history,
-            {
-              status: 'cancelled_by_partner' as JobStatus,
-              at: new Date().toISOString(),
-              actor: 'Partner',
-            },
-          ],
-        }
-      : item,
-  );
-  return saveAssignedCatalogToStorage(next);
-}
-
-export function resetAllAssignedServices(): JobDetails[] {
-  const freshCatalog = createInitialAssignedServicesCatalog();
-  saveAssignedCatalogToStorage(freshCatalog);
-  const defaultJob = createInitialPartnerRouteMockJob('BK-20418');
-  try {
-    window.localStorage.setItem(MOCK_PARTNER_ROUTE_STORAGE_KEY, JSON.stringify(defaultJob));
-  } catch {
-    /* ignore */
-  }
-  return freshCatalog;
-}
-
-export function resetMockPartnerJob(requestedId?: string): JobDetails {
-  const freshCatalog = createInitialAssignedServicesCatalog();
-  const cleanId = requestedId && requestedId.trim() ? requestedId.trim() : 'BK-20418';
-  const fresh = createInitialPartnerRouteMockJob(cleanId);
-  const updatedCatalog = freshCatalog.map((item) =>
-    item.id === fresh.id ? fresh : item,
-  );
-  saveAssignedCatalogToStorage(updatedCatalog);
-  return saveMockJobToStorage(fresh);
-}
-
-export async function fetchJob(id: string): Promise<JobDetails> {
-  return loadMockJobFromStorage(id || 'BK-20418');
-}
-
-/** Updates the booking status locally in localStorage and returns the updated job. */
-export async function updateBookingStatus(
-  bookingId: string,
-  status: JobStatus,
-): Promise<JobDetails> {
-  const current = loadMockJobFromStorage(bookingId);
-  const nowIso = new Date().toISOString();
-  const updated: JobDetails = {
-    ...current,
-    status,
-    actions: getActionsForStatus(status),
-    otpRequired: status === 'arrived' && !current.otpVerified,
-    history: [
-      ...current.history,
-      {
-        status,
-        at: nowIso,
-        actor: 'Partner',
-      },
-    ],
-  };
-  return saveMockJobToStorage(updated);
-}
-
-export async function verifyJobOtp(
-  bookingId: string,
-  otp: string,
-): Promise<{ verified: boolean; message?: string }> {
-  const cleaned = otp.trim();
-  if (cleaned !== DEMO_START_OTP && cleaned !== '1234') {
-    return {
-      verified: false,
-      message: `Invalid OTP code. Use demo OTP ${DEMO_START_OTP}.`,
-    };
-  }
-  const current = loadMockJobFromStorage(bookingId);
-  saveMockJobToStorage({
-    ...current,
-    otpVerified: true,
-    otpRequired: false,
+async function readHead(file: Blob, length: number): Promise<Uint8Array> {
+  const slice = file.slice(0, length);
+  if (typeof slice.arrayBuffer === 'function') return new Uint8Array(await slice.arrayBuffer());
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(slice);
   });
-  return { verified: true, message: 'Demo OTP verified locally.' };
 }
 
-export async function startJob(bookingId: string, otp: string): Promise<JobDetails> {
-  const current = loadMockJobFromStorage(bookingId);
-  const cleaned = otp.trim();
-  if (!current.otpVerified && cleaned !== DEMO_START_OTP && cleaned !== '1234') {
-    throw {
-      response: {
-        status: 400,
-        data: { message: `Please enter the valid demo OTP (${DEMO_START_OTP}) before starting.` },
-      },
-    };
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPG = [0xff, 0xd8, 0xff];
+const startsWith = (bytes: Uint8Array, magic: number[]): boolean => magic.every((b, i) => bytes[i] === b);
+
+/** The type is checked from the file's own bytes, never from its name or declared type. */
+async function assertStartPhoto(file: File): Promise<void> {
+  if (file.size > MAX_PHOTO_BYTES) {
+    throw demoError(413, 'PAYLOAD_TOO_LARGE', 'The photo is larger than 5 MB.');
+  }
+  const head = await readHead(file, 8);
+  if (!startsWith(head, PNG) && !startsWith(head, JPG)) {
+    throw demoError(422, 'INVALID_FILE', 'The photo must be a JPG or PNG image.');
+  }
+}
+
+/* ------------------------------------------------------------------ real server helpers */
+
+const unwrap = <T>(res: { data: { data: T } }): T => res.data.data;
+const hasToken = (): boolean => Boolean(tokenStore.get());
+
+/* ------------------------------------------------------------------ jobs */
+
+/** GET /partner/jobs/:id (demo ids come from the local store). */
+export async function fetchJob(id: string): Promise<JobDetails> {
+  if (useDemo(id)) return view(requireRoute(id));
+  return mapJob(unwrap(await api.get<{ data: ApiJob }>(`/partner/jobs/${id}`)));
+}
+
+/** The "Assigned Services" list. */
+export async function fetchAssignedServices(): Promise<JobDetails[]> {
+  if (USE_MOCKS || !hasToken()) return loadAssigned().map(view);
+  const res = await api.get<{ data: Array<Record<string, unknown>> }>('/partner/jobs');
+  return unwrap(res).map((item) => mapJobListItemToJobDetails(item));
+}
+
+/** POST /partner/jobs/:id/accept, then returns the accepted job. */
+export async function acceptAssignedService(id: string): Promise<JobDetails> {
+  if (useDemo(id)) {
+    const job = requireRoute(id);
+    if (job.status === 'assigned') pushHistory(job, 'confirmed');
+    job.startAttempts = 0;
+    saveRoute(job);
+    return view(job);
+  }
+  await api.post(`/partner/jobs/${id}/accept`);
+  return fetchJob(id);
+}
+
+/** POST /partner/jobs/:id/reject. Returns the refreshed list (the declined card moves to the Decline tab). */
+export async function declineAssignedService(id: string): Promise<JobDetails[]> {
+  if (useDemo(id)) {
+    const list = loadAssigned();
+    const index = list.findIndex((j) => j.id === id);
+    if (index < 0) throw demoError(404, 'NOT_FOUND', 'Job not found');
+    list[index] = { ...list[index], status: 'cancelled_by_partner', actions: [] };
+    saveAssigned(list);
+    return list.map(view);
+  }
+  await api.post(`/partner/jobs/${id}/reject`);
+  return fetchAssignedServices();
+}
+
+/** PATCH /bookings/:id/status. A partner can only step assigned -> en_route -> arrived. */
+export async function updateBookingStatus(id: string, status: JobStatus): Promise<JobDetails> {
+  if (useDemo(id)) {
+    const job = requireRoute(id);
+    const allowed =
+      (status === 'en_route' && (job.status === 'confirmed' || job.status === 'assigned')) ||
+      (status === 'arrived' && job.status === 'en_route');
+    if (!allowed) {
+      throw demoError(422, 'INVALID_STATE_TRANSITION', `A job that is "${job.status}" cannot move to "${status}".`);
+    }
+    pushHistory(job, status);
+    job.startAttempts = 0;
+    saveRoute(job);
+    return view(job);
+  }
+  return mapJob(unwrap(await api.patch<{ data: ApiJob }>(`/bookings/${id}/status`, { status })));
+}
+
+/**
+ * POST /partner/jobs/:id/verify-start: the customer's 4-digit code, and optionally a photo of the work area.
+ * This is the ONLY way to start a job: it checks the code and starts the job in one call.
+ * (There is no separate "verify code" route and PATCH /bookings/:id/status cannot move a job to in_progress.)
+ * Same rules in the demo: 400 bad code format, 422 wrong state / wrong code / bad file,
+ * 410 expired, 413 photo too big, 423 locked after 5 wrong codes, 409 already started.
+ */
+export async function verifyStart(id: string, otp: string, media?: File | File[] | null): Promise<JobDetails> {
+  if (!useDemo(id)) {
+    const files = Array.isArray(media) ? media : media ? [media] : [];
+    if (files.length > 0) {
+      const form = new FormData();
+      form.append('otp', otp);
+      files.forEach((file) => form.append('media', file));
+      const res = await api.post<{ data: ApiJob }>(`/partner/jobs/${id}/verify-start`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        // A video can take a while on a slow mobile network.
+        timeout: 120_000,
+      });
+      return mapJob(unwrap(res));
+    }
+    // No files: plain JSON. The server accepts both.
+    const res = await api.post<{ data: ApiJob }>(`/partner/jobs/${id}/verify-start`, { otp });
+    return mapJob(unwrap(res));
   }
 
-  const nowIso = new Date().toISOString();
-  const updated: JobDetails = {
-    ...current,
-    status: 'in_progress',
-    otpRequired: false,
-    otpVerified: true,
-    actions: [],
-    schedule: {
-      ...current.schedule,
-      startedAt:
-        current.schedule.startedAt ??
-        new Date(Date.now() - (1 * 3600 + 24 * 60 + 36) * 1000).toISOString(),
-    },
-    history: [
-      ...current.history,
-      {
-        status: 'in_progress',
-        at: nowIso,
-        actor: 'Partner',
-      },
-    ],
-  };
-  return saveMockJobToStorage(updated);
+  const job = requireRoute(id);
+  if (!/^\d{4}$/.test(otp)) throw demoError(400, 'VALIDATION_ERROR', 'The start code must be 4 digits.');
+  if (job.status === 'in_progress' || job.status === 'completed' || job.status === 'rated') {
+    throw demoError(409, 'ALREADY_STARTED', 'This job has already started.');
+  }
+  if (job.status !== 'arrived') {
+    throw demoError(422, 'INVALID_STATE_TRANSITION', 'You can only start a job after you have arrived.');
+  }
+
+  const state = startVerificationFor(job);
+  if (state?.locked) throw demoError(423, 'OTP_LOCKED', 'Starting is locked. Contact support to unlock it.');
+  if (state?.expired) throw demoError(410, 'OTP_EXPIRED', 'The start code has expired. Ask support for a new one.');
+
+  // A bad photo never uses up an attempt (demo mode checks the first photo only).
+  const demoPhoto = Array.isArray(media) ? media.find((f) => f.type.startsWith('image/')) : media;
+  if (demoPhoto) await assertStartPhoto(demoPhoto);
+
+  if (otp !== DEMO_START_OTP) {
+    job.startAttempts = (job.startAttempts ?? 0) + 1;
+    saveRoute(job);
+    const left = Math.max(0, START_OTP_MAX_ATTEMPTS - job.startAttempts);
+    if (left === 0) throw demoError(423, 'OTP_LOCKED', 'Starting is locked. Contact support to unlock it.');
+    throw demoError(422, 'INVALID_OTP', 'Wrong start code.', [{ field: 'attemptsRemaining', message: String(left) }]);
+  }
+
+  pushHistory(job, 'in_progress');
+  job.schedule = { ...job.schedule, startedAt: new Date().toISOString() };
+  job.otpVerified = true;
+  saveRoute(job);
+  return view(job);
 }
 
+/** POST /partner/jobs/:id/complete. */
+export async function completeJob(id: string): Promise<JobDetails> {
+  if (useDemo(id)) {
+    const job = requireRoute(id);
+    if (job.status !== 'in_progress') {
+      throw demoError(422, 'INVALID_STATE_TRANSITION', 'Start the job before completing it.');
+    }
+    pushHistory(job, 'completed');
+    job.schedule = { ...job.schedule, completedAt: new Date().toISOString() };
+    saveRoute(job);
+    return view(job);
+  }
+  return mapJob(unwrap(await api.post<{ data: ApiJob }>(`/partner/jobs/${id}/complete`)));
+}
+
+/* ------------------------------------------------------------------ checklist, extras, payment, SOS */
+
+/** Saves one tick. Returns the full checklist as the server now has it (or undefined if it did not send one). */
 export async function persistChecklistItem(
-  bookingId: string,
+  jobId: string,
   itemId: string,
   done: boolean,
-): Promise<{ id: string; label: string; done: boolean }[]> {
-  const current = loadMockJobFromStorage(bookingId);
-  const nextChecklist = current.checklist.map((item) =>
-    item.id === itemId ? { ...item, done } : item,
-  );
-  saveMockJobToStorage({
-    ...current,
-    checklist: nextChecklist,
-  });
-  return nextChecklist;
+): Promise<JobChecklistItem[] | undefined> {
+  if (useDemo(jobId)) {
+    const job = requireRoute(jobId);
+    job.checklist = job.checklist.map((c) => (c.id === itemId ? { ...c, done } : c));
+    saveRoute(job);
+    return job.checklist;
+  }
+  const res = await api.patch<{ data?: { checklist?: JobChecklistItem[] } }>(`/partner/jobs/${jobId}/checklist/${itemId}`, { done });
+  return res.data?.data?.checklist;
 }
 
-export async function completeJob(bookingId: string): Promise<JobDetails> {
-  const current = loadMockJobFromStorage(bookingId);
-  const nowIso = new Date().toISOString();
-  const updated: JobDetails = {
-    ...current,
-    status: 'completed',
-    actions: [],
-    otpRequired: false,
-    schedule: {
-      ...current.schedule,
-      completedAt: nowIso,
-    },
-    history: [
-      ...current.history,
-      {
-        status: 'completed',
-        at: nowIso,
-        actor: 'Partner',
-      },
-    ],
-  };
-  return saveMockJobToStorage(updated);
+export interface AddJobItemInput {
+  title: string;
+  amount: number;
+  reason?: string;
 }
 
+/** Asks for an extra charge / material on the job. */
+export async function addJobItem(bookingId: string, input: AddJobItemInput): Promise<void> {
+  if (useDemo(bookingId)) {
+    const job = requireRoute(bookingId);
+    job.addOns = [...job.addOns, { id: `custom-${Date.now()}`, name: input.title, quantity: 1, amount: input.amount }];
+    job.checklist = [...job.checklist, { id: `chk-custom-${Date.now()}`, label: `${input.title} (add-on)`, done: false }];
+    saveRoute(job);
+    return;
+  }
+  await api.post(`/partner/jobs/${bookingId}/extra-charges`, { ...input, quantity: 1 });
+}
+
+/** Partner confirms the customer paid, in cash or by UPI. */
+export async function collectPayment(jobId: string, method: 'cash' | 'upi'): Promise<JobDetails> {
+  if (useDemo(jobId)) {
+    const job = requireRoute(jobId);
+    job.payment = { ...job.payment, status: 'PAID', phase: 'paid', method, paidAt: new Date().toISOString() };
+    saveRoute(job);
+    return view(job);
+  }
+  await api.post(`/partner/jobs/${jobId}/collect-payment`, { method });
+  return fetchJob(jobId);
+}
+
+/** Raises the SOS alert. The booking is only sent when it is a real one (see sendSos). */
 export async function triggerSos(
-  bookingId: string,
-  _coordinates?: { lat: number; lng: number } | null,
-): Promise<{ success: boolean; message: string }> {
-  const current = loadMockJobFromStorage(bookingId);
-  saveMockJobToStorage({
-    ...current,
-    sosTriggeredAt: new Date().toISOString(),
-  });
-  return {
-    success: true,
-    message: 'SOS alert sent (Demo Mode)',
-  };
-}
-
-export async function addJobItem(
-  bookingId: string,
-  item: { title: string; amount: number; reason?: string },
+  bookingId?: string | null,
+  coordinates?: { lat: number; lng: number } | null,
 ): Promise<void> {
-  const current = loadMockJobFromStorage(bookingId);
-  const customId = `custom-${Date.now()}`;
-  const nextAddOns = [
-    ...current.addOns,
-    {
-      id: customId,
-      name: item.title,
-      quantity: 1,
-      amount: item.amount,
-    },
-  ];
-  const nextChecklist = [
-    ...current.checklist,
-    {
-      id: `chk-${customId}`,
-      label: `${item.title} (add-on)`,
-      done: false,
-    },
-  ];
-  saveMockJobToStorage({
-    ...current,
-    addOns: nextAddOns,
-    checklist: nextChecklist,
-  });
-}
-
-export function getHttpStatus(err: unknown): number | null {
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const response = (err as { response?: { status?: unknown } }).response;
-    if (typeof response?.status === 'number') return response.status;
-  }
-  return null;
-}
-
-export function getErrorMessage(err: unknown, fallback: string): string {
-  if (typeof err === 'object' && err !== null && 'response' in err) {
-    const response = (err as { response?: { data?: { message?: unknown } } }).response;
-    const message = response?.data?.message;
-    if (typeof message === 'string' && message.length > 0) return message;
-  }
-  return fallback;
+  await sendSos({ bookingId, location: coordinates ?? null });
 }

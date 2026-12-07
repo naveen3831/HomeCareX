@@ -367,7 +367,8 @@ describe("Profile pages", () => {
     okProfile();
     wrapAt("/customer/profile/edit");
     expect(await screen.findByLabelText(/full name/i)).toHaveValue("Asha");
-    expect(screen.getAllByRole("link", { name: /back to profile/i }).length).toBeGreaterThan(0);
+    // The back arrow and page name live in the customer top bar; the page itself keeps a real heading.
+    expect(screen.getByRole("heading", { level: 1, name: /edit profile/i })).toBeInTheDocument();
   });
 
   it("Notification page loads preferences, and the password page shows its form", async () => {
@@ -469,6 +470,21 @@ describe("Profile pages", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByLabelText(/^current password/i)).toBeInTheDocument();
+  });
+
+  it("renders Logout button before Delete account button on mobile profile", async () => {
+    homeData();
+    okProfile();
+    wrapAt("/customer/profile");
+
+    const logoutSection = await screen.findByRole("region", { name: "Sign out" });
+    const deleteSection = screen.getByRole("region", { name: "Delete account" });
+
+    expect(logoutSection).toBeInTheDocument();
+    expect(deleteSection).toBeInTheDocument();
+
+    // Verify DOM order: logoutSection comes before deleteSection
+    expect(logoutSection.compareDocumentPosition(deleteSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 

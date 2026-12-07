@@ -1,54 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import {
-  ArrowLeft,
-  Clock,
-  Home,
-  MapPin,
-  Radio,
-  Route,
-  User,
-} from "lucide-react";
+import { LifeBuoy, MapPin, MessageCircle, Navigation as NavigationIcon, X } from "lucide-react";
 import ChatPanel from "@/components/ChatPanel";
 import LiveMap from "@/components/partner/LiveMap";
 import MaskedCallButton from "@/components/MaskedCallButton";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import {
-  getErrorMessage,
-  getHttpStatus,
-  updateBookingStatus,
-} from "../JobDetails/jobDetails.api";
+import { getErrorMessage, getHttpStatus, updateBookingStatus } from "../JobDetails/jobDetails.api";
 import type { ApiJob } from "../JobDetails/jobDetails.types";
-import { STATUS_LABEL } from "../JobDetails/jobStatus";
 import { useLocationSharing } from "../LocationSharing/useLocationSharing";
-import {
-  distanceKm,
-  estimateEtaMinutes,
-  formatDistance,
-  formatEta,
-  mapsDirectionsUrl,
-} from "./geo";
+import JobStepPanel from "./components/JobStepPanel";
 import { isBookingId } from "./bookingId";
+import { distanceKm, mapsDirectionsUrl } from "./geo";
 import { fetchNavigationJob } from "./navigation.api";
 import { useLocalPosition } from "./useLocalPosition";
 import "./navigation.css";
-
-const whenText = (iso?: string) =>
-  iso
-    ? new Date(iso).toLocaleString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        timeZone: "Asia/Kolkata",
-      })
-    : null;
+import "./navigationApp.css";
 
 function DemoJobNotice() {
   const go = useNavigate();
@@ -101,8 +72,44 @@ const CALL_STATUSES = new Set([
   "arrived",
   "in_progress",
 ]);
+const ARRIVAL_RADIUS_M = 150;
+
+/* ============ TESTING ONLY ============
+ * true  = pretend the partner is standing at the customer's location (map pin + Arrived check).
+ * Set to false (or delete the 3 lines marked TEST) after testing. */
+const TEST_MOVE_TO_CUSTOMER = true;
+/* ====================================== */
 
 type LoadState = "loading" | "ready" | "notfound" | "error";
+
+/** Headline + one helpful line for the panel, per job status (what the partner should do now). */
+function stepInfo(status: string): { title: string; sub: string } {
+  switch (status) {
+    case "en_route":
+      return {
+        title: "Heading to the customer",
+        sub: "The customer can follow you live on their phone.",
+      };
+    case "arrived":
+      return {
+        title: "You have arrived",
+        sub: "Ask the customer for the start code, then take a start photo.",
+      };
+    case "in_progress":
+      return {
+        title: "Job in progress",
+        sub: "Finish the work, then complete the job below.",
+      };
+    case "completed":
+    case "rated":
+      return { title: "Job completed", sub: "Collect the payment to wrap up." };
+    default:
+      return {
+        title: "Ready to head out",
+        sub: "Tap the button below when you leave so the customer can follow you live.",
+      };
+  }
+}
 
 function NavigationContent({ id }: { id: string }) {
   const online = useOnlineStatus();
@@ -113,14 +120,13 @@ function NavigationContent({ id }: { id: string }) {
   const [state, setState] = useState<LoadState>("loading");
   const [message, setMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // ?panel=chat / ?panel=call come from the buttons on the Job Requests card.
   const [params] = useSearchParams();
-  const chatRef = useRef<HTMLElement>(null);
-  const actionsRef = useRef<HTMLElement>(null);
   const panel = params.get("panel");
+  const [chatOpen, setChatOpen] = useState(false);
 
   // Step 1: booking id, status and customer address.
   useEffect(() => {
@@ -145,20 +151,63 @@ function NavigationContent({ id }: { id: string }) {
     };
   }, [id, reloadKey]);
 
-  // Scroll to the chat or the quick actions when opened from a job card.
+  // Keep the job fresh without a reload: re-read it every 10 s (only while the tab is visible and
+  // the job is not finished) and when the tab comes back to the front. Statuses and the start
+  // verification state (attempts, lock) change on the server, e.g. when support unlocks a job.
+  const doneStatus = job?.status === "completed" || job?.status === "rated";
   useEffect(() => {
-    if (state !== "ready" || sharing.load === "loading") return;
-    if (panel === "chat") {
-      chatRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      chatRef.current?.querySelector<HTMLElement>("textarea, input")?.focus();
-    } else if (panel === "call") {
-      // Scroll only. A URL parameter must never start a call by itself.
-      actionsRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+    if (state !== "ready" || doneStatus) return undefined;
+    const refresh = () => {
+      if (document.visibilityState === "hidden" || !navigator.onLine) return;
+      fetchNavigationJob(id)
+        .then((j) => setJob(j))
+        .catch(() => undefined);
+    };
+    const timer = window.setInterval(refresh, 10_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [id, state, doneStatus]);
+
+  // Location tracking starts by itself: no button needed. Live sharing once the job is on the
+  // way (the server only accepts it then); before that the position is read for the map only.
+  const jobStatus = job?.status;
+  const sharingReady = sharing.load === "ready";
+  const startSharing = sharing.start;
+  const startLocal = local.start;
+  useEffect(() => {
+    if (state !== "ready" || !sharingReady || !jobStatus) return;
+    if (jobStatus === "completed" || jobStatus === "rated") return;
+    if (SHARING_STATUSES.has(jobStatus)) startSharing();
+    else startLocal();
+  }, [state, sharingReady, jobStatus, startSharing, startLocal]);
+
+  // ?panel=chat (from a job card) opens the chat straight away.
+  // A URL parameter must never start a call by itself, so ?panel=call does nothing.
+  useEffect(() => {
+    if (state === "ready" && sharing.load !== "loading" && panel === "chat") {
+      setChatOpen(true);
     }
   }, [state, sharing.load, panel]);
+
+  // While the chat sheet is open: Esc closes it and the page behind does not scroll.
+  useEffect(() => {
+    if (!chatOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setChatOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [chatOpen]);
 
   if (
     state === "loading" ||
@@ -215,7 +264,9 @@ function NavigationContent({ id }: { id: string }) {
   }
 
   const customer = job.location.coordinates;
-  const partner = sharing.coords ?? local.coords;
+  const realPartner = sharing.coords ?? local.coords;
+  // TEST: move the partner to the customer location (remove after testing)
+  const partner = TEST_MOVE_TO_CUSTOMER && customer ? customer : realPartner;
   const addressText = [
     job.location.line1,
     job.location.area,
@@ -224,45 +275,52 @@ function NavigationContent({ id }: { id: string }) {
   ]
     .filter(Boolean)
     .join(", ");
+  const finished = job.status === "completed" || job.status === "rated";
   const canShare = SHARING_STATUSES.has(job.status);
   const canCall = CALL_STATUSES.has(job.status);
-  const km = customer && partner ? distanceKm(partner, customer) : null;
-  const travelling = job.status === "assigned" || job.status === "en_route";
   const geoProblem = sharing.geoProblem ?? (local.error ? "unavailable" : null);
+  const mapSummary = customer
+    ? "Your location and the customer location"
+    : "Customer location unavailable";
 
-  const mapSummary =
-    km !== null
-      ? `${formatDistance(km)} from you to the customer`
-      : customer
-        ? "Customer location shown"
-        : "Customer location unavailable";
-
-  // Optional fields: shown only if the backend returns them.
-  const extras = job as ApiJob & {
-    service?: { name?: string };
-    scheduledAt?: string;
-    slot?: string | null;
-    partnerEarning?: number;
-  };
-  const serviceName = extras.service?.name;
-  const scheduled = whenText(extras.scheduledAt);
-
-  // Step 2: open turn-by-turn directions and start tracking.
+  // Opens Google Maps directions to the customer. No start point is passed, so Maps
+  // starts from the partner's present location. Also starts live location sharing.
   const startNavigation = () => {
     if (canShare) sharing.start();
     else local.start();
     window.open(
-      mapsDirectionsUrl(customer, addressText),
+      mapsDirectionsUrl(customer ?? null, addressText),
       "_blank",
       "noopener,noreferrer",
     );
   };
 
   const runAction = async (status: string) => {
-    setBusyAction(status);
     setActionError(null);
+
+    // "Arrived" only works when the partner is really at the customer's location.
+    if (status === "arrived" && customer) {
+      if (!partner) {
+        setActionError(
+          "Could not read your location yet. Turn on location and try again in a moment.",
+        );
+        return;
+      }
+      const metres = distanceKm(partner, customer) * 1000;
+      if (metres > ARRIVAL_RADIUS_M) {
+        setActionError(
+          "You are not at the customer's location. Please reach the customer location and try again.",
+        );
+        return;
+      }
+    }
+
+    setBusyAction(status);
     try {
-      await updateBookingStatus(id, status as any);
+      await updateBookingStatus(
+        id,
+        status as Parameters<typeof updateBookingStatus>[1],
+      );
       if (status === "en_route") sharing.start(); // leaving for the job: the customer can now follow live
       setReloadKey((k) => k + 1);
     } catch (err) {
@@ -272,8 +330,19 @@ function NavigationContent({ id }: { id: string }) {
     }
   };
 
+  const step = stepInfo(job.status);
+  const initials =
+    job.customer.name
+      .replace(/[^A-Za-z ]/g, "")
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join("")
+      .toUpperCase() || "C";
+
   return (
-    <div className="nav-page nav-page-wide">
+    <div className="nav-page nv-page nv-app">
       <h2 className="nav-sr">Navigation</h2>
 
       {!online && (
@@ -282,98 +351,67 @@ function NavigationContent({ id }: { id: string }) {
         </p>
       )}
 
-      <Link className="nav-back" to="/partner/jobs">
-        <ArrowLeft size={14} aria-hidden="true" /> Back to My Jobs
-      </Link>
+      <div className={`nv-layout${finished ? " nv-layout-single" : ""}`}>
+        {!finished && (
+          <section className="nv-map" aria-label="Map">
+            <LiveMap customer={customer} partner={partner} summary={mapSummary} />
+          </section>
+        )}
 
-      {/* Summary */}
-      <section className="nav-card nav-summary" aria-label="Booking summary">
-        <div>
-          <span className="nav-icon-box" aria-hidden="true">
-            <Home size={22} />
-          </span>
-          <div>
-            <div className="nav-row">
-              <p className="nav-strong">
-                Booking #{id.slice(-8).toUpperCase()}
-              </p>
-              <span className="nav-badge" role="status">
-                {STATUS_LABEL[job.status]}
+        <section className="nv-panel" aria-label="Job actions">
+          <span className="nv-grabber" aria-hidden="true" />
+
+          <header className="nv-status">
+            <div className="nv-status-text">
+              <h3 className="nv-status-title">{step.title}</h3>
+              <p className="nv-status-sub">{step.sub}</p>
+            </div>
+            <span className="nv-code" title="Booking ID">
+              #{job.id.slice(-6).toUpperCase()}
+            </span>
+          </header>
+
+          <div className="nv-trip">
+            <span className="nv-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            <div className="nv-trip-body">
+              <strong className="nv-trip-name">{job.customer.name}</strong>
+              <span className="nv-trip-service">{job.service.name}</span>
+              <span className="nv-trip-addr">
+                <MapPin size={14} aria-hidden="true" />
+                <span>{addressText}</span>
               </span>
             </div>
-            {serviceName && <p className="nav-strong">{serviceName}</p>}
-            {scheduled && (
-              <p className="nav-muted">
-                Scheduled · {scheduled}
-                {extras.slot ? ` · ${extras.slot}` : ""}
-              </p>
-            )}
           </div>
-        </div>
-        <div>
-          <span className="nav-icon-circle" aria-hidden="true">
-            <User size={20} />
-          </span>
-          <div>
-            <p className="nav-strong">{job.customer.name}</p>
-            <p className="nav-muted">Customer</p>
-          </div>
-        </div>
-        <div className="nav-summary-addr">
-          <MapPin size={18} aria-hidden="true" />
-          <div>
-            <p className="nav-strong">Service Address</p>
-            <p className="nav-muted">{addressText}</p>
-          </div>
-        </div>
-      </section>
 
-      <div className="nav-grid">
-        {/* Map + stats + alerts */}
-        <div className="nav-mapblock">
-          <LiveMap customer={customer} partner={partner} summary={mapSummary} />
+          <div className="nv-tiles">
+            <div className="nv-call">
+              <MaskedCallButton bookingId={id} disabled={!canCall} />
+            </div>
+            <button
+              type="button"
+              className="nv-tile nv-tile-chat"
+              onClick={() => setChatOpen(true)}
+            >
+              <MessageCircle size={20} aria-hidden="true" />
+              <span>Chat</span>
+            </button>
+            <Link className="nv-tile nv-tile-help" to="/partner/help">
+              <LifeBuoy size={20} aria-hidden="true" />
+              <span>Help</span>
+            </Link>
+          </div>
 
           {!customer && (
             <p className="nav-note" role="status">
-              This booking has no map pin, so distance and ETA are unavailable.
-              Start Navigation will search the address instead.
+              This booking has no map pin. Navigation will search the address instead.
             </p>
           )}
-
-          <dl className="nav-stats">
-            <div className="nav-stat">
-              <Route size={20} aria-hidden="true" />
-              <dt>Distance</dt>
-              <dd>{km !== null ? `~${formatDistance(km)}` : "—"}</dd>
-            </div>
-            <div className="nav-stat">
-              <Clock size={20} aria-hidden="true" />
-              <dt>ETA</dt>
-              <dd>
-                {km !== null && travelling
-                  ? `~${formatEta(estimateEtaMinutes(km))}`
-                  : km !== null
-                    ? "At location"
-                    : "—"}
-              </dd>
-            </div>
-            <div className="nav-stat">
-              <Radio size={20} aria-hidden="true" />
-              <dt>Location Sharing</dt>
-              <dd>
-                {sharing.sharing ? "Active" : partner ? "Only you" : "Off"}
-              </dd>
-            </div>
-          </dl>
-          <p className="nav-hint">
-            Distance is straight-line and ETA assumes city driving, so treat
-            both as estimates. Your maps app has live traffic.
-          </p>
-
           {geoProblem === "denied" && (
             <p className="nav-alert" role="alert">
               Location permission is blocked. Allow it in your browser settings,
-              then tap Start Navigation again.
+              then reload this page.
             </p>
           )}
           {geoProblem === "unsupported" && (
@@ -401,96 +439,76 @@ function NavigationContent({ id }: { id: string }) {
               {actionError}
             </p>
           )}
-        </div>
 
-        {/* Quick actions */}
-        <section
-          className="nav-card nav-actions-card"
-          ref={actionsRef}
-          aria-label="Quick actions"
-        >
-          <h3 className="nav-card-title">Quick Actions</h3>
-          <button
-            type="button"
-            className="nav-btn nav-btn-primary nav-btn-block"
-            onClick={startNavigation}
-          >
-            Start Navigation
-          </button>
-          {job.actions.map((a) => (
-            <button
-              key={a.status}
-              type="button"
-              className="nav-btn nav-btn-block"
-              onClick={() => void runAction(a.status)}
-              disabled={busyAction !== null}
-            >
-              {busyAction === a.status ? "Updating…" : a.label}
-            </button>
-          ))}
-          <div className="nav-split">
-            <div className="nav-call">
-              <MaskedCallButton bookingId={id} disabled={!canCall} />
-            </div>
-            <Link className="nav-btn" to={`/partner/jobs/${id}/location`}>
-              <MapPin size={16} aria-hidden="true" />
-              &nbsp;Location Sharing
-            </Link>
-          </div>
-          {sharing.sharing && (
-            <button
-              type="button"
-              className="nav-btn nav-btn-danger nav-btn-block"
-              onClick={() => void sharing.stop()}
-              disabled={sharing.stopping}
-            >
-              {sharing.stopping ? "Stopping…" : "Stop sharing"}
-            </button>
-          )}
+          {/* Primary status buttons the server allows right now (On the way / I have arrived) */}
+          {!finished &&
+            job.actions.map((a) => (
+              <button
+                key={a.status}
+                type="button"
+                className="nv-step"
+                onClick={() => void runAction(a.status)}
+                disabled={busyAction !== null || !online}
+                aria-busy={busyAction === a.status}
+              >
+                {busyAction === a.status ? "Please wait…" : a.label}
+              </button>
+            ))}
+
           {!canShare && job.status === "assigned" && (
             <p className="nav-hint">
               Tap “
-              {job.actions.find((a) => a.status === "en_route")?.label ??
-                "On the way"}
+              {job.actions.find((a) => a.status === "en_route")?.label ?? "On the way"}
               ” when you leave so the customer can follow you live.
             </p>
           )}
-        </section>
 
-        {/* Service details (collapsible) */}
-        <details className="nav-card nav-details" open>
-          <summary>Service Details</summary>
-          <dl className="nav-kv">
-            <div>
-              <dt>Service</dt>
-              <dd>{serviceName ?? "—"}</dd>
-            </div>
-            {scheduled && (
-              <div>
-                <dt>Scheduled</dt>
-                <dd>{scheduled}</dd>
-              </div>
-            )}
-            {extras.slot && (
-              <div>
-                <dt>Slot</dt>
-                <dd>{extras.slot}</dd>
-              </div>
-            )}
-            {typeof extras.partnerEarning === "number" && (
-              <div>
-                <dt>Your earning</dt>
-                <dd>₹{extras.partnerEarning.toLocaleString("en-IN")}</dd>
-              </div>
-            )}
-          </dl>
-        </details>
+          {/* Google Maps directions */}
+          {!finished && (
+            <button type="button" className="nv-go" onClick={startNavigation}>
+              <NavigationIcon size={18} aria-hidden="true" /> Open in Google Maps
+            </button>
+          )}
 
-        {/* Chat */}
-        <section className="nav-chat" ref={chatRef} aria-label="Customer chat">
-          <ChatPanel bookingId={id} viewerRole="partner" />
+          {/* Arrived: start code + photo. In progress: complete. Completed: payment. */}
+          <JobStepPanel
+            job={job}
+            online={online}
+            onChanged={() => setReloadKey((k) => k + 1)}
+          />
         </section>
       </div>
+
+      {chatOpen && (
+        <div
+          className="nv-overlay"
+          role="presentation"
+          onClick={() => setChatOpen(false)}
+        >
+          <div
+            className="nv-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chat with customer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="nv-sheet-bar">
+              <strong>Chat</strong>
+              <button
+                type="button"
+                className="nv-sheet-close"
+                onClick={() => setChatOpen(false)}
+                aria-label="Close chat"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="nv-sheet-body">
+              <ChatPanel bookingId={id} viewerRole="partner" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

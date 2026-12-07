@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
+import { PageSearch } from '@/components/admin/PageSearch';
 import { PageHeader } from '@/components/admin/PageHeader';
 import { StatusBadge } from '@/components/admin/StatusBadge';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
 import { useUIStore } from '@/store/useUIStore';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { TablePagination, usePagination } from '@/components/tables';
 import { adminApi, type Designation, type PartnerMember } from '../Services/adminApi'
 import type { ApiError } from '@/lib/http';
 import { PartnerFormModal } from './PartnerFormModal';
@@ -19,6 +21,30 @@ const NOTICE_CLASS = {
   warning: 'border-amber-200 bg-amber-50 text-amber-800',
 } as const;
 
+type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'brand' | 'neutral';
+
+/** Real partner state: blocked / KYC progress / active. Falls back to the account status if the API sends no kycStatus. */
+function partnerBadge(p: PartnerMember): { label: string; tone: BadgeTone } {
+  if (p.status === 'blocked') return { label: 'Blocked', tone: 'danger' };
+  if (p.status === 'invited') return { label: 'Invited', tone: 'info' };
+  switch (p.kycStatus) {
+    case undefined:
+    case 'approved':
+      return { label: 'Active', tone: 'success' };
+    case 'rejected':
+      return { label: 'KYC Rejected', tone: 'danger' };
+    case 'suspended':
+      return { label: 'Suspended', tone: 'danger' };
+    default: // not_started, submitted, in_review
+      return { label: 'Pending KYC', tone: 'warning' };
+  }
+}
+
+const PartnerStatus: React.FC<{ partner: PartnerMember }> = ({ partner }) => {
+  const { label, tone } = partnerBadge(partner);
+  return <StatusBadge status={label} tone={tone} />;
+};
+
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
 
@@ -27,13 +53,16 @@ export const AdminManagePartnersPage: React.FC = () => {
   const [partners, setPartners] = useState<PartnerMember[]>([]);
   // Search text comes from the search bar below the header
   const search = useUIStore((state) => state.pageSearch);
+  const setPageSearch = useUIStore((state) => state.setPageSearch);
+  useEffect(() => { setPageSearch(''); }, [setPageSearch]);
   const visiblePartners = useMemo(() => {
     const needle = search.trim().toLowerCase();
     if (!needle) return partners;
     return partners.filter((p) =>
-      [p.name, p.designation, p.email, p.phone].some((v) => (v ?? '').toLowerCase().includes(needle)),
+      [p.name, p.designation, p.displayDesignation, p.email, p.phone].some((v) => (v ?? '').toLowerCase().includes(needle)),
     );
   }, [partners, search]);
+  const pager = usePagination(visiblePartners, { resetKey: search });
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -45,19 +74,14 @@ export const AdminManagePartnersPage: React.FC = () => {
 
   const [toRemove, setToRemove] = useState<PartnerMember | null>(null);
   const [removing, setRemoving] = useState(false);
-
-  const loadAll = useCallback(async () => {
-    try {
-      const [p, d] = await Promise.all([adminApi.listPartners(), adminApi.listDesignations()]);
-      setPartners(p);
-      setDesignations(d);
-      setLoadError('');
-    } catch (e) {
-      setLoadError((e as ApiError).message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+const loadAll = useCallback(async () => {
+  const [p, d] = await Promise.allSettled([adminApi.listPartners(), adminApi.listDesignations()]);
+  if (p.status === 'fulfilled') setPartners(p.value);
+  if (d.status === 'fulfilled') setDesignations(d.value);
+  const failed = p.status === 'rejected' ? p.reason : d.status === 'rejected' ? d.reason : null;
+  setLoadError(failed ? ((failed as ApiError).message ?? 'Could not load partners.') : '');
+  setLoading(false);
+}, []);
 
   useEffect(() => {
     void loadAll();
@@ -105,6 +129,8 @@ export const AdminManagePartnersPage: React.FC = () => {
         }
       />
 
+      <PageSearch placeholder="Search name, designation, email or phone…" />
+
       {notice && (
         <div role="status" className={`mb-4 rounded-lg border px-3 py-2 text-sm ${NOTICE_CLASS[notice.tone]}`}>
           {notice.text}
@@ -128,16 +154,17 @@ export const AdminManagePartnersPage: React.FC = () => {
               : 'No partners match your search.'}
           </div>
         ) : (
+          <>
           <ul className="mp-list" aria-label="Partners">
-            {visiblePartners.map((s) => (
+            {pager.pageItems.map((s) => (
               <li key={s.id} className="mp-card">
                 <div className="mp-card__head">
                   <span className="mp-avatar" aria-hidden>{initials(s.name)}</span>
                   <div className="mp-card__who">
                     <span className="mp-card__name">{s.name}</span>
-                    <span className="mp-card__role">{s.designation ?? 'No designation'}</span>
+                    <span className="mp-card__role">{s.designation?.trim() || s.displayDesignation || 'No designation'}</span>
                   </div>
-                  <StatusBadge status={s.status} />
+                  <PartnerStatus partner={s} />
                 </div>
                 <dl className="mp-info">
                   <div><dt>Email</dt><dd>{s.email}</dd></div>
@@ -155,6 +182,8 @@ export const AdminManagePartnersPage: React.FC = () => {
               </li>
             ))}
           </ul>
+          <TablePagination {...pager} onPageChange={pager.setPage} onPageSizeChange={pager.setPageSize} label="partners" />
+          </>
         )
       ) : (
       <div className="hcx-table-card">
@@ -182,16 +211,15 @@ export const AdminManagePartnersPage: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  visiblePartners.map((s) => (
+                  pager.pageItems.map((s) => (
                     <tr key={s.id}>
                       <td>{s.name}</td>
-                      <td>{s.designation ?? '—'}</td>
+                      <td>{s.designation?.trim() || s.displayDesignation || '—'}</td>
                       <td>{s.email}</td>
                       <td>{s.phone ?? '—'}</td>
                       <td style={{ textTransform: 'capitalize' }}>{s.gender ?? '—'}</td>
                       <td>
                         <div className="flex items-center gap-2">
-                          <StatusBadge status={s.status} />
                           <button type="button" className="hcx-btn hcx-btn--ghost" style={{ minHeight: 30, padding: '4px 8px' }} onClick={() => openEdit(s)} aria-label={`Edit ${s.name}`} title="Edit">
                             <Pencil size={15} />
                           </button>
@@ -213,6 +241,9 @@ export const AdminManagePartnersPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          {!loading && (
+            <TablePagination {...pager} onPageChange={pager.setPage} onPageSizeChange={pager.setPageSize} label="partners" />
+          )}
         </div>
       )}
 

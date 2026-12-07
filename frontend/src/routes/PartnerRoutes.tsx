@@ -13,6 +13,7 @@ import PartnerServiceAreaPage from "../pages/partner/ServiceArea";
 import PartnerBlackoutDatesPage from "../pages/partner/BlackoutDates";
 import PartnerSchedulePage from "../pages/partner/Schedule";
 import PartnerEarningsPage from "../pages/partner/Earnings";
+import PartnerEarningDetailPage from "../pages/partner/Earnings/EarningDetail";
 import PartnerIncentivesPage from "../pages/partner/Incentives";
 import PartnerPayoutsPage from "../pages/partner/Payouts";
 import PartnerWalletPage from "../pages/partner/Wallet";
@@ -20,6 +21,7 @@ import PartnerTransactionsPage from "../pages/partner/Transactions";
 import PartnerLocationSharingPage from "../pages/partner/LocationSharing";
 import PartnerNavigationPage from "../pages/partner/Navigation";
 import PartnerJobDetailsPage from "../pages/partner/JobDetails/JobDetails.index";
+import PartnerActiveJobPage from "../pages/partner/ActiveJob";
 import SupportTicketPage from "../pages/partner/SupportTicket/SupportTicketPage";
 import HelpPage from "../pages/partner/Help/HelpPage";
 import PartnerSupportPage from "../pages/partner/Support";
@@ -32,6 +34,11 @@ import "../styles/calm-overrides.css";
 import "../styles/mobile-plain.css";
 import SettingsHome from "../pages/partner/Settings/SettingsHome";
 import LoginHistoryPage from "../pages/partner/Settings/LoginHistoryPage";
+import PartnerSafetyPage from "../pages/partner/Safety";
+import PartnerDocumentsPage from "../pages/partner/Documents";
+import PartnerPreferencesPage from "../pages/partner/Preferences";
+import PartnerOnboardingPage from "../pages/partner/Onboarding";
+import OnboardingGate from "../pages/partner/Onboarding/OnboardingGate";
 
 // Placeholder for pages that have not been implemented yet.
 const Placeholder = ({ title }: { title: string }) => (
@@ -86,6 +93,8 @@ const REAL_ROUTE_PATHS = new Set([
   "reviews",
   "earnings/payouts",
   "profile",
+  "profile/documents",
+  "profile/preferences",
   "work/requests",
   "work",
   "services",
@@ -99,7 +108,9 @@ const REAL_ROUTE_PATHS = new Set([
 export default function PartnerRoutes() {
   return (
     <Routes>
-      <Route element={<PartnerLayout />}>
+      {/* Full-screen demo: outside the gated layout so the gate cannot redirect it to itself. */}
+      <Route path="onboarding" element={<PartnerOnboardingPage />} />
+      <Route element={<OnboardingGate><PartnerLayout /></OnboardingGate>}>
         {/* =====================================================
             Partner Dashboard
         ===================================================== */}
@@ -109,7 +120,10 @@ export default function PartnerRoutes() {
             Partner Profile
         ===================================================== */}
         <Route path="profile" element={<ProfileMenu />} />
+        <Route path="profile/documents" element={<PartnerDocumentsPage />} />
+        <Route path="profile/preferences" element={<PartnerPreferencesPage />} />
         <Route path="security" element={<AccountSecurityPage />} />
+        <Route path="account/security" element={<AccountSecurityPage />} />
 
         {/* =====================================================
             Availability
@@ -139,6 +153,7 @@ export default function PartnerRoutes() {
             Earnings
         ===================================================== */}
         <Route path="earnings" element={<PartnerEarningsPage />} />
+        <Route path="earnings/:earningId" element={<PartnerEarningDetailPage />} />
 
         <Route path="incentives" element={<PartnerIncentivesPage />} />
 
@@ -179,6 +194,8 @@ export default function PartnerRoutes() {
         <Route path="performance/reviews" element={<PartnerReviewsPage />} />
         <Route path="support/:id" element={<SupportTicketPage />} />
         <Route path="help" element={<HelpPage />} />
+        <Route path="safety" element={<PartnerSafetyPage />} />
+     <Route path="support/safety" element={<PartnerSafetyPage />} />
         <Route path="settings" element={<SettingsHome />} />
         <Route path="settings/security/password" element={<ChangePasswordPage />} />
         <Route path="settings/security/sessions" element={<ActiveSessionsPage />} />
@@ -208,7 +225,8 @@ export default function PartnerRoutes() {
           path="jobs/:id/location"
           element={<PartnerLocationSharingPage />}
         />
-
+<Route path="jobs/:id" element={<PartnerJobDetailsPage />} />
+<Route path="jobs/:id/active" element={<PartnerActiveJobPage />} />
         {/* =====================================================
             Catch-all Route
         ===================================================== */}

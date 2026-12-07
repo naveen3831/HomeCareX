@@ -11,24 +11,63 @@ import { usePermissions } from "@/hooks/usePermissions";
 
 import DocumentViewer from "../../../components/DocumentViewer";
 import KycChecklist from "../../../components/KycChecklist";
+import TrainingApprovalCard from "./TrainingApprovalCard";
 
-import {
+import type {
   PartnerDetails as PartnerDetailsType,
-} from "../../../mocks/partnerDetails";
+  PartnerDocument,
+} from "@/types/adminPartner";
 
 import {
+  fetchKycDocumentBlob,
   getPartnerById,
-  notifyPartner,
-  recordPartnerAudit,
   updatePartnerKyc,
   updatePartnerStatus,
 } from "../../../services/partnerApi";
 
 import "./index.css";
+import "./redesign.css";
+
+/* ---------- Inline icons (no extra dependency) ---------- */
+const PD_ICONS: Record<string, React.ReactNode> = {
+  back: (<><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></>),
+  mail: (<><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></>),
+  phone: (<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />),
+  pin: (<><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z" /><circle cx="12" cy="10" r="3" /></>),
+  star: (<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />),
+  calendar: (<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>),
+  user: (<><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>),
+  briefcase: (<><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></>),
+  file: (<><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" /></>),
+  check: (<><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></>),
+  alert: (<><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></>),
+};
+
+const PdIcon: React.FC<{ name: string; size?: number; filled?: boolean }> = ({
+  name,
+  size = 20,
+  filled = false,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={filled ? "currentColor" : "none"}
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    {PD_ICONS[name]}
+  </svg>
+);
 
 type Tab =
   | "profile"
   | "kyc"
+  | "training"
   | "categories"
   | "performance"
   | "bookings"
@@ -49,6 +88,10 @@ const tabs: {
   {
     id: "kyc",
     label: "KYC",
+  },
+  {
+    id: "training",
+    label: "Training",
   },
   {
     id: "categories",
@@ -113,6 +156,9 @@ const AdminPartnerDetailsPage: React.FC =
       useState(false);
 
     const [actionError, setActionError] =
+      useState("");
+
+    const [notice, setNotice] =
       useState("");
 
     const [rejectOpen, setRejectOpen] =
@@ -201,28 +247,16 @@ const AdminPartnerDetailsPage: React.FC =
       try {
         setActionLoading(true);
         setActionError("");
+        setNotice("");
 
-        await updatePartnerKyc(
+        const result = await updatePartnerKyc(
           partner.id,
           {
             decision: "approve",
           }
         );
 
-        await notifyPartner(
-          partner.id,
-          "Your KYC has been approved."
-        );
-
-        await recordPartnerAudit(
-          partner.id,
-          "KYC_APPROVED",
-          {
-            previousStatus:
-              partner.kycStatus,
-            newStatus: "Approved",
-          }
-        );
+        setNotice(result.message);
 
         await refreshPartner();
       } catch (requestError) {
@@ -261,27 +295,12 @@ const AdminPartnerDetailsPage: React.FC =
       try {
         setActionLoading(true);
         setActionError("");
+        setNotice("");
 
         await updatePartnerKyc(
           partner.id,
           {
             decision: "reject",
-            reason,
-          }
-        );
-
-        await notifyPartner(
-          partner.id,
-          `Your KYC was rejected. Reason: ${reason}`
-        );
-
-        await recordPartnerAudit(
-          partner.id,
-          "KYC_REJECTED",
-          {
-            previousStatus:
-              partner.kycStatus,
-            newStatus: "Rejected",
             reason,
           }
         );
@@ -318,26 +337,12 @@ const AdminPartnerDetailsPage: React.FC =
       try {
         setActionLoading(true);
         setActionError("");
+        setNotice("");
 
         await updatePartnerStatus(
           partner.id,
           {
             status: "Suspended",
-          }
-        );
-
-        await notifyPartner(
-          partner.id,
-          "Your partner account has been suspended."
-        );
-
-        await recordPartnerAudit(
-          partner.id,
-          "PARTNER_SUSPENDED",
-          {
-            previousStatus:
-              partner.accountStatus,
-            newStatus: "Suspended",
           }
         );
 
@@ -396,82 +401,59 @@ const AdminPartnerDetailsPage: React.FC =
 
     return (
       <div className="partner-details-page">
-        <div className="partner-details-header">
-          <div>
-            <Link
-              to="/admin/partners"
-              className="partner-details-back"
-            >
-              ← Back to Partners
-            </Link>
+        <Link to="/admin/partners" className="partner-details-back">
+          ← Back to Partners
+        </Link>
 
-            <h1>
-              {partner.name}
-            </h1>
+        <header className="pd-hero">
+          <div className="pd-avatar" aria-hidden="true">
+            {initialsOf(partner.name)}
+          </div>
 
-            <p>
-              Partner ID: {partner.id}
+          <div className="pd-hero__main">
+            <h1>{partner.name}</h1>
+            <p className="pd-hero__sub">
+              {[partner.category, partner.city].filter(Boolean).join(" · ") || "No category or city yet"}
             </p>
-          </div>
 
-          <div className="partner-details-actions">
-            <span
-              className={`partner-status ${partner.kycStatus.toLowerCase()}`}
-            >
-              KYC: {partner.kycStatus}
-            </span>
-
-            <span
-              className={`partner-status ${partner.accountStatus.toLowerCase()}`}
-            >
-              Account: {partner.accountStatus}
-            </span>
+            <div className="pd-badges">
+              <span className={`pd-badge ${tone(partner.kycStatus)}`}>
+                KYC · {partner.kycStatus}
+              </span>
+              <span className={`pd-badge ${tone(partner.accountStatus)}`}>
+                Account: {partner.accountStatus}
+              </span>
+              {partner.training && (
+                <span className={`pd-badge ${tone(partner.training.status)}`}>
+                  Training: {partner.training.status}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
+        </header>
 
-        <div className="partner-details-summary">
-          <div>
-            <strong>Email</strong>
-            <span>
-              {partner.email}
-            </span>
+        <section className="pd-stats" aria-label="Partner summary">
+          <div className="pd-stat">
+            <span>Email</span>
+            <strong title={partner.email}>{partner.email || "—"}</strong>
           </div>
-
-          <div>
-            <strong>Phone</strong>
-            <span>
-              {partner.phone}
-            </span>
+          <div className="pd-stat">
+            <span>Phone</span>
+            <strong>{partner.phone || "—"}</strong>
           </div>
-
-          <div>
-            <strong>Category</strong>
-            <span>
-              {partner.category}
-            </span>
+          <div className="pd-stat">
+            <span>City</span>
+            <strong>{partner.city || "—"}</strong>
           </div>
-
-          <div>
-            <strong>City</strong>
-            <span>
-              {partner.city}
-            </span>
+          <div className="pd-stat">
+            <span>Rating</span>
+            <strong>★ {partner.rating.toFixed(1)}</strong>
           </div>
-
-          <div>
-            <strong>Rating</strong>
-            <span>
-              ★ {partner.rating.toFixed(1)}
-            </span>
+          <div className="pd-stat">
+            <span>Joined</span>
+            <strong>{partner.joined || "—"}</strong>
           </div>
-
-          <div>
-            <strong>Joined</strong>
-            <span>
-              {partner.joined}
-            </span>
-          </div>
-        </div>
+        </section>
 
         {actionError && (
           <div
@@ -479,6 +461,15 @@ const AdminPartnerDetailsPage: React.FC =
             role="alert"
           >
             {actionError}
+          </div>
+        )}
+
+        {notice && (
+          <div
+            className="partner-action-notice"
+            role="status"
+          >
+            {notice}
           </div>
         )}
 
@@ -541,6 +532,16 @@ const AdminPartnerDetailsPage: React.FC =
             />
           )}
 
+          {activeTab === "training" && (
+            <TrainingApprovalCard
+              partnerId={partner.id}
+              canApprove={hasKycApprovalPermission}
+              onChanged={() => {
+                void refreshPartner();
+              }}
+            />
+          )}
+
           {activeTab === "categories" && (
             <CategoriesTab
               partner={partner}
@@ -599,47 +600,72 @@ interface ProfileTabProps {
 
 const ProfileTab: React.FC<
   ProfileTabProps
-> = ({ partner }) => (
-  <section className="detail-card">
-    <h2>Profile</h2>
+> = ({ partner }) => {
+  const bio = partner.profile.bio?.trim();
 
-    <div className="detail-grid">
-      <div>
-        <strong>Name</strong>
-        <span>{partner.name}</span>
+  return (
+    <section className="detail-card pf">
+      <h2 className="pf__title">
+        <PdIcon name="user" size={22} />
+        Profile
+      </h2>
+
+      <div className="pf__grid">
+        <div className="pf__tile pf__tile--4">
+          <span className="pf__ico"><PdIcon name="user" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__label">Name</span>
+            <span className="pf__value">{partner.name || "—"}</span>
+          </div>
+        </div>
+
+        <div className="pf__tile pf__tile--4">
+          <span className="pf__ico"><PdIcon name="mail" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__label">Email</span>
+            <span className="pf__value">{partner.email || "—"}</span>
+          </div>
+        </div>
+
+        <div className="pf__tile pf__tile--4">
+          <span className="pf__ico"><PdIcon name="phone" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__label">Phone</span>
+            <span className="pf__value">{partner.phone || "—"}</span>
+          </div>
+        </div>
+
+        <div className="pf__tile pf__tile--7">
+          <span className="pf__ico"><PdIcon name="pin" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__label">Address</span>
+            <span className="pf__value">{partner.address || "—"}</span>
+          </div>
+        </div>
+
+        <div className="pf__tile pf__tile--5">
+          <span className="pf__ico"><PdIcon name="briefcase" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__label">Experience</span>
+            <span className="pf__value">
+              {partner.profile.experience} {partner.profile.experience === 1 ? "year" : "years"}
+            </span>
+          </div>
+        </div>
+
+        <div className="pf__tile pf__tile--12 pf__bio">
+          <span className="pf__ico"><PdIcon name="file" size={20} /></span>
+          <div className="pf__body">
+            <span className="pf__value pf__value--title">Bio</span>
+            <p className={bio ? "pf__bio-text" : "pf__bio-text pf__bio-text--empty"}>
+              {bio || "No bio added yet."}
+            </p>
+          </div>
+        </div>
       </div>
-
-      <div>
-        <strong>Email</strong>
-        <span>{partner.email}</span>
-      </div>
-
-      <div>
-        <strong>Phone</strong>
-        <span>{partner.phone}</span>
-      </div>
-
-      <div>
-        <strong>Address</strong>
-        <span>{partner.address}</span>
-      </div>
-
-      <div>
-        <strong>Experience</strong>
-        <span>
-          {partner.profile.experience} years
-        </span>
-      </div>
-    </div>
-
-    <div className="detail-description">
-      <strong>Bio</strong>
-      <p>
-        {partner.profile.bio}
-      </p>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 interface KycTabProps {
   partner: PartnerDetailsType;
@@ -677,14 +703,13 @@ const KycTab: React.FC<KycTabProps> = ({
           <h2>KYC Review</h2>
 
           <p>
-            Submitted:{" "}
-            {partner.kyc.submittedAt}
+            {partner.kyc.submittedAt
+              ? `Submitted ${formatDateTime(partner.kyc.submittedAt)}`
+              : "Not submitted yet"}
           </p>
         </div>
 
-        <span
-          className={`partner-status ${partner.kycStatus.toLowerCase()}`}
-        >
+        <span className={`pd-badge ${tone(partner.kycStatus)}`}>
           {partner.kycStatus}
         </span>
       </div>
@@ -699,8 +724,7 @@ const KycTab: React.FC<KycTabProps> = ({
           className="partner-primary-btn"
           disabled={
             actionLoading ||
-            !hasPermission ||
-            partner.kycStatus === "Approved"
+            !hasPermission
           }
           onClick={() => {
             void onApprove();
@@ -708,7 +732,9 @@ const KycTab: React.FC<KycTabProps> = ({
         >
           {actionLoading
             ? "Processing..."
-            : "Approve KYC"}
+            : partner.kycStatus === "Approved"
+              ? "Resend set-password email"
+              : "Approve KYC"}
         </button>
 
         <button
@@ -810,21 +836,13 @@ const KycTab: React.FC<KycTabProps> = ({
                   {document.name}
                 </strong>
 
-                <span
-                  className={`document-status ${document.status.toLowerCase()}`}
-                >
+                <span className={`pd-badge ${tone(document.status)}`}>
                   {document.status}
                 </span>
               </div>
 
-              <DocumentViewer
-                url={document.url}
-                name={document.name}
-                mimeType={
-                  document.type === "pdf"
-                    ? "application/pdf"
-                    : "image/png"
-                }
+              <SecureDocument
+                document={document}
                 height={360}
               />
             </div>
@@ -834,6 +852,112 @@ const KycTab: React.FC<KycTabProps> = ({
     </section>
   </div>
 );
+
+const formatDateTime = (value: string): string => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+};
+
+const initialsOf = (name: string): string =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "?";
+
+/** Colour family for a status badge. */
+const tone = (status: string): string => {
+  const value = status.toLowerCase();
+  if (["approved", "active", "verified"].includes(value)) return "is-good";
+  if (["pending", "submitted", "inactive"].includes(value)) return "is-warn";
+  if (["rejected", "suspended", "blocked"].includes(value)) return "is-bad";
+  return "is-muted";
+};
+
+/**
+ * Shows one KYC document. Stored files live behind an admin-only endpoint, so they are downloaded
+ * with the auth header and shown from a temporary blob: URL (an <img>/<iframe> pointing at the API
+ * path would get 401). Plain URLs are shown as they are.
+ */
+const SecureDocument: React.FC<{
+  document: Pick<
+    PartnerDocument,
+    "id" | "name" | "type" | "url" | "secure"
+  >;
+  height?: number;
+}> = ({ document, height = 360 }) => {
+  const [blobUrl, setBlobUrl] = useState("");
+  const [mime, setMime] = useState("");
+  const [state, setState] = useState<"loading" | "ready" | "error">(
+    document.secure ? "loading" : "ready",
+  );
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    if (!document.secure) {
+      setState("ready");
+      return;
+    }
+
+    let cancelled = false;
+    let objectUrl = "";
+    setState("loading");
+
+    fetchKycDocumentBlob(document.url)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setBlobUrl(objectUrl);
+        setMime(blob.type);
+        setState("ready");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setReason(err instanceof Error ? err.message : "");
+        setState("error");
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [document.secure, document.url]);
+
+  if (state === "loading") {
+    return (
+      <div className="hcx-docviewer-empty" style={{ height }} role="status">
+        Loading document...
+      </div>
+    );
+  }
+
+  if (state === "error") {
+    return (
+      <div className="hcx-docviewer-empty" style={{ height }} role="alert">
+        <strong>Document could not be loaded.</strong>
+        <p>{reason || "The file may be missing on the server. Ask the partner to upload it again."}</p>
+      </div>
+    );
+  }
+
+  return (
+    <DocumentViewer
+      url={document.secure ? blobUrl : document.url}
+      name={document.name}
+      mimeType={
+        document.secure
+          ? mime || (document.type === "pdf" ? "application/pdf" : "image/png")
+          : document.type === "pdf"
+            ? "application/pdf"
+            : "image/png"
+      }
+      height={height}
+    />
+  );
+};
 
 const CategoriesTab: React.FC<
   ProfileTabProps

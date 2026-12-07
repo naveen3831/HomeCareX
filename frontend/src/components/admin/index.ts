@@ -1,6 +1,5 @@
 export { Sidebar } from './Sidebar';
 export { Header } from './Header';
-export type { HeaderNotification } from './Header';
 export { ProfileMenu } from './ProfileMenu';
 export { Breadcrumbs } from './Breadcrumbs';
 export { PageHeader } from './PageHeader';
@@ -30,3 +29,5 @@ export { ExportButton } from './ExportButton';
 export type { ExportFormat } from './ExportButton';
 export { BulkActionBar } from './BulkActionBar';
 export type { BulkAction } from './BulkActionBar';
+
+export { PageSearch } from './PageSearch';

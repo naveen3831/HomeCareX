@@ -1,28 +1,35 @@
-
 import type { Server as HttpServer } from 'http';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 
-import { authService } from '../modules/auth/auth.service';
-import type { AccessTokenPayload } from '../modules/auth/auth.types';
+import { ERROR_CODES, type ErrorCode } from '../constants/errorCodes';
 import BookingModel from '../models/Booking';
 import PartnerModel from '../models/Partner';
-import { ERROR_CODES, type ErrorCode } from '../constants/errorCodes';
+import { authService } from '../modules/auth/auth.service';
+import type { AccessTokenPayload } from '../modules/auth/auth.types';
+
+import { registerTrackingSocket } from './tracking.socket';
 import { registerTicketSocket } from './ticket.socket';
 
 /**
  * Room names.
  *
- * A socket joins:
+ * A socket automatically joins:
  * - user:<id>
  * - role:<role>
+ *
+ * A socket can join:
  * - booking:<id> after successful booking:join authorization
+ * - tracking:<id> after successful tracking:join authorization
  * - ticket:admin:<id> after successful ticket:join authorization
+ *
+ * Tracking and ticket rooms are managed by their respective socket modules.
  */
 export const rooms = {
   user: (userId: string) => `user:${userId}`,
   role: (role: string) => `role:${role}`,
   booking: (bookingId: string) => `booking:${bookingId}`,
+  tracking: (bookingId: string) => `tracking:${bookingId}`,
 };
 
 export type JoinAck =
@@ -51,19 +58,72 @@ export const getIO = (): Server => {
   return io;
 };
 
-export const emitToUser = (userId: string, event: string, payload: unknown) => getIO().to(rooms.user(userId)).emit(event, payload);
-export const emitToBooking = (bookingId: string, event: string, payload: unknown) =>
-  getIO().to(rooms.booking(bookingId)).emit(event, payload);
+/**
+ * Returns the Socket.IO server if initialized.
+ * Useful in tests and scripts where sockets may not be started.
+ */
+export const getIOIfReady = (): Server | null => io;
 
-  return (
-    !!partner &&
-    !!(
+/**
+ * Emits an event to a user's room.
+ */
+export const emitToUser = (
+  userId: string,
+  event: string,
+  payload: unknown,
+) => getIO().to(rooms.user(userId)).emit(event, payload);
+
+/**
+ * Emits an event to a booking's room.
+ */
+export const emitToBooking = (
+  bookingId: string,
+  event: string,
+  payload: unknown,
+) => getIO().to(rooms.booking(bookingId)).emit(event, payload);
+
+/**
+ * Determines whether an authenticated user can join a booking room.
+ *
+ * - Admin: any existing booking.
+ * - Customer: only their own booking.
+ * - Partner: only a booking assigned to their partner profile.
+ */
+async function canJoinBooking(
+  auth: AccessTokenPayload,
+  bookingId: string,
+): Promise<boolean> {
+  if (auth.role === 'admin') {
+    return Boolean(await BookingModel.exists({ _id: bookingId }));
+  }
+
+
+  if (auth.role === 'customer')
+    return !!(await BookingModel.exists({
+      _id: bookingId,
+      customerId: auth.sub,
+    }));
+
+  if (auth.role === 'partner') {
+    const partner = await PartnerModel.findOne({
+      userId: auth.sub,
+    })
+      .select('_id')
+      .lean();
+
+    if (!partner) {
+      return false;
+    }
+
+    return Boolean(
       await BookingModel.exists({
         _id: bookingId,
         partnerId: partner._id,
-      })
-    )
-  );
+      }),
+    );
+  }
+
+  return false;
 }
 
 /**
@@ -98,7 +158,7 @@ const reject = (code: ErrorCode) => {
 
 /**
  * Initializes Socket.IO, configures JWT authentication,
- * and registers booking and ticket socket events.
+ * and registers booking, tracking, and ticket socket events.
  */
 export const initSockets = (server: HttpServer): Server => {
   const origins = (
@@ -116,7 +176,7 @@ export const initSockets = (server: HttpServer): Server => {
     },
   });
 
-  // Authenticate each socket using an access token.
+  // Authenticate every socket connection using an access token.
   io.use((socket, next) => {
     const token = tokenFrom(socket);
 
@@ -135,20 +195,13 @@ export const initSockets = (server: HttpServer): Server => {
   io.on('connection', (socket) => {
     const auth = socket.data.auth as AccessTokenPayload;
 
-    // Automatically join the user's room and their role room.
+    // Automatically join the user's room and role room.
     void socket.join([
       rooms.user(auth.sub),
       rooms.role(auth.role),
     ]);
 
-    // Register ticket:join and ticket:leave handlers.
-    // Ticket authorization remains inside ticket.socket.ts.
-    registerTicketSocket(socket);
-
-    // --------------------------------------------------
-    // BOOKING SOCKET EVENTS
-    // --------------------------------------------------
-
+    // Join a booking room only after authorization.
     socket.on(
       'booking:join',
       async (payload: unknown, ack?: AckFn) => {
@@ -179,9 +232,7 @@ export const initSockets = (server: HttpServer): Server => {
             });
           }
 
-          await socket.join(
-            rooms.booking(parsed.data.bookingId),
-          );
+          await socket.join(rooms.booking(parsed.data.bookingId));
 
           return reply({ ok: true });
         } catch {
@@ -194,15 +245,18 @@ export const initSockets = (server: HttpServer): Server => {
       },
     );
 
+    // Leave a booking room when a valid booking ID is provided.
     socket.on('booking:leave', (payload: unknown) => {
       const parsed = bookingPayload.safeParse(payload);
 
       if (parsed.success) {
-        void socket.leave(
-          rooms.booking(parsed.data.bookingId),
-        );
+        void socket.leave(rooms.booking(parsed.data.bookingId));
       }
     });
+
+    // Preserve the tracking and ticket event implementations.
+    registerTrackingSocket(socket);
+    registerTicketSocket(socket);
   });
 
   return io;

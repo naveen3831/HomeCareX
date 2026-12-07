@@ -1,6 +1,6 @@
 import { useState } from "react";
 import clsx from "clsx";
-import { FileText, Loader2, Printer } from "lucide-react";
+import { Download, Loader2, Printer } from "lucide-react";
 import { FOCUS_RING } from "@/components/customer/focusRing";
 import { useInvoice } from "@/hooks/useBooking";
 import logoUrl from "@/assets/image.png";
@@ -11,6 +11,7 @@ interface Props {
   bookingCode: string;
   /** The invoice only exists once the booking is paid. */
   enabled: boolean;
+  isCancelled?: boolean;
   className?: string;
 }
 
@@ -43,7 +44,7 @@ function loadLogo(): Promise<string> {
 }
 
 /** Puts the real logo into the invoice; if it can't be loaded the server's built-in logo stays. */
-async function withLogo(html: string): Promise<string> {
+export async function withLogo(html: string): Promise<string> {
   const uri = await loadLogo();
   if (!uri) return html;
   return html.replace(
@@ -53,7 +54,7 @@ async function withLogo(html: string): Promise<string> {
 }
 
 /** Saves the invoice as an .html file the customer can keep or open in any browser. */
-function saveHtml(html: string, filename: string): void {
+export function saveHtml(html: string, filename: string): void {
   const url = URL.createObjectURL(
     new Blob([html], { type: "text/html;charset=utf-8" }),
   );
@@ -70,7 +71,7 @@ function saveHtml(html: string, filename: string): void {
  * Opens the browser's print dialog for the invoice ("Save as PDF" is one of its choices).
  * A hidden frame is used instead of a new tab, so a popup blocker can't swallow it after the request.
  */
-function printHtml(html: string): void {
+export function printHtml(html: string): void {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
@@ -91,7 +92,7 @@ function printHtml(html: string): void {
 }
 
 const BUTTON =
-  "inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * The invoice for a paid booking: fetched from GET /bookings/:id/invoice (the server decides who may see it),
@@ -101,6 +102,7 @@ export default function InvoiceCard({
   bookingId,
   bookingCode,
   enabled,
+  isCancelled,
   className,
 }: Props) {
   const invoice = useInvoice(bookingId);
@@ -118,12 +120,17 @@ export default function InvoiceCard({
     }
     setAction(next);
     try {
-      const html = await withLogo(await invoice.mutateAsync());
-      if (next === "download") saveHtml(html, `${invoiceNo}.html`);
-      else printHtml(html);
-    } catch (err) {
+      const rawHtml = await invoice.mutateAsync();
+      const html = await withLogo(rawHtml);
+      const filename = `invoice-${bookingCode.toLowerCase()}.html`;
+      if (next === "download") {
+        saveHtml(html, filename);
+      } else {
+        printHtml(html);
+      }
+    } catch (err: unknown) {
       const message =
-        typeof err === "object" && err !== null && "message" in err
+        err && typeof err === "object" && "message" in err
           ? String((err as { message: unknown }).message)
           : "";
       setError(message || "We couldn't get the invoice. Please try again.");
@@ -134,15 +141,24 @@ export default function InvoiceCard({
 
   return (
     <div
-      className={clsx("rounded-xl border border-line bg-panel p-3", className)}
+      className={clsx(
+        "rounded-xl border border-line/80 bg-canvas/70 p-3.5",
+        className,
+      )}
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-        Invoice
-      </p>
-      <p className="mt-0.5 text-sm font-bold text-ink">{invoiceNo}</p>
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-bold tracking-wider text-muted uppercase">
+          Invoice
+        </span>
+        <span className="font-mono text-xs font-semibold text-ink">
+          {invoiceNo}
+        </span>
+      </div>
       {!enabled && (
         <p className="mt-1 text-xs text-muted">
-          Available once the payment is complete.
+          {isCancelled
+            ? "Invoice is not available as this booking was not completed."
+            : "Available once the payment is complete."}
         </p>
       )}
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -151,12 +167,16 @@ export default function InvoiceCard({
           onClick={() => void run("download")}
           disabled={busy || !enabled}
           aria-busy={busy && action === "download"}
-          className={clsx(BUTTON, "bg-brand text-white", FOCUS_RING)}
+          className={clsx(
+            BUTTON,
+            "bg-brand text-white shadow-sm hover:bg-brand/90",
+            FOCUS_RING,
+          )}
         >
           {busy && action === "download" ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <FileText className="h-4 w-4" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
           )}
           {busy && action === "download"
             ? "Preparing invoice…"
@@ -169,20 +189,20 @@ export default function InvoiceCard({
           aria-busy={busy && action === "print"}
           className={clsx(
             BUTTON,
-            "border border-brand/30 bg-panel text-brand",
+            "border border-line bg-panel text-ink hover:border-brand/40 hover:bg-panel/80",
             FOCUS_RING,
           )}
         >
           {busy && action === "print" ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <Printer className="h-4 w-4" aria-hidden="true" />
+            <Printer className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
           )}
           Print / Save PDF
         </button>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
+        <p role="alert" className="mt-2 text-xs text-danger">
           {error}
         </p>
       )}

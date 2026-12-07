@@ -1,10 +1,12 @@
+import { Types } from 'mongoose';
 import { CategoryModel } from '../../models/Category';
 import { ServiceModel } from '../../models/Service';
 import { HttpError } from '../auth/auth.types';
 import { slugify, uniqueSlug } from '../../utils/slug';
-import { SEED_CATEGORIES } from './categories.constants';
+import { DEFAULT_CATEGORY_MEDIA, SEED_CATEGORIES } from './categories.constants';
 import { categoryCreateSchema, categoryReorderSchema, categoryUpdateSchema } from './categories.validation';
 import type { CategoryDto } from './categories.types';
+import { CloudinaryService } from '../../services/cloudinary.service';
 
 const CI = {
   collation: { locale: 'en', strength: 2 },
@@ -22,7 +24,61 @@ const toDto = (
   sortOrder: c.sortOrder ?? 0,
   active: c.active,
   services,
+  iconUrl: c.iconUrl ?? '',
+  parentId: c.parentId ? String(c.parentId) : null,
+  images: (c.images ?? []).map((i) => ({ url: i.url, alt: i.alt ?? '', isPrimary: !!i.isPrimary })),
+  createdAt: (c as unknown as { createdAt?: Date }).createdAt?.toISOString() ?? '',
+  updatedAt: (c as unknown as { updatedAt?: Date }).updatedAt?.toISOString() ?? '',
 });
+
+/** Only two levels: a parent must be top-level, and a category with children cannot become a child. */
+async function assertParent(parentId: string | null | undefined, selfId?: string) {
+  if (!parentId) return;
+  if (selfId && parentId === selfId) throw new HttpError(400, 'A category cannot be its own parent', 'DEPTH');
+  const parent = await CategoryModel.findById(parentId, 'parentId');
+  if (!parent) throw new HttpError(404, 'Parent category not found', 'NOT_FOUND');
+  if (parent.parentId) throw new HttpError(400, 'Only two levels are supported: a sub-category cannot have children', 'DEPTH');
+  if (selfId && (await CategoryModel.exists({ parentId: selfId }))) {
+    throw new HttpError(400, 'This category has sub-categories, so it cannot become one', 'DEPTH');
+  }
+}
+
+/** Exactly one primary image (the first when none is flagged). */
+const normaliseImages = <T extends { isPrimary: boolean }>(images?: T[]) =>
+  images?.map((img, i) => ({ ...img, isPrimary: images.some((x) => x.isPrimary) ? img.isPrimary && images.findIndex((x) => x.isPrimary) === i : i === 0 }));
+
+async function processCategoryImages(images?: Array<{ url: string; alt?: string; isPrimary: boolean }>) {
+  if (!images || images.length === 0) return images;
+  if (!CloudinaryService.isConfigured()) return normaliseImages(images);
+
+  const processed = await Promise.all(
+    images.map(async (img) => {
+      if (img.url && img.url.startsWith('data:image/')) {
+        try {
+          const res = await CloudinaryService.uploadImage(img.url, 'homecarex/categories');
+          return { ...img, url: res.secureUrl };
+        } catch (err) {
+          console.warn('[categories] Cloudinary image upload error:', err);
+          return img;
+        }
+      }
+      return img;
+    })
+  );
+  return normaliseImages(processed);
+}
+
+async function processCategoryIcon(iconUrl?: string | null) {
+  if (!iconUrl || !iconUrl.startsWith('data:image/')) return iconUrl;
+  if (!CloudinaryService.isConfigured()) return iconUrl;
+  try {
+    const res = await CloudinaryService.uploadImage(iconUrl, 'homecarex/categories/icons');
+    return res.secureUrl;
+  } catch (err) {
+    console.warn('[categories] Cloudinary icon upload error:', err);
+    return iconUrl;
+  }
+}
 
 /**
  * Inserts missing default categories.
@@ -57,6 +113,8 @@ export async function seedDefaultCategories() {
       continue;
     }
 
+    const media = DEFAULT_CATEGORY_MEDIA[category.slug];
+
     await CategoryModel.create({
       _id: category.id,
       name: category.name,
@@ -65,6 +123,12 @@ export async function seedDefaultCategories() {
       description: category.description,
       sortOrder: index,
       active: true,
+      ...(media
+        ? {
+            iconUrl: media.iconUrl,
+            images: [{ url: media.image, alt: category.name, isPrimary: true }],
+          }
+        : {}),
     });
   }
 }
@@ -130,9 +194,16 @@ export const categoriesService = {
         }).then(Boolean),
     );
 
+    await assertParent(data.parentId);
+
+    const images = await processCategoryImages(data.images);
+    const iconUrl = await processCategoryIcon(data.iconUrl);
+
     return toDto(
       await CategoryModel.create({
         ...data,
+        images,
+        ...(iconUrl !== undefined ? { iconUrl } : {}),
         slug,
       }),
     );
@@ -169,8 +240,17 @@ export const categoriesService = {
       }
     }
 
+    if (data.parentId !== undefined) await assertParent(data.parentId, id);
+
+    const images = data.images ? await processCategoryImages(data.images) : undefined;
+    const iconUrl = data.iconUrl !== undefined ? await processCategoryIcon(data.iconUrl) : undefined;
+
     // Keep the existing slug stable so existing links continue working.
-    existing.set(data);
+    existing.set({
+      ...data,
+      ...(images ? { images } : {}),
+      ...(iconUrl !== undefined ? { iconUrl } : {}),
+    });
 
     await existing.save();
 
@@ -208,6 +288,7 @@ export const categoriesService = {
           update: {
             $set: {
               sortOrder: i.sortOrder,
+              ...(i.parentId !== undefined ? { parentId: i.parentId ? new Types.ObjectId(i.parentId) : null } : {}),
             },
           },
         },

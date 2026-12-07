@@ -1,23 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  DEMO_START_OTP,
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  MapPin,
+  StickyNote,
+  Timer,
+  Wallet,
+} from 'lucide-react';
+import {
   acceptAssignedService,
   declineAssignedService,
   fetchAssignedServices,
   fetchJob,
   getErrorMessage,
   getHttpStatus,
-  persistChecklistItem,
-  resetAllAssignedServices,
-  resetMockPartnerJob,
-  startJob,
-  updateBookingStatus,
-  verifyJobOtp,
+  verifyStart,
 } from './jobDetails.api';
+import ServiceHeroImage from './ServiceHeroImage';
+import PaymentPanel from '@/components/partner/PaymentPanel';
 import type { JobDetails } from './jobDetails.types';
-import { STATUS_LABEL, type JobStatus } from './jobStatus';
+import { STATUS_LABEL } from './jobStatus';
 import './jobDetails.css';
+import './jobDetailsModern.css';
+import './jobDetailsWeb.css';
 
 type LoadState = 'loading' | 'ready' | 'error' | 'notfound';
 type ViewMode = 'list' | 'details';
@@ -79,6 +87,8 @@ export default function JobDetailsPage() {
   const navigate = useNavigate();
   const online = useOnline();
 
+  // /partner/jobs/:id  -> that job's details.
+  // /partner/assigned (no :id) -> the Assigned Services list. The URL decides, so Back/refresh/deep links all work.
   // If route has an explicit :id (/partner/jobs/:id), open details directly;
   // If on /partner/work (no :id), first show Assigned Service Cards.
   const [viewMode, setViewMode] = useState<ViewMode>(() => (id ? 'details' : 'list'));
@@ -96,7 +106,6 @@ export default function JobDetailsPage() {
   const [otpModalOpen, setOtpModalOpen] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpError, setOtpError] = useState<string | null>(null);
-  const [otpVerifiedLocal, setOtpVerifiedLocal] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -112,7 +121,6 @@ export default function JobDetailsPage() {
       // At first show 'accept' as default; if there is no data in accept, show 'all' as default
       const pendingAssignedCount = catalog.filter((s) => s.status === 'assigned').length;
       setFilterTab(pendingAssignedCount > 0 ? 'accept' : 'all');
-      setOtpVerifiedLocal(Boolean(loadedJob.otpVerified));
       setState('ready');
     } catch (err) {
       const code = getHttpStatus(err);
@@ -156,7 +164,6 @@ export default function JobDetailsPage() {
       setJob(accepted);
       setOtpCode('');
       setOtpError(null);
-      setOtpVerifiedLocal(Boolean(accepted.otpVerified));
       setJustAcceptedBanner(true);
       setViewMode('details');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -171,84 +178,35 @@ export default function JobDetailsPage() {
     setAssignedServices(remaining);
   };
 
-  const handleToggleChecklist = async (itemId: string, currentDone: boolean) => {
-    if (!job || !online) return;
-    try {
-      const updatedList = await persistChecklistItem(job.id, itemId, !currentDone);
-      const nextChecklist =
-        updatedList.length > 0
-          ? updatedList
-          : job.checklist.map((c) => (c.id === itemId ? { ...c, done: !currentDone } : c));
-      const updatedJob = { ...job, checklist: nextChecklist };
-      setJob(updatedJob);
-      setAssignedServices((prev) =>
-        prev.map((item) => (item.id === updatedJob.id ? updatedJob : item)),
-      );
-    } catch {
-      /* keep current state */
-    }
-  };
-
-  const handleStatusChange = async (nextStatus: JobStatus) => {
-    if (!job || actionBusy || !online) return;
-    setActionBusy(true);
-    try {
-      const updated = await updateBookingStatus(job.id, nextStatus as 'en_route' | 'arrived');
-      setJob(updated);
-      setAssignedServices((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item)),
-      );
-    } catch (err) {
-      setOtpError(getErrorMessage(err, 'Could not update status.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
   const handlePrimaryStartClick = () => {
     if (!job) return;
     if (job.status === 'in_progress') {
       navigate(`/partner/jobs/${job.id}/active`);
       return;
     }
-    setOtpError(null);
-    setOtpModalOpen(true);
+    // Every step before the job starts (on the way, arrived, start code + photos/video) lives on the
+    // Navigation page: map, call, chat, help and the start form.
+    navigate(`/partner/jobs/${job.id}/navigation`);
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // One call does both: POST /partner/jobs/:id/verify-start checks the customer's code and starts the job.
+  const handleStartJob = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!job || actionBusy) return;
     if (!online) {
       setOtpError('You are offline. Reconnect and try again.');
       return;
     }
-    if (!otpCode.trim()) {
-      setOtpError(`Please enter the 6-digit customer OTP (Demo: ${DEMO_START_OTP}).`);
+    const code = otpCode.trim();
+    if (!/^\d{4,6}$/.test(code)) {
+      setOtpError('Please enter the 4-digit code from the customer.');
       return;
     }
 
     setActionBusy(true);
     setOtpError(null);
     try {
-      const res = await verifyJobOtp(job.id, otpCode.trim());
-      if (!res.verified) {
-        setOtpError(res.message || `Incorrect OTP. Use demo OTP ${DEMO_START_OTP}.`);
-      } else {
-        setOtpVerifiedLocal(true);
-      }
-    } catch (err) {
-      setOtpError(getErrorMessage(err, 'OTP verification failed.'));
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  const handleConfirmStartJob = async () => {
-    if (!job || actionBusy || !otpVerifiedLocal) return;
-    setActionBusy(true);
-    setOtpError(null);
-    try {
-      const updated = await startJob(job.id, otpCode.trim() || DEMO_START_OTP);
+      const updated = await verifyStart(job.id, code);
       setJob(updated);
       setOtpModalOpen(false);
       navigate(`/partner/jobs/${updated.id}/active`);
@@ -257,18 +215,6 @@ export default function JobDetailsPage() {
     } finally {
       setActionBusy(false);
     }
-  };
-
-  const handleResetDemo = () => {
-    const fresh = resetMockPartnerJob(job?.id || id || 'BK-20418');
-    const freshCatalog = resetAllAssignedServices();
-    setAssignedServices(freshCatalog);
-    setJob(fresh);
-    setOtpCode('');
-    setOtpError(null);
-    setOtpVerifiedLocal(false);
-    setOtpModalOpen(false);
-    setJustAcceptedBanner(false);
   };
 
   if (state === 'loading') {
@@ -667,223 +613,176 @@ export default function JobDetailsPage() {
     .filter(Boolean)
     .join(', ');
 
-  const addOnsTotal = job.addOns.reduce((sum, a) => sum + a.amount, 0);
-  const baseServicePrice =
-    job.price.basePrice ?? Math.max(0, job.price.total - addOnsTotal);
+  // The backend sends the status in capitals ("PAID"), so compare ignoring case.
+  const isPaid = job.payment.phase === 'paid';
+  const paymentLabel = isPaid
+    ? 'Payment completed'
+    : (job.payment.method ?? 'Pay after service is completed');
 
-  const isDefaultConfirmedDemo =
-    job.bookingCode === '#BK-20418' && job.status === 'confirmed';
-  const displayedChecklist = isDefaultConfirmedDemo
-    ? job.checklist
-        .filter((item) => !item.label.includes('(add-on)'))
-        .map((item) => ({ ...item, done: false }))
-    : job.checklist;
+  const initials =
+    job.customer.name
+      .replace(/[^A-Za-z ]/g, '')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase() || 'C';
+
+  const isFinishedJob = job.status === 'completed' || job.status === 'rated';
+  const canStart =
+    !isFinishedJob &&
+    !job.status.startsWith('cancelled') &&
+    job.status !== 'no_show' &&
+    job.status !== 'disputed';
 
   return (
-    <div className="jd-ref-page">
+    <div className="jdw-page">
       {!online && (
         <p className="jd-offline" role="status">
           You are offline. Status changes will not work until you reconnect.
         </p>
       )}
 
-      <div className="jd-ref-container">
-        {/* Top Back Navigation Bar to return to Assigned Service Cards */}
-        <div className="jd-back-bar">
-          <button
-            type="button"
-            onClick={() => {
-              setJustAcceptedBanner(false);
-              setViewMode('list');
-            }}
-            className="jd-back-to-services-btn"
-          >
-            ← Back to Assigned Services ({assignedServices.length || 6})
+      <div className="jdw-container">
+        <nav className="jdw-crumbs" aria-label="Breadcrumb">
+          <button type="button" className="jdw-crumb-link" onClick={() => navigate('/partner/jobs')}>
+            My Jobs
           </button>
-
-          {justAcceptedBanner && (
-            <span className="jd-accepted-toast" role="status">
-              ✓ Service accepted — Total booked details unlocked
-            </span>
-          )}
-        </div>
-
-        {/* Header: BOOKING #BK-20418 | Confirmed */}
-        <header className="jd-ref-header">
-          <div>
-            <p className="jd-ref-eyebrow">BOOKING</p>
-            <h2 className="jd-ref-booking-code">{job.bookingCode}</h2>
-          </div>
-          <span className={`jd-ref-status-pill jd-ref-status-${job.status}`}>
-            {STATUS_LABEL[job.status] ?? 'Confirmed'}
+          <ChevronRight size={14} aria-hidden="true" />
+          <span className="jdw-crumb-current" aria-current="page">
+            {job.service.name}
           </span>
-        </header>
+        </nav>
 
-        {/* Card 1: SERVICE */}
-        <section className="jd-ref-card jd-card-service" aria-label="Service">
-          <p className="jd-ref-card-label">SERVICE</p>
-          <div className="jd-ref-row-between">
-            <h3 className="jd-ref-card-title">{job.service.name}</h3>
-            <span className="jd-ref-card-right">
-              {formatDuration(job.service.durationMinutes)}
-            </span>
-          </div>
-          {job.service.description && (
-            <p className="jd-ref-card-sub">{job.service.description}</p>
-          )}
-        </section>
-
-        {/* Card 2: CUSTOMER (MASKED) */}
-        <section className="jd-ref-card jd-card-customer" aria-label="Customer">
-          <p className="jd-ref-card-label">CUSTOMER (MASKED)</p>
-          <div className="jd-ref-row-between">
-            <p className="jd-ref-card-title">{job.customer.name}</p>
-            <span className="jd-ref-card-right">{job.customer.phoneMasked}</span>
-          </div>
-          <p className="jd-ref-card-sub">
-            {job.customer.subtitle ?? 'Calls are routed through the app'}
+        {justAcceptedBanner && (
+          <p className="jdw-toast" role="status">
+            Service accepted. Full booking details are now unlocked.
           </p>
-        </section>
+        )}
 
-        {/* Card 3: LOCATION */}
-        <section className="jd-ref-card jd-card-location" aria-label="Location">
-          <p className="jd-ref-card-label">LOCATION</p>
-          <p className="jd-ref-body-text">{fullAddress}</p>
-          <p className="jd-ref-location-hint">
-            {job.location.hint ?? 'Full address unlocks at start · 6.4 km away'}
-          </p>
-        </section>
+        <div className="jdw-grid">
+          {/* ---------- left: everything about the job ---------- */}
+          <div className="jdw-main">
+            <ServiceHeroImage serviceName={job.service.name} />
 
-        {/* Card 4: SCHEDULE */}
-        <section className="jd-ref-card jd-card-schedule" aria-label="Schedule">
-          <p className="jd-ref-card-label">SCHEDULE</p>
-          <div className="jd-ref-row-between">
-            <p className="jd-ref-card-title">
-              {job.schedule.dateLabel ?? formatDate(job.schedule.scheduledAt)}
-            </p>
-            <span className="jd-ref-card-right">
-              {job.schedule.slot ?? (time || '—')}
-            </span>
-          </div>
-        </section>
+            <section className="jdw-card" aria-label="Service">
+              <h1 className="jdw-title">{job.service.name}</h1>
+              {job.service.description && <p className="jdw-lead">{job.service.description}</p>}
 
-        {/* Card 5: PRICE & ADD-ONS */}
-        <section className="jd-ref-card jd-card-price" aria-label="Price and add-ons">
-          <p className="jd-ref-card-label">PRICE &amp; ADD-ONS</p>
-          <div className="jd-ref-price-list">
-            <div className="jd-ref-price-row">
-              <span>Base service</span>
-              <strong>{money.format(baseServicePrice)}</strong>
-            </div>
-            {job.addOns.map((addon) => (
-              <div className="jd-ref-price-row" key={addon.id}>
-                <span>
-                  {addon.name}
-                  {addon.quantity > 1 ? ` × ${addon.quantity}` : ''}
+              <dl className="jdw-facts">
+                <div className="jdw-fact">
+                  <span className="jdw-fact-icon" aria-hidden="true">
+                    <CalendarDays size={18} />
+                  </span>
+                  <div>
+                    <dt>Date</dt>
+                    <dd>{job.schedule.dateLabel ?? formatDate(job.schedule.scheduledAt)}</dd>
+                  </div>
+                </div>
+                <div className="jdw-fact">
+                  <span className="jdw-fact-icon" aria-hidden="true">
+                    <Clock3 size={18} />
+                  </span>
+                  <div>
+                    <dt>Time</dt>
+                    <dd>{job.schedule.slot ?? (time || '—')}</dd>
+                  </div>
+                </div>
+                <div className="jdw-fact">
+                  <span className="jdw-fact-icon" aria-hidden="true">
+                    <Timer size={18} />
+                  </span>
+                  <div>
+                    <dt>Duration</dt>
+                    <dd>{formatDuration(job.service.durationMinutes)}</dd>
+                  </div>
+                </div>
+              </dl>
+            </section>
+
+            <section className="jdw-card jdw-card-flush" aria-label="Customer and address">
+              <div className="jdw-row">
+                <span className="jdw-avatar" aria-hidden="true">
+                  {initials}
                 </span>
-                <strong>{money.format(addon.amount)}</strong>
+                <div className="jdw-row-body">
+                  <span className="jdw-label">Customer</span>
+                  <strong>{job.customer.name}</strong>
+                  {job.customer.subtitle && <small>{job.customer.subtitle}</small>}
+                </div>
               </div>
-            ))}
-            <div className="jd-ref-price-divider" />
-            <div className="jd-ref-price-row jd-ref-price-total">
-              <span>Total</span>
-              <strong>{money.format(job.price.total)}</strong>
-            </div>
+              <div className="jdw-row">
+                <span className="jdw-tile" aria-hidden="true">
+                  <MapPin size={18} />
+                </span>
+                <div className="jdw-row-body">
+                  <span className="jdw-label">Service address</span>
+                  <strong>{fullAddress}</strong>
+                  {job.location.hint && <small>{job.location.hint}</small>}
+                </div>
+              </div>
+            </section>
+
+            <section className="jdw-note" aria-label="Instructions">
+              <StickyNote size={20} aria-hidden="true" />
+              <div>
+                <strong>Instructions from the customer</strong>
+                <p>{job.instructions?.trim() || 'No special instructions.'}</p>
+              </div>
+            </section>
+
+            {isFinishedJob && <PaymentPanel job={job} onJobChange={setJob} online={online} />}
           </div>
-        </section>
 
-        {/* Card 6: INSTRUCTIONS */}
-        <section className="jd-ref-card jd-card-instructions" aria-label="Instructions">
-          <p className="jd-ref-card-label">INSTRUCTIONS</p>
-          <p className="jd-ref-body-text">
-            {job.instructions ?? 'No special instructions.'}
-          </p>
-        </section>
+          {/* ---------- right: booking summary + action (sticky on desktop) ---------- */}
+          <aside className="jdw-aside" aria-label="Booking summary">
+            <div className="jdw-summary">
+              <div className="jdw-summary-head">
+                <span className={`jdw-status jdw-status-${job.status}`}>
+                  <span className="jdw-status-dot" aria-hidden="true" />
+                  {STATUS_LABEL[job.status] ?? 'Confirmed'}
+                </span>
+                <div className="jdw-code">
+                  <span>Booking</span>
+                  <strong>{job.bookingCode}</strong>
+                </div>
+              </div>
 
-        {/* Card 7: CHECKLIST */}
-        <section className="jd-ref-card jd-card-checklist" aria-label="Checklist">
-          <p className="jd-ref-card-label">CHECKLIST</p>
-          {displayedChecklist.length === 0 ? (
-            <p className="jd-ref-body-text">No checklist for this job.</p>
-          ) : (
-            <ul className="jd-ref-checklist">
-              {displayedChecklist.map((item) => (
-                <li key={item.id} className="jd-ref-check-item">
-                  <label className="jd-ref-check-label">
-                    <input
-                      type="checkbox"
-                      checked={item.done}
-                      onChange={() => void handleToggleChecklist(item.id, item.done)}
-                      className="jd-ref-checkbox"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+              <div className="jdw-pay">
+                <span className="jdw-pay-icon" aria-hidden="true">
+                  <Wallet size={18} />
+                </span>
+                <div>
+                  <span className="jdw-label">{isPaid ? 'Payment' : 'Customer will pay'}</span>
+                  <strong>{paymentLabel}</strong>
+                </div>
+              </div>
 
-        {/* Card 8: PAYMENT */}
-        <section className="jd-ref-card jd-card-payment" aria-label="Payment">
-          <p className="jd-ref-card-label">PAYMENT</p>
-          <div className="jd-ref-price-list">
-            <div className="jd-ref-price-row">
-              <span>Method</span>
-              <strong>{job.payment.method ?? 'Pay after service (UPI / cash)'}</strong>
+              <div className="jdw-total">
+                <span>Total</span>
+                <strong>{money.format(job.price.total)}</strong>
+              </div>
+
+              {isFinishedJob && (
+                <button type="button" className="jdw-cta" onClick={() => navigate('/partner/jobs')}>
+                  Back to my jobs
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              )}
+              {canStart && (
+                <button
+                  type="button"
+                  className="jdw-cta"
+                  disabled={!online || actionBusy}
+                  onClick={handlePrimaryStartClick}
+                >
+                  {job.status === 'in_progress' ? 'Continue active job' : 'Start job'}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
-            <div className="jd-ref-price-row">
-              <span>Your payout</span>
-              <strong>{money.format(job.price.partnerEarning)}</strong>
-            </div>
-          </div>
-        </section>
-
-        {/* Primary Bottom Button: Start job */}
-        <div className="jd-ref-cta-wrap">
-          <button
-            type="button"
-            className="jd-ref-primary-btn"
-            disabled={!online || actionBusy}
-            onClick={handlePrimaryStartClick}
-          >
-            {job.status === 'in_progress' ? 'Continue active job' : 'Start job'}
-          </button>
-
-          {/* Subtle navigation & demo controls */}
-          <div className="jd-ref-demo-footer">
-            <Link
-              to={`/partner/jobs/${job.id}/active`}
-              className="jd-ref-demo-link"
-            >
-              Open Active Job Screen →
-            </Link>
-            {job.status !== 'en_route' && job.status !== 'arrived' && job.status !== 'in_progress' && (
-              <button
-                type="button"
-                onClick={() => void handleStatusChange('en_route')}
-                className="jd-ref-demo-link-btn"
-              >
-                Mark En Route
-              </button>
-            )}
-            {job.status === 'en_route' && (
-              <button
-                type="button"
-                onClick={() => void handleStatusChange('arrived')}
-                className="jd-ref-demo-link-btn"
-              >
-                Mark Arrived
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              className="jd-ref-demo-link-btn"
-            >
-              Reset demo
-            </button>
-          </div>
+          </aside>
         </div>
       </div>
 
@@ -898,9 +797,8 @@ export default function JobDetailsPage() {
           <div className="jd-ref-modal">
             <div className="jd-ref-modal-header">
               <h3 id="jd-otp-modal-title" className="jd-ref-modal-title">
-                Verify Customer Start OTP
+                Start Job: Customer OTP
               </h3>
-              <span className="jd-ref-otp-badge">Demo OTP: {DEMO_START_OTP}</span>
             </div>
 
             <p className="jd-ref-modal-desc">
@@ -908,53 +806,31 @@ export default function JobDetailsPage() {
               to unlock the full address and begin <strong>{job.service.name}</strong>.
             </p>
 
-            <form onSubmit={(e) => void handleVerifyOtp(e)} className="jd-ref-otp-form">
+            <form onSubmit={(e) => void handleStartJob(e)} className="jd-ref-otp-form">
               <label htmlFor="jd-start-otp-input" className="jd-ref-otp-label">
-                Enter 6-Digit Start OTP
+                Enter 4-Digit Start OTP
               </label>
               <div className="jd-ref-otp-input-row">
                 <input
                   id="jd-start-otp-input"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={otpCode}
                   onChange={(e) => {
                     setOtpCode(e.target.value);
-                    setOtpVerifiedLocal(false);
                     if (otpError) setOtpError(null);
                   }}
-                  placeholder={`Enter ${DEMO_START_OTP}`}
+                  placeholder="Enter start OTP"
                   className="jd-ref-otp-input"
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpCode(DEMO_START_OTP);
-                    setOtpError(null);
-                  }}
-                  className="jd-ref-otp-fill-btn"
-                >
-                  Fill {DEMO_START_OTP}
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionBusy}
-                  className="jd-ref-otp-verify-btn"
-                >
-                  Verify
-                </button>
               </div>
             </form>
 
             {otpError && (
               <p className="jd-ref-otp-error" role="alert">
                 {otpError}
-              </p>
-            )}
-
-            {otpVerifiedLocal && (
-              <p className="jd-ref-otp-success" role="status">
-                ✓ OTP verified! You can now start the job.
               </p>
             )}
 
@@ -968,8 +844,8 @@ export default function JobDetailsPage() {
               </button>
               <button
                 type="button"
-                disabled={!otpVerifiedLocal || actionBusy}
-                onClick={() => void handleConfirmStartJob()}
+                disabled={!/^\d{4,6}$/.test(otpCode.trim()) || actionBusy}
+                onClick={() => void handleStartJob()}
                 className="jd-ref-modal-confirm"
               >
                 {actionBusy ? 'Starting…' : 'Start job'}

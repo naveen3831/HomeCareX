@@ -11,7 +11,7 @@ import { ROUTES } from "../../constants/routes";
 
 const renderInteractiveText = (text: string): React.ReactNode => {
   const tokenRegex =
-    /(support@homecarex\.com|privacy@homecarex\.com|\+91\s*93902\s*12572|\/contact|Privacy Policy|Terms and Conditions|Terms & Conditions|Help Center|refund policy|cancellation policy)/gi;
+    /(support@homecarex\.com|privacy@homecarex\.com|\+91\s*93902\s*12572|\/contact|Privacy Policy|Cookie Policy|Terms and Conditions|Terms & Conditions|Help Center|refund policy|cancellation policy)/gi;
 
   const parts = text.split(tokenRegex);
   return parts.map((part, index) => {
@@ -65,6 +65,17 @@ const renderInteractiveText = (text: string): React.ReactNode => {
         <Link
           key={index}
           to={ROUTES.PRIVACY}
+          className="font-semibold text-brand-600 underline underline-offset-2 transition-colors hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+        >
+          {part}
+        </Link>
+      );
+    }
+    if (lower === "cookie policy") {
+      return (
+        <Link
+          key={index}
+          to={ROUTES.COOKIES}
           className="font-semibold text-brand-600 underline underline-offset-2 transition-colors hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
         >
           {part}
@@ -143,7 +154,7 @@ const LegalParagraph: React.FC<{ paragraph: string }> = ({ paragraph }) => {
   }
 
   if (paragraph.startsWith("• ") || paragraph.startsWith("- ")) {
-    const content = paragraph.replace(/^[•\-]\s*/, "");
+    const content = paragraph.replace(/^[•-]\s*/, "");
     return (
       <div className="flex items-start gap-3 my-2.5">
         <span
@@ -265,7 +276,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
       `}</style>
 
       {/* ================= MAIN CONTAINER ================= */}
-      <div className="legal-doc-container mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-14">
+      <div className="legal-doc-container mx-auto max-w-7xl px-5 py-8 sm:px-8 lg:px-10 lg:py-14">
         
         {/* ================= BREADCRUMB NAVIGATION ================= */}
         <nav aria-label="Breadcrumb" className="legal-no-print mb-6">

@@ -1,6 +1,6 @@
-import { Schema, model } from 'mongoose';
+import { Schema, model } from "mongoose";
 
-export const COUPON_TYPES = ['PERCENT', 'FLAT'] as const;
+export const COUPON_TYPES = ["PERCENT", "FLAT"] as const;
 export type CouponType = (typeof COUPON_TYPES)[number];
 
 const CouponSchema = new Schema(
@@ -8,12 +8,10 @@ const CouponSchema = new Schema(
     code: {
       type: String,
       required: true,
-      unique: true,
       uppercase: true,
       trim: true,
       minlength: 3,
       maxlength: 30,
-      index: true,
     },
 
     type: {
@@ -70,7 +68,15 @@ const CouponSchema = new Schema(
 
     categoryIds: {
       type: [Schema.Types.ObjectId],
-      ref: 'Category',
+      ref: "Category",
+      default: [],
+    },
+
+    // Services this coupon is limited to. Empty = no service restriction.
+    // A coupon with categoryIds and/or serviceIds applies to a service that matches either list.
+    serviceIds: {
+      type: [Schema.Types.ObjectId],
+      ref: "Service",
       default: [],
     },
 
@@ -85,9 +91,9 @@ const CouponSchema = new Schema(
   },
 );
 
-CouponSchema.index({ code: 1 }, { unique: true });
+// Index for filtering coupons by status and validity dates.
 CouponSchema.index({ active: 1, startAt: 1, endAt: 1 });
 
-export const CouponModel = model('Coupon', CouponSchema);
+export const CouponModel = model("Coupon", CouponSchema);
 
 export default CouponModel;

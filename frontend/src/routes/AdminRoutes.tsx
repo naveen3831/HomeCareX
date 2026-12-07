@@ -1,97 +1,367 @@
-import React, { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import React, { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 
-import AdminLayout from '@/layouts/AdminLayout';
-import { RequirePermission } from '@/components/admin/PermissionGate';
-import PageLoader from '@/components/common/PageLoader';
+import AdminLayout from "@/layouts/AdminLayout";
+import { RequirePermission } from "@/components/admin/PermissionGate";
+import PageLoader from "@/components/common/PageLoader";
 
-const AdminDashboardPage = lazy(() => import('@/pages/admin/Dashboard'));
-const AdminLeadsPage = lazy(() => import('@/pages/admin/Leads'));
-const AdminBookingsPage = lazy(() => import('@/pages/admin/Bookings'));
-const AdminCustomersPage = lazy(() => import('@/pages/admin/Customers'));
-const AdminCustomerDetailsPage = lazy(() => import('@/pages/admin/CustomerDetails'));
-const AdminPartnersPage = lazy(() => import('@/pages/admin/Partners'));
-const AdminManagePartnersPage = lazy(() => import('@/pages/admin/ManagePartners'));
-const AdminSupportPage = lazy(() => import('@/pages/admin/Support'));
-const AdminCategoriesPage = lazy(() => import('@/pages/admin/Categories'));
-const AdminServicesPage = lazy(() => import('@/pages/admin/Services'));
-const AdminPricingPage = lazy(() => import('@/pages/admin/Pricing'));
-const AdminCouponsPage = lazy(() => import('@/pages/admin/Coupons'));
-const AdminMarketingPage = lazy(() => import('@/pages/admin/Marketing'));
-const AdminPaymentsPage = lazy(() => import('@/pages/admin/Payments'));
-const AdminRefundsPage = lazy(() => import('@/pages/admin/Refunds'));
-const AdminPayoutsPage = lazy(() => import('@/pages/admin/Payouts'));
-const AdminReviewsPage = lazy(() => import('@/pages/admin/Reviews'));
-const AdminReportsPage = lazy(() => import('@/pages/admin/Reports'));
-const AdminRolesPermissionsPage = lazy(() => import('@/pages/admin/RolesPermissions'));
-const AdminStaffPage = lazy(() => import('@/pages/admin/Staff'));
-const AdminAuditLogsPage = lazy(() => import('@/pages/admin/AuditLogs'));
-const AdminSettingsPage = lazy(() => import('@/pages/admin/Settings'));
-const AdminProfilePage = lazy(() => import('@/pages/admin/Profile'));
-const AdminNotificationsPage = lazy(() => import('@/pages/admin/Notifications'));
-const AdminPartnerDetailsPage = lazy(() => import('@/pages/admin/PartnerDetails'));
+// Dashboard
+const AdminDashboardPage = lazy(
+  () => import("@/pages/admin/Dashboard"),
+);
+
+// Operations
+const AdminLeadsPage = lazy(() => import("@/pages/admin/Leads"));
+const AdminSkillRequestsPage = lazy(() => import("@/pages/admin/SkillRequests"));
+const AdminBookingsPage = lazy(() => import("@/pages/admin/Bookings"));
+const AdminCustomersPage = lazy(() => import("@/pages/admin/Customers"));
+const AdminCustomerDetailsPage = lazy(
+  () => import("@/pages/admin/CustomerDetails"),
+);
+const AdminPartnersPage = lazy(() => import("@/pages/admin/Partners"));
+const AdminManagePartnersPage = lazy(
+  () => import("@/pages/admin/ManagePartners"),
+);
+const AdminPartnerDetailsPage = lazy(
+  () => import("@/pages/admin/PartnerDetails"),
+);
+const AdminSupportPage = lazy(() => import("@/pages/admin/Support"));
+const AdminSupportTicketPage = lazy(
+  () => import("@/pages/admin/Support/Ticketdetail"),
+);
+
+// Catalog
+const AdminCategoriesPage = lazy(
+  () => import("@/pages/admin/Categories"),
+);
+const AdminServicesPage = lazy(() => import("@/pages/admin/Services"));
+const AdminPricingPage = lazy(() => import("@/pages/admin/Pricing"));
+
+// Coupons and marketing
+const AdminCouponsPage = lazy(() => import("@/pages/admin/Coupons"));
+const AdminReferralsPage = lazy(() => import("@/pages/admin/Referrals"));
+const AdminMarketingPage = lazy(() => import("@/pages/admin/Marketing"));
+
+// Finance
+const AdminPaymentsPage = lazy(() => import("@/pages/admin/Payments"));
+const AdminPaymentDetailsPage = lazy(
+  () => import("@/pages/admin/Payments/PaymentDetails"),
+);
+const AdminRefundsPage = lazy(() => import("@/pages/admin/Refunds"));
+const AdminPayoutsPage = lazy(() => import("@/pages/admin/Payouts"));
+const AdminWithdrawalsPage = lazy(() => import("@/pages/admin/Withdrawals"));
+
+// Quality and reporting
+const AdminReviewsPage = lazy(() => import("@/pages/admin/Reviews"));
+const AdminReportsPage = lazy(() => import("@/pages/admin/Reports"));
+const AdminReportDetailsPage = lazy(() => import("@/pages/admin/Reports/ReportDetails"));
+
+// Roles and staff
+const AdminRolesPage = lazy(() => import("@/pages/admin/Roles"));
+const AdminRoleFormPage = lazy(
+  () => import("@/pages/admin/Roles/RoleFormPage"),
+);
+const AdminInviteStaffPage = lazy(
+  () => import("@/pages/admin/Roles/InviteStaffPage"),
+);
+const AdminStaffPage = lazy(() => import("@/pages/admin/Staff"));
+
+// Audit logs
+const AdminAuditLogsPage = lazy(
+  () => import("@/pages/admin/AuditLogs"),
+);
+
+// Settings and account pages
+const AdminSettingsPage = lazy(() => import("@/pages/admin/Settings"));
+const AdminProfilePage = lazy(() => import("@/pages/admin/Profile"));
+const AdminNotificationsPage = lazy(
+  () => import("@/pages/admin/Notifications"),
+);
+const AccountSecurityPage = lazy(
+  () => import("@/pages/shared/AccountSecurity"),
+);
 
 interface AdminRoute {
-  /** Relative to /admin. Empty string is the index route. */
+  /** Relative to /admin. An empty path is the index route. */
   path: string;
   element: React.ReactElement;
-  /** Permission key. Leave out until RBAC is wired; the route then stays open. */
   permission?: string;
 }
 
 const adminRoutes: AdminRoute[] = [
-  { path: '', element: <AdminDashboardPage /> },
+  // Dashboard
+  {
+    path: "",
+    element: <AdminDashboardPage />,
+  },
 
   // Operations
-  { path: 'leads', element: <AdminLeadsPage /> },
-  { path: 'bookings', element: <AdminBookingsPage /> },
-  { path: 'customers', element: <AdminCustomersPage /> },
-  { path: 'customers/:id', element: <AdminCustomerDetailsPage /> },
-  { path: 'partners', element: <AdminPartnersPage /> },
-  { path: 'manage-partners', element: <AdminManagePartnersPage /> },
-  { path: 'partners/:id', element: <AdminPartnerDetailsPage /> },
-  { path: 'support', element: <AdminSupportPage /> },
+  {
+    path: "leads",
+    element: <AdminLeadsPage />,
+    permission: "leads:view",
+  },
+
+  // Bookings list
+  {
+    path: "bookings",
+    element: <AdminBookingsPage />,
+    permission: "bookings:view",
+  },
+
+  // Individual booking details.
+  // Uses the same Bookings component and reads bookingId from the URL.
+  {
+    path: "bookings/:bookingId",
+    element: <AdminBookingsPage />,
+    permission: "bookings:view",
+  },
+
+  // Assign partner, override status and cancel booking:
+  // bookings/:bookingId/assign | status | cancel
+  {
+    path: "bookings/:bookingId/:action",
+    element: <AdminBookingsPage />,
+    permission: "bookings:view",
+  },
+
+  {
+    path: "customers",
+    element: <AdminCustomersPage />,
+    permission: "customers:view",
+  },
+  {
+    path: "customers/:id",
+    element: <AdminCustomerDetailsPage />,
+    permission: "customers:view",
+  },
+  {
+    path: "partners",
+    element: <AdminPartnersPage />,
+    permission: "partners:view",
+  },
+  {
+    path: "manage-partners",
+    element: <AdminManagePartnersPage />,
+    permission: "partners:view",
+  },
+  {
+    path: "skill-requests",
+    element: <AdminSkillRequestsPage />,
+    permission: "partners:view",
+  },
+  {
+    path: "partners/:id",
+    element: <AdminPartnerDetailsPage />,
+    permission: "partners:view",
+  },
+  {
+    path: "support",
+    element: <AdminSupportPage />,
+    permission: "tickets:view",
+  },
+  {
+    path: "support/:id",
+    element: <AdminSupportTicketPage />,
+    permission: "tickets:view",
+  },
 
   // Catalog
-  { path: 'categories', element: <AdminCategoriesPage />, permission: 'catalog:manage' },
-  { path: 'services', element: <AdminServicesPage />, permission: 'catalog:manage' },
-  { path: 'pricing', element: <AdminPricingPage /> },
+  {
+    path: "categories",
+    element: <AdminCategoriesPage />,
+    permission: "catalog:manage",
+  },
+  {
+    path: "services",
+    element: <AdminServicesPage />,
+    permission: "catalog:manage",
+  },
+  {
+    path: "pricing",
+    element: <AdminPricingPage />,
+    permission: "pricing:view",
+  },
 
   // Coupons
-  { path: 'coupons', element: <AdminCouponsPage /> },
-  { path: 'coupons/create', element: <AdminCouponsPage /> },
-  { path: 'coupons/:id/edit', element: <AdminCouponsPage /> },
+  {
+    path: "coupons",
+    element: <AdminCouponsPage />,
+    permission: "coupons:view",
+  },
+  {
+    path: "coupons/create",
+    element: <AdminCouponsPage />,
+    permission: "coupons:create",
+  },
+  {
+    path: "coupons/:id/edit",
+    element: <AdminCouponsPage />,
+    permission: "coupons:update",
+  },
+
+  // Referrals (same permissions as coupons)
+  {
+    path: "referrals",
+    element: <AdminReferralsPage />,
+    permission: "coupons:view",
+  },
 
   // Marketing
-  { path: 'marketing', element: <AdminMarketingPage /> },
-  { path: 'marketing/create', element: <AdminMarketingPage /> },
-  { path: 'marketing/:id/edit', element: <AdminMarketingPage /> },
+  {
+    path: "marketing",
+    element: <AdminMarketingPage />,
+    permission: "marketing:view",
+  },
+  {
+    path: "marketing/create",
+    element: <AdminMarketingPage />,
+    permission: "marketing:manage",
+  },
+  {
+    path: "marketing/:id/edit",
+    element: <AdminMarketingPage />,
+    permission: "marketing:manage",
+  },
 
   // Finance
-  { path: 'payments', element: <AdminPaymentsPage /> },
-  { path: 'refunds', element: <AdminRefundsPage /> },
-  { path: 'payouts', element: <AdminPayoutsPage /> },
+  {
+    path: "payments",
+    element: <AdminPaymentsPage />,
+    permission: "payments:read",
+  },
+  {
+    path: "payments/:id",
+    element: <AdminPaymentDetailsPage />,
+    permission: "payments:read",
+  },
+  {
+    path: "refunds",
+    element: <AdminRefundsPage />,
+    permission: "refunds:view",
+  },
+  {
+    path: "refunds/:id",
+    element: <AdminRefundsPage />,
+    permission: "refunds:view",
+  },
+  {
+    path: "payouts",
+    element: <AdminPayoutsPage />,
+    permission: "payouts:view",
+  },
+  {
+    path: "payouts/:id",
+    element: <AdminPayoutsPage />,
+    permission: "payouts:view",
+  },
+  {
+    path: "withdrawals",
+    element: <AdminWithdrawalsPage />,
+    permission: "payouts:view",
+  },
 
   // Quality and reporting
-  { path: 'reviews', element: <AdminReviewsPage /> },
-  { path: 'reports', element: <AdminReportsPage /> },
+  {
+    path: "reviews",
+    element: <AdminReviewsPage />,
+    permission: "reviews:view",
+  },
+  {
+    path: "reports",
+    element: <AdminReportsPage />,
+    permission: "reports:view",
+  },
+  {
+    path: "reports/:report/:id",
+    element: <AdminReportDetailsPage />,
+    permission: "reports:view",
+  },
 
-  // System
-  { path: 'roles-permissions', element: <AdminRolesPermissionsPage /> },
-  { path: 'staff', element: <AdminStaffPage /> },
-  { path: 'audit-logs', element: <AdminAuditLogsPage /> },
-  { path: 'settings', element: <AdminSettingsPage /> },
+  // Roles and staff
+  {
+    path: "roles",
+    element: <AdminRolesPage />,
+    permission: "roles:view",
+  },
+  {
+    path: "roles/new",
+    element: <AdminRoleFormPage />,
+    permission: "roles:create",
+  },
+  {
+    path: "roles/:id",
+    element: <AdminRoleFormPage />,
+    permission: "roles:view",
+  },
+  {
+    path: "staff",
+    element: <AdminStaffPage />,
+    permission: "staff:view",
+  },
+  {
+    path: "staff/new",
+    element: <AdminInviteStaffPage />,
+    permission: "staff:create",
+  },
 
-  // Header-only pages
-  { path: 'profile', element: <AdminProfilePage /> },
-  { path: 'notifications', element: <AdminNotificationsPage /> },
+  // Audit logs
+  {
+    path: "audit-logs",
+    element: <AdminAuditLogsPage />,
+    permission: "audit:view",
+  },
+  {
+    path: "audit-logs/:id",
+    element: <AdminAuditLogsPage />,
+    permission: "audit:view",
+  },
+
+  // Settings
+  {
+    path: "settings",
+    element: <AdminSettingsPage />,
+    permission: "settings:manage",
+  },
+
+  // Account pages
+  {
+    path: "profile",
+    element: <AdminProfilePage />,
+  },
+  {
+    path: "notifications",
+    element: <AdminNotificationsPage />,
+  },
+  {
+    path: "security",
+    element: <AccountSecurityPage />,
+  },
+  {
+    path: "account/security",
+    element: <AccountSecurityPage />,
+  },
+  {
+    path: "settings/security",
+    element: <AccountSecurityPage />,
+  },
+
+  // Legacy URLs
+  {
+    path: "roles-permissions",
+    element: <Navigate to="/admin/roles" replace />,
+  },
+  {
+    path: "roles/staff/new",
+    element: <Navigate to="/admin/staff/new" replace />,
+  },
 ];
 
 const NotFound: React.FC = () => (
   <div className="admin-page-container">
     <h1 className="hcx-page-header__title">Page not found</h1>
     <p className="hcx-page-header__desc">
-      That admin page doesn&apos;t exist.
+      That admin page doesn't exist.
     </p>
   </div>
 );
@@ -101,7 +371,7 @@ export const AdminRoutes: React.FC = () => (
     <Routes>
       <Route element={<AdminLayout />}>
         {adminRoutes.map(({ path, element, permission }) => {
-          const guarded = permission ? (
+          const guardedElement = permission ? (
             <RequirePermission permission={permission}>
               {element}
             </RequirePermission>
@@ -109,10 +379,22 @@ export const AdminRoutes: React.FC = () => (
             element
           );
 
-          return path === '' ? (
-            <Route key="index" index element={guarded} />
-          ) : (
-            <Route key={path} path={path} element={guarded} />
+          if (path === "") {
+            return (
+              <Route
+                key="admin-index"
+                index
+                element={guardedElement}
+              />
+            );
+          }
+
+          return (
+            <Route
+              key={path}
+              path={path}
+              element={guardedElement}
+            />
           );
         })}
 

@@ -40,7 +40,7 @@ export const pricingAdminService = {
   /** GET /admin/pricing?categoryId&serviceId&city */
   async list(query: GetPricingQuery) {
     const rows = await pricingRepository.list(query);
-    return { items: rows.map((r) => view(r as unknown as Record<string, unknown>)) };
+    return { items: rows.map((r: unknown) => view(r as Record<string, unknown>)) };
   },
 
   /** PUT /admin/pricing: validates the scope, upserts, writes an audit row with before/after. */
@@ -61,6 +61,12 @@ export const pricingAdminService = {
     const before = await pricingRepository.findExactAnyCase(body.categoryId, body.serviceId ?? null, body.city);
     if (before) body = { ...body, city: before.city };
     const saved = await pricingRepository.upsert(body, actor.id);
+
+    // Catalog / customer / public pages read Service.basePrice, so keep it in step with the service-wide rule
+    // (service-specific, "All cities", active). City-specific rules still apply at quote time only.
+    if (saved && saved.serviceId && !saved.city && saved.active) {
+      await ServiceModel.updateOne({ _id: saved.serviceId }, { $set: { basePrice: saved.basePrice } });
+    }
 
     try {
       await auditService.recordAudit({

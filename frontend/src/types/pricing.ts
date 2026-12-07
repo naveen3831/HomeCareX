@@ -58,6 +58,8 @@ export interface PriceQuote {
   total: number;
   /** Present only when the server accepted the coupon in the request. */
   coupon: { code: string; discount: number } | null;
+  /** First-booking discount for a referred customer. Already included in `discount`. */
+  referral?: { programId: string; name: string; discount: number } | null;
   /** Set when the request carried a coupon the server no longer accepts (it was dropped). */
   couponError?: { code: CouponErrorCode; minOrder?: number };
   computedAt: string;
@@ -86,11 +88,16 @@ export interface CouponValidateResponse {
 
 /** One row of the "available coupons" list shown under the coupon box. */
 export interface AvailableCoupon {
+  id?: string;
   code: string;
   title: string;
   description: string;
   /** Whether the server would accept this coupon for the order described in the request. */
   eligible: boolean;
+  type?: "PERCENT" | "FLAT";
+  value?: number;
+  minOrder?: number;
+  maxDiscount?: number | null;
   /** Why it cannot be used right now (only when eligible is false). */
   reason?: { code: CouponErrorCode; minOrder?: number };
 }

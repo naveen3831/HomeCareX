@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 
 import { BANNERS } from "@/constants/mock/public";
@@ -13,6 +13,7 @@ export interface SliderBanner {
   link: string;
   category: string;
   alt: string;
+  placement?: string;
 }
 
 // Mocks are opt-in only, so a missing env var can never ship mock data to production.
@@ -33,7 +34,7 @@ const mockBannersSchema = z.array(mockBannerSchema);
 
 function toSliderBanner(
   banner: Pick<ApiBanner, "id" | "title" | "description" | "image" | "link"> &
-    Partial<Pick<ApiBanner, "category" | "alt">>,
+    Partial<Pick<ApiBanner, "category" | "alt" | "placement">>,
 ): SliderBanner {
   return {
     id: banner.id,
@@ -43,6 +44,7 @@ function toSliderBanner(
     link: banner.link,
     category: banner.category ?? DEFAULT_CATEGORY,
     alt: banner.alt ?? banner.title,
+    placement: banner.placement,
   };
 }
 
@@ -53,8 +55,12 @@ function getMockBanners(): SliderBanner[] {
 // The error type retryTransient expects (NormalizedApiError), so no cast is needed.
 type RetryError = Parameters<typeof retryTransient>[1];
 
-export function useBanners() {
-  return useQuery<SliderBanner[], RetryError>({
+/**
+ * Shared by useBanners() and prefetchHomeData(), so the Home page can start this request before
+ * the lazy BannerSlider chunk has loaded and both read the same cache entry.
+ */
+export function bannersQueryOptions() {
+  return queryOptions<SliderBanner[], RetryError>({
     // Including the data source keeps mock and real data from sharing a cache entry.
     queryKey: ["public", "banners", "home", USE_MOCKS ? "mock" : "api"],
 
@@ -70,4 +76,8 @@ export function useBanners() {
 
     retry: (failureCount, error) => retryTransient(failureCount, error),
   });
+}
+
+export function useBanners() {
+  return useQuery(bannersQueryOptions());
 }

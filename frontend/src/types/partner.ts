@@ -17,6 +17,20 @@ export interface PartnerDashboard {
   acceptanceRate: number;
   completionRate: number;
   activeJob: ActiveJob | null;
+  /** Real money from the earnings ledger (same source as the Earnings page). INR. */
+  earnings?: { today: number; week: number; month: number; total: number; pending: number };
+  completedTotal?: number;
+  /** Real rates; null = no data yet (show "No data", not 0%). */
+  performance?: {
+    rating: number | null;
+    ratingCount: number;
+    acceptanceRate: number | null;
+    completionRate: number | null;
+    onTimeRate: number | null;
+  };
+  /** Net earnings for each of the last 7 days, oldest first. */
+  last7Days?: Array<{ date: string; amount: number }>;
+  assignedServices?: Array<{ id: string; name: string }>;
 }
 
 /** A job offer waiting for the partner's accept/reject. */
@@ -28,8 +42,10 @@ export interface JobRequest {
   address?: string;
   price: number;
   scheduledAt: string;
-  /** ISO time after which the offer can no longer be accepted. */
-  expiresAt: string;
+  /** ISO time after which the offer can no longer be accepted. null for a job the admin assigned directly (no deadline). */
+  expiresAt: string | null;
+  /** true when the admin assigned this job straight to the partner. */
+  assignedByAdmin?: boolean;
 }
 
 export interface PartnerNotification {
@@ -76,6 +92,12 @@ export interface PartnerJob {
   status: PartnerJobStatus;
   instructions?: string;
   expiresAt?: string;
+  /** true when the admin assigned this job straight to the partner: no countdown, just accept or reject. */
+  assignedByAdmin?: boolean;
+  /** false while the partner has not accepted an assigned job yet. */
+  accepted?: boolean;
+  /** Service photo URL, when the backend sends one. */
+  image?: string;
 }
 
 export interface JobsResponse {

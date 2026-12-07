@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, Home, Loader2, MapPin, Pencil, Plus, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, ArrowRight, Briefcase, Check, CheckCircle2, ChevronRight, Home, Loader2, MapPin, Pencil, Plus, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import BookingSummary from "./components/BookingSummary";
 import MapAddressPicker, { type PickedLocation } from "@/components/customer/maps/MapAddressPicker";
@@ -46,6 +47,141 @@ function toSnapshot(a: AddressView): AddressSnapshot {
 
 const inputClass = `min-h-[42px] w-full rounded-xl border border-line bg-canvas px-3.5 py-1.5 text-base text-ink transition-colors placeholder:text-[13px] placeholder:text-muted/60 focus:border-brand sm:placeholder:text-sm sm:min-h-[48px] sm:px-4 sm:py-2.5 sm:text-sm ${FOCUS_RING}`;
 
+
+interface DeleteConfirmDialogProps {
+  open: boolean;
+  busy: boolean;
+  error: string | null;
+  address: AddressView;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+function DeleteConfirmDialog({
+  open,
+  busy,
+  error,
+  address,
+  onCancel,
+  onConfirm,
+}: DeleteConfirmDialogProps) {
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    cancelBtnRef.current?.focus();
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) {
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, busy, onCancel]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center md:items-center p-0 md:p-4">
+      {/* Backdrop */}
+      <div
+        aria-hidden="true"
+        onClick={() => !busy && onCancel()}
+        className="fixed inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"
+      />
+
+      {/* Dialog card */}
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-address-title"
+        aria-describedby="delete-address-desc"
+        className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[28px] md:rounded-3xl bg-white p-5 md:p-6 text-center shadow-2xl transition-all"
+      >
+        {/* Mobile drag handle */}
+        <div aria-hidden="true" className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 md:hidden" />
+
+        {/* Icon */}
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 shadow-sm">
+          <Trash2 className="h-6 w-6 stroke-[2]" aria-hidden="true" />
+        </div>
+
+        <h3 id="delete-address-title" className="mt-3 text-lg md:text-xl font-bold text-slate-900">
+          Delete address?
+        </h3>
+        <p id="delete-address-desc" className="mt-1 text-xs md:text-sm text-slate-500">
+          Are you sure you want to delete this address? This action cannot be undone.
+        </p>
+
+        {/* Address preview snippet */}
+        <div className="mt-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 text-left">
+          <div className="flex items-center gap-1.5 font-bold text-slate-800 text-xs md:text-sm">
+            <MapPin className="h-3.5 w-3.5 text-brand" />
+            <span>{address.label}</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-600 line-clamp-2">
+            {address.line1 || address.house}
+            {address.line2 ? `, ${address.line2}` : ""}
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {address.city}, {address.state} – {address.pincode}
+          </p>
+        </div>
+
+        {error && (
+          <div role="alert" className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-left text-xs text-danger">
+            {error}
+          </div>
+        )}
+
+        {/* Action buttons */}
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button
+            ref={cancelBtnRef}
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className={clsx(
+              "inline-flex min-h-[44px] items-center justify-center rounded-full border border-slate-200 bg-white px-4 text-xs md:text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 active:scale-95 disabled:opacity-50",
+              FOCUS_RING,
+            )}
+          >
+            Keep address
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+            className={clsx(
+              "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-rose-600 px-4 text-xs md:text-sm font-bold text-white shadow-sm hover:bg-rose-700 active:scale-95 disabled:opacity-50",
+              FOCUS_RING,
+            )}
+          >
+            {busy ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Deleting…</span>
+              </>
+            ) : (
+              <>
+                <Trash2 className="h-4 w-4" />
+                <span>Yes, delete</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function StepAddress() {
   const selectedAddressId = useBookingDraftStore((s) => s.addressId);
   const setAddress = useBookingDraftStore((s) => s.setAddress);
@@ -62,7 +198,26 @@ export default function StepAddress() {
   const [isDeletingId, setIsDeletingId] = useState<string | null>(null);
   const [location, setLocation] = useState<{ lat: number; lng: number } | undefined>(undefined);
   const [editingLocation, setEditingLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [streetEdited, setStreetEdited] = useState(false);
+    const [streetEdited, setStreetEdited] = useState(false);
+  const [addressToDelete, setAddressToDelete] = useState<AddressView | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const successTimerRef = useRef<number | null>(null);
+
+  const showSuccess = (msg: string) => {
+    setSuccessMessage(msg);
+    if (successTimerRef.current) window.clearTimeout(successTimerRef.current);
+    successTimerRef.current = window.setTimeout(() => {
+      setSuccessMessage(null);
+      successTimerRef.current = null;
+    }, 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) window.clearTimeout(successTimerRef.current);
+    };
+  }, []);
 
   // Live serviceability hint once a full 6-digit pincode is typed
   const pincodeReady = /^\d{6}$/.test(form.pincode);
@@ -126,22 +281,38 @@ export default function StepAddress() {
       pincode: addr.pincode,
     });
     setFormError(null);
-    setLocation(addr.location);
-    setEditingLocation(addr.location ?? null);
+    setNotServiceable(false);
+    setLocation(addr.location ? { lat: addr.location.lat, lng: addr.location.lng } : undefined);
+    setEditingLocation(addr.location ? { lat: addr.location.lat, lng: addr.location.lng } : null);
     setStreetEdited(true);
     setMode("new");
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent card selection when clicking delete
-    if (!confirm("Are you sure you want to delete this address?")) return;
+    const handleDelete = (addrOrId: AddressView | string, e?: React.MouseEvent) => {
+    e?.stopPropagation(); // Prevent card selection when clicking delete
+    const addr = typeof addrOrId === "string" ? addresses.find((a) => a.id === addrOrId) : addrOrId;
+    if (addr) {
+      setDeleteError(null);
+      setAddressToDelete(addr);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!addressToDelete) return;
+    const id = addressToDelete.id;
     setIsDeletingId(id);
+    setDeleteError(null);
 
     try {
       await addressApi.delete(id);
+      if (selectedAddressId === id) {
+        setAddress("", null as any);
+      }
+      setAddressToDelete(null);
+      showSuccess("Address deleted successfully!");
       refetch();
     } catch (err) {
-      alert((err as NormalizedApiError).message ?? "Failed to delete address. Please try again.");
+      setDeleteError((err as NormalizedApiError).message ?? "Failed to delete address. Please try again.");
     } finally {
       setIsDeletingId(null);
     }
@@ -162,28 +333,37 @@ export default function StepAddress() {
     try {
       const check = await addressApi.checkServiceability(form.pincode.trim());
       if (!check.serviceable) {
-        setNotServiceable(true);
+        setFormError("Sorry, we don't currently service this pincode. Please enter a different address or serviceable pincode.");
         return;
       }
+
+      const validLocation =
+        location && typeof location.lat === "number" && typeof location.lng === "number" && !isNaN(location.lat) && !isNaN(location.lng)
+          ? { lat: location.lat, lng: location.lng }
+          : undefined;
 
       const payload = {
         label: ADDRESS_LABELS.find((l) => l === form.label) ?? "Home",
         house: form.house.trim(),
         ...(form.street.trim() ? { street: form.street.trim() } : {}),
-        // An empty string clears the field when editing (the API sets what it is given).
-        ...(form.area.trim() || editingId ? { area: form.area.trim() } : {}),
-        ...(form.landmark.trim() || editingId ? { landmark: form.landmark.trim() } : {}),
+        ...(form.area.trim() ? { area: form.area.trim() } : {}),
+        ...(form.landmark.trim() ? { landmark: form.landmark.trim() } : {}),
         city: form.city.trim(),
         state: form.state.trim(),
         pincode: form.pincode.trim(),
-        ...(location ? { location } : {}),
+        ...(validLocation ? { location: validLocation } : {}),
       };
 
       if (editingId) {
-        await addressApi.update(editingId, payload);
+        const updated = await addressApi.update(editingId, payload);
+        if (selectedAddressId === editingId) {
+          setAddress(updated.id, toSnapshot(updated));
+        }
+        showSuccess("Address updated successfully!");
       } else {
         const created = await createAddress(payload);
         setAddress(created.id, toSnapshot(created));
+        showSuccess("Address added successfully!");
       }
 
       setNotServiceable(false);
@@ -203,6 +383,7 @@ const startNew = () => {
   setEditingId(null);
   setForm(EMPTY_FORM);
   setFormError(null);
+  setNotServiceable(false);
   setLocation(undefined);
   setEditingLocation(null);
   setStreetEdited(false);
@@ -211,10 +392,12 @@ const startNew = () => {
 
 const backToList = () => {
   setEditingId(null);
+  setFormError(null);
+  setNotServiceable(false);
   setMode("list");
 };
 
-const backBtn = (
+const desktopBackBtn = (
   <button
     type="button"
     onClick={() => setStep(1)}
@@ -225,15 +408,12 @@ const backBtn = (
   </button>
 );
 
-const actions =
+const desktopActions =
   mode === "new" ? (
     <>
       <button
         type="button"
-        onClick={() => {
-          setEditingId(null);
-          setMode("list");
-        }}
+        onClick={backToList}
         className={clsx("inline-flex min-h-[48px] items-center justify-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink transition-colors hover:bg-canvas", FOCUS_RING)}
       >
         Cancel
@@ -249,7 +429,7 @@ const actions =
     </>
   ) : (
     <>
-      {backBtn}
+      {desktopBackBtn}
       <button
         type="button"
         onClick={() => setStep(3)}
@@ -262,22 +442,117 @@ const actions =
     </>
   );
 
+const mobileActions =
+  mode === "new" ? (
+    <div className="flex w-full items-center gap-3">
+      <button
+        type="button"
+        onClick={backToList}
+        className={clsx(
+          "inline-flex min-h-[50px] items-center justify-center rounded-full border border-slate-200 bg-white px-6 text-sm font-bold text-slate-800 shadow-xs transition-colors hover:bg-slate-50",
+          FOCUS_RING,
+        )}
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        form="address-form"
+        disabled={isCreating}
+        className={clsx(
+          "inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-full bg-[#4F46E5] px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#3730A3] disabled:opacity-50",
+          FOCUS_RING,
+        )}
+      >
+        {isCreating ? "Saving…" : editingId ? "Update address" : "Save & select"}
+      </button>
+    </div>
+  ) : (
+    <div className="flex w-full items-center gap-3">
+      <button
+        type="button"
+        onClick={() => setStep(1)}
+        className={clsx(
+          "inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-7 text-sm font-bold text-slate-800 shadow-xs transition-colors hover:bg-slate-50 active:scale-95",
+          FOCUS_RING,
+        )}
+      >
+        <ArrowLeft className="h-4 w-4 text-slate-700" aria-hidden="true" />
+        Back
+      </button>
+      <button
+        type="button"
+        onClick={() => setStep(3)}
+        disabled={!canContinue}
+        className={clsx(
+          "group inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-full bg-[#4F46E5] px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#3730A3] disabled:cursor-not-allowed disabled:opacity-50 active:scale-95",
+          FOCUS_RING,
+        )}
+      >
+        Next Step
+        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
+      </button>
+    </div>
+  );
+
 return (
   <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6 pb-[56px] lg:pb-0">
       {/* Intro */}
       <div className="flex items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-white shadow-[0_12px_24px_-12px_rgba(67,56,202,.8)]">
-          <MapPin className="h-5 w-5" aria-hidden="true" />
+        <span className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl sm:rounded-2xl bg-[#EEF2FF] sm:bg-brand text-[#4F46E5] sm:text-white shadow-xs">
+          <MapPin className="h-5 w-5" aria-hidden="true" strokeWidth={2.2} />
         </span>
         <div>
-          <h3 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">{addresses.length === 0 ? "Add your service address" : "Where should we come?"}</h3>
-          <p className="mt-0.5 text-sm text-muted">Choose where you'd like the service performed.</p>
+          <h3 className="text-base sm:text-2xl font-bold tracking-tight text-slate-900 sm:text-ink">
+            Choose Service Address
+          </h3>
+          <p className="mt-0.5 text-xs sm:text-sm text-slate-500 sm:text-muted">
+            Choose where you'd like the service performed.
+          </p>
         </div>
       </div>
 
-      <section aria-label="Service address" className="rounded-3xl border border-line bg-panel p-3.5 shadow-[0_24px_60px_-48px_rgba(67,56,202,.55)] sm:p-6">
-        {notServiceable && (
+      {/* Success notification */}
+      {successMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900 shadow-2xs animate-in fade-in duration-200"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" aria-hidden="true" />
+            <span className="text-xs sm:text-sm font-semibold">{successMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="rounded-full p-1 text-emerald-700 hover:bg-emerald-100 transition-colors"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Delete confirmation dialog */}
+      {addressToDelete && (
+        <DeleteConfirmDialog
+          open={Boolean(addressToDelete)}
+          busy={isDeletingId === addressToDelete.id}
+          error={deleteError}
+          address={addressToDelete}
+          onCancel={() => {
+            if (isDeletingId) return;
+            setAddressToDelete(null);
+            setDeleteError(null);
+          }}
+          onConfirm={confirmDelete}
+        />
+      )}
+
+      <section aria-label="Service address" className="rounded-3xl border-0 bg-transparent p-0 shadow-none lg:border lg:border-line lg:bg-panel lg:p-6 lg:shadow-[0_24px_60px_-48px_rgba(67,56,202,.55)]">
+        {mode === "list" && notServiceable && (
           <div role="alert" className="mb-4 rounded-2xl border border-danger bg-danger-soft px-4 py-3 text-sm text-ink">
             Sorry, we don't currently service that area. Please choose a different address.
           </div>
@@ -306,7 +581,7 @@ return (
                 action={
                   <button
                     type="button"
-                    onClick={() => setMode("new")}
+                    onClick={startNew}
                     className={clsx("min-h-[44px] rounded-full bg-brand px-5 text-sm font-semibold text-white", FOCUS_RING)}
                   >
                     + Add new address
@@ -315,20 +590,27 @@ return (
               />
             )}
             {!isLoading && !isError && addresses.length > 0 && (
-              <div role="radiogroup" aria-label="Saved addresses" className="grid gap-3">
+              <div role="radiogroup" aria-label="Saved addresses" className="grid gap-3 sm:gap-3.5">
+                {/* Add new address banner matching reference design */}
                 <button
                   type="button"
                   onClick={startNew}
-                  className={clsx("flex items-center gap-3 rounded-2xl border-[1.5px] border-dashed border-brand/50 bg-brand-soft/60 p-3.5 text-left transition-colors hover:bg-brand-soft", FOCUS_RING)}
+                  className={clsx(
+                    "flex w-full items-center gap-3.5 rounded-2xl border border-dashed border-[#C7D2FE] bg-[#F7F8FE] p-3.5 sm:p-4 text-left transition-all hover:bg-[#EEF2FF] hover:border-[#818CF8]",
+                    FOCUS_RING,
+                  )}
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand text-white">
-                    <Plus className="h-5 w-5" aria-hidden="true" />
+                  <span className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-[#4F46E5] text-white shadow-xs">
+                    <Plus className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
                   </span>
-                  <span>
-                    <span className="block text-sm font-semibold text-brand">Add new address</span>
-                    <span className="block text-xs text-muted">Pin it on the map and we'll fill in the rest</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold text-[#4F46E5]">Add New Address</span>
+                    <span className="block text-xs text-slate-500">Pin it on the map and we'll fill in the details.</span>
                   </span>
+                  <ChevronRight className="h-5 w-5 text-slate-400 shrink-0" aria-hidden="true" />
                 </button>
+
+                {/* Saved address cards */}
                 {sortedAddresses.map((addr) => {
                   const isSelected = selectedAddressId === addr.id;
                   const isDeleting = isDeletingId === addr.id;
@@ -345,68 +627,91 @@ return (
                         if (e.key === "Enter" || e.key === " ") choose(addr);
                       }}
                       className={clsx(
-                        "relative w-full cursor-pointer overflow-hidden rounded-2xl border bg-panel text-left transition-all duration-200 motion-reduce:transition-none",
+                        "relative w-full cursor-pointer overflow-hidden rounded-2xl text-left transition-all duration-200 motion-reduce:transition-none p-3.5 sm:p-4",
                         FOCUS_RING,
                         isSelected
-                          ? "border-brand shadow-[0_14px_26px_-20px_rgba(67,56,202,.8)] ring-2 ring-brand/20"
-                          : addr.serviceable
-                            ? "border-line hover:border-brand/50 motion-safe:hover:-translate-y-px"
-                            : "border-danger/40",
+                          ? "border-2 border-[#4F46E5] bg-white sm:bg-[#F9FAFE] shadow-xs"
+                          : "border border-slate-200/90 bg-white hover:border-[#C7D2FE] shadow-xs",
                         isDeleting && "opacity-50",
                       )}
                     >
-                      <div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
-                        <span className={clsx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-11 sm:w-11 sm:rounded-2xl", isSelected ? "bg-brand text-white" : addr.serviceable ? "bg-brand-soft text-brand" : "bg-canvas text-muted")}>
-                          <Icon className="h-5 w-5" aria-hidden="true" />
+                      <div className="flex items-start gap-3 sm:gap-3.5">
+                        <span
+                          className={clsx(
+                            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                            isSelected ? "bg-[#EEF2FF] text-[#4F46E5]" : "bg-slate-100 text-slate-600",
+                          )}
+                        >
+                          <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-ink">{addr.label}</span>
-                            {isSelected && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-[10px] font-semibold text-white">
-                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Selected
-                              </span>
-                            )}
-                            {addr.isDefault && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-semibold text-brand">Default</span>}
-                            {!addr.serviceable && <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[10px] font-semibold text-danger">Not serviceable</span>}
-                          </span>
-                          <span className="mt-1 block break-words text-sm text-ink">
-                            {addr.line1}
-                            {addr.line2 ? `, ${addr.line2}` : ""}
-                          </span>
-                          <span className="block break-words text-xs text-muted">
-                            {addr.city}, {addr.state} {addr.pincode}
-                            {addr.landmark ? ` · Near ${addr.landmark}` : ""}
-                          </span>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-base font-bold text-slate-900">{addr.label}</span>
+                                {isSelected && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#4F46E5] px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                                    <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" /> Selected
+                                  </span>
+                                )}
+                                {!addr.serviceable && (
+                                  <span className="inline-flex items-center rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-semibold text-[#EF4444]">
+                                    Not serviceable
+                                  </span>
+                                )}
+                              </div>
+                              {addr.isDefault && (
+                                <span className="mt-1 inline-block rounded-md bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#4F46E5]">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => handleEdit(addr, e)}
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                aria-label={`Edit ${addr.label} address`}
+                                title="Edit address"
+                              >
+                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={(e) => handleDelete(addr, e)}
+                                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                                aria-label={`Delete ${addr.label} address`}
+                                title="Delete address"
+                              >
+                                {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed font-normal">
+                            <p className="break-words">{addr.line1}</p>
+                            {addr.line2 && <p className="break-words">{addr.line2}</p>}
+                            <p className="break-words text-slate-500">
+                              {addr.city}, {addr.state} – {addr.pincode}
+                              {addr.landmark ? ` · Near ${addr.landmark}` : ""}
+                            </p>
+                          </div>
                         </div>
-                        <div className="flex shrink-0 items-center">
+                      </div>
+
+                      {!addr.serviceable && (
+                        <div className="mt-3.5 flex items-center justify-between rounded-xl bg-[#FEF2F2] border border-[#FEE2E2] px-3 py-2 text-xs text-[#DC2626]">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <TriangleAlert className="h-4 w-4 text-[#EF4444] shrink-0" aria-hidden="true" />
+                            We don't serve this area yet.
+                          </span>
                           <button
                             type="button"
                             onClick={(e) => handleEdit(addr, e)}
-                            className={clsx("flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-canvas sm:h-10 sm:w-10 hover:text-brand", FOCUS_RING)}
-                            aria-label={`Edit ${addr.label} address`}
-                            title="Edit address"
+                            className="font-semibold text-[#DC2626] underline hover:text-[#B91C1C]"
                           >
-                            <Pencil className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isDeleting}
-                            onClick={(e) => handleDelete(addr.id, e)}
-                            className={clsx("flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-canvas sm:h-10 sm:w-10 hover:text-danger disabled:opacity-50", FOCUS_RING)}
-                            aria-label={`Delete ${addr.label} address`}
-                            title="Delete address"
-                          >
-                            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
-                          </button>
-                        </div>
-                      </div>
-                      {!addr.serviceable && (
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-danger/20 bg-danger-soft px-3 py-2 text-xs text-ink sm:px-4 sm:py-2.5">
-                          <span className="inline-flex items-center gap-1.5">
-                            <TriangleAlert className="h-3.5 w-3.5 text-danger" aria-hidden="true" /> We don&apos;t serve this area yet.
-                          </span>
-                          <button type="button" onClick={(e) => handleEdit(addr, e)} className={clsx("rounded font-semibold text-danger underline", FOCUS_RING)}>
                             Edit pincode
                           </button>
                         </div>
@@ -420,7 +725,8 @@ return (
         )}
 
         {mode === "new" && (
-          <form id="address-form" onSubmit={submitNew} className="space-y-4" noValidate>
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-xs">
+            <form id="address-form" onSubmit={submitNew} className="space-y-4" noValidate>
             <div>
               <p className="mb-2 text-xs font-semibold text-ink">Pin your location</p>
               <MapAddressPicker
@@ -524,17 +830,20 @@ return (
               </p>
             </div>
           </form>
-        )}
+        </div>
+      )}
       </section>
 
-      {/* Mobile / tablet: floating action bar */}
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 md:bottom-4 lg:hidden">
-        <div className="flex items-center gap-2 rounded-3xl border border-line bg-white/90 p-2 shadow-[0_18px_40px_-14px_rgba(30,27,46,.45)] backdrop-blur-xl">{actions}</div>
+        {/* Mobile / tablet: sticky action bar (Back & Next Step) */}
+        <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] md:bottom-0 z-20 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-md shadow-[0_-4px_16px_rgba(0,0,0,0.06)] lg:hidden">
+          <div className="mx-auto max-w-md">
+            {mobileActions}
+          </div>
+        </div>
       </div>
-    </div>
 
-    {/* Desktop: sticky summary */}
-    <BookingSummary ariaLabel="Your booking" actions={actions} footnote="Only serviceable areas can be selected" />
-  </div>
+      {/* Desktop: sticky summary */}
+      <BookingSummary ariaLabel="Your booking" actions={desktopActions} footnote="Only serviceable areas can be selected" />
+    </div>
 );
 }

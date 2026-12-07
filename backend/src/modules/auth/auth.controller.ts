@@ -1,593 +1,435 @@
 import type {
-
   CookieOptions,
-
   NextFunction,
-
   Request,
-
   Response,
-
 } from 'express';
- 
+
 import { authService } from './auth.service';
- 
 import {
-
+  acceptInviteSchema,
+  changePasswordSchema,
   forgotPasswordSchema,
-
+  inviteStaffSchema,
   loginSchema,
-
   parseBody,
-
   registerSchema,
-
   resendOtpSchema,
-
   resetPasswordSchema,
-
+  verifyInviteSchema,
   verifyOtpSchema,
-
 } from './auth.validation';
- 
 import {
-
   REFRESH_COOKIE,
-
   REFRESH_COOKIE_PATH,
-
   REFRESH_TOKEN_TTL_DAYS,
-
 } from './auth.constants';
- 
- 
+
 /**
-
-* Options used when creating the refresh-token cookie.
-
-*
-
-* The refresh cookie is intentionally scoped to:
-
-*
-
-* /api/v1/auth
-
-*
-
-* instead of "/" so it is only sent to authentication endpoints.
-
-*/
-
+ * Refresh-token cookie options.
+ */
 const cookieOptions = (): CookieOptions => ({
-
   httpOnly: true,
- 
   secure: process.env.NODE_ENV === 'production',
- 
-  sameSite:
-
-    process.env.NODE_ENV === 'production'
-
-      ? 'strict'
-
-      : 'lax',
- 
+  sameSite: 'strict',
   path: REFRESH_COOKIE_PATH,
- 
-  maxAge:
-
-    REFRESH_TOKEN_TTL_DAYS *
-
-    24 *
-
-    60 *
-
-    60 *
-
-    1000,
-
+  maxAge: REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
 });
- 
- 
+
 /**
-
-* Reads one cookie without requiring cookie-parser.
-
-*/
-
+ * Read a cookie without requiring cookie-parser.
+ */
 export function readCookie(
-
   req: Request,
-
   name: string,
-
 ): string | undefined {
-
   const cookieHeader = req.headers.cookie ?? '';
- 
+
   for (const part of cookieHeader.split(';')) {
-
     const [key, ...rest] = part.trim().split('=');
- 
+
     if (key === name) {
-
-      return decodeURIComponent(rest.join('='));
-
+      try {
+        return decodeURIComponent(rest.join('='));
+      } catch {
+        return undefined;
+      }
     }
-
   }
- 
+
   return undefined;
-
 }
- 
- 
+
 /**
-
-* Clears the refresh cookie.
-
-*
-
-* The application previously used path="/".
-
-* The current cookie uses /api/v1/auth.
-
-*
-
-* We clear BOTH paths so users who already have an old
-
-* hcx_refresh cookie do not keep a stale duplicate cookie.
-
-*/
-
+ * Clear refresh cookies at both supported paths.
+ */
 const clearRefreshCookies = (res: Response): void => {
-
-  // Current cookie path.
-
   res.clearCookie(REFRESH_COOKIE, {
-
     path: REFRESH_COOKIE_PATH,
-
   });
- 
-  // Legacy cookie path from the previous implementation.
 
   res.clearCookie(REFRESH_COOKIE, {
-
     path: '/',
-
   });
-
 };
- 
- 
-const wrap =
 
-  (
+/**
+ * Forward asynchronous errors to Express error middleware.
+ */
+const wrap = (
+  fn: (req: Request, res: Response) => Promise<unknown>,
+) => (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void => {
+  void fn(req, res).catch(next);
+};
 
-    fn: (
+/**
+ * Get the authenticated user's ID.
+ */
+const getAuthenticatedUserId = (res: Response): string => {
+  const userId = res.locals.auth?.sub;
 
-      req: Request,
+  if (!userId || typeof userId !== 'string') {
+    throw Object.assign(new Error('Authentication required'), {
+      statusCode: 401,
+    });
+  }
 
-      res: Response,
+  return userId;
+};
 
-    ) => Promise<unknown>,
-
-  ) =>
-
-  (
-
-    req: Request,
-
-    res: Response,
-
-    next: NextFunction,
-
-  ) => {
-
-    fn(req, res).catch(next);
-
-  };
- 
- 
 export const authController = {
- 
   /**
-
    * POST /api/v1/auth/login
-
    */
-
   login: wrap(async (req, res) => {
-
-    const {
-
-      user,
-
-      accessToken,
-
-      refreshToken,
-
-    } = await authService.login(
-
-      parseBody(loginSchema, req.body),
-
-    );
- 
-    /**
-
-     * Remove any old refresh cookie before
-
-     * creating the new correctly-scoped cookie.
-
-     */
-
-    clearRefreshCookies(res);
- 
-    res.cookie(
-
-      REFRESH_COOKIE,
-
-      refreshToken,
-
-      cookieOptions(),
-
-    );
- 
-    res.json({
-
-      success: true,
-
-      data: {
-
-        user,
-
-        accessToken,
-
-      },
-
-    });
-
-  }),
- 
- 
-  /**
-
-   * POST /api/v1/auth/register
-
-   */
-
-  register: wrap(async (req, res) => {
-
-    const {
-
-      user,
-
-      accessToken,
-
-      refreshToken,
-
-    } = await authService.register(
-
-      parseBody(registerSchema, req.body),
-
-    );
- 
-    /**
-
-     * Remove any old refresh cookie before
-
-     * creating the new correctly-scoped cookie.
-
-     */
-
-    clearRefreshCookies(res);
- 
-    res.cookie(
-
-      REFRESH_COOKIE,
-
-      refreshToken,
-
-      cookieOptions(),
-
-    );
- 
-    res.status(201).json({
-
-      success: true,
-
-      data: {
-
-        user,
-
-        accessToken,
-
-      },
-
-    });
-
-  }),
- 
- 
-  /**
-
-   * POST /api/v1/auth/refresh
-
-   */
-
-  refresh: wrap(async (req, res) => {
-
-    const token = readCookie(
-
-      req,
-
-      REFRESH_COOKIE,
-
-    );
- 
-    if (!token) {
-
-      return res.status(401).json({
-
-        success: false,
-
-        message: 'Refresh token cookie is missing',
-
-      });
-
-    }
- 
-    try {
-
-      const {
-
-        user,
-
-        accessToken,
-
-        refreshToken,
-
-      } = await authService.refresh(token);
- 
-      /**
-
-       * IMPORTANT:
-
-       *
-
-       * Do not clear the cookie here before setting the
-
-       * replacement. The existing refresh-token test
-
-       * expects res.cookie() to be called once.
-
-       *
-
-       * Because cookieOptions() uses:
-
-       *
-
-       * /api/v1/auth
-
-       *
-
-       * the new cookie replaces the current refresh cookie.
-
-       */
-
-      res.cookie(
-
-        REFRESH_COOKIE,
-
-        refreshToken,
-
-        cookieOptions(),
-
-      );
- 
-      res.json({
-
-        success: true,
-
-        data: {
-
-          user,
-
-          accessToken,
-
+    const { user, accessToken, refreshToken } =
+      await authService.login(
+        parseBody(loginSchema, req.body),
+        {
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
         },
-
-      });
-
-    } catch (e) {
-
-      /**
-
-       * Refresh failed.
-
-       *
-
-       * Remove both the current scoped cookie and
-
-       * the legacy root-scoped cookie.
-
-       */
-
-      clearRefreshCookies(res);
- 
-      throw e;
-
-    }
-
-  }),
- 
- 
-  /**
-
-   * POST /api/v1/auth/logout
-
-   */
-
-  logout: wrap(async (req, res) => {
-
-    await authService.logout(
-
-      readCookie(req, REFRESH_COOKIE),
-
-    );
- 
-    /**
-
-     * Clear both the current cookie and any
-
-     * legacy cookie created with path="/".
-
-     */
+      );
 
     clearRefreshCookies(res);
- 
+    res.cookie(REFRESH_COOKIE, refreshToken, cookieOptions());
+
     res.json({
-
       success: true,
+      data: { user, accessToken },
+    });
+  }),
 
+  /**
+   * POST /api/v1/auth/register
+   */
+  register: wrap(async (req, res) => {
+    const result = await authService.register(
+      parseBody(registerSchema, req.body),
+    );
+
+    if ('pendingApproval' in result && result.pendingApproval) {
+      res.status(201).json({
+        success: true,
+        data: result,
+        message: result.message,
+      });
+      return;
+    }
+
+    clearRefreshCookies(res);
+    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions());
+
+    res.status(201).json({
+      success: true,
+      data: { user: result.user, accessToken: result.accessToken },
+    });
+  }),
+
+  /**
+   * POST /api/v1/auth/refresh
+   */
+  refresh: wrap(async (req, res) => {
+    const token = readCookie(req, REFRESH_COOKIE);
+
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        message: 'Refresh token cookie is missing',
+      });
+      return;
+    }
+
+    try {
+      const { user, accessToken, refreshToken } =
+        await authService.refresh(token);
+
+      res.cookie(REFRESH_COOKIE, refreshToken, cookieOptions());
+
+      res.json({
+        success: true,
+        data: { user, accessToken },
+      });
+    } catch (error) {
+      clearRefreshCookies(res);
+      throw error;
+    }
+  }),
+
+  /**
+   * POST /api/v1/auth/logout
+   */
+  logout: wrap(async (req, res) => {
+    await authService.logout(readCookie(req, REFRESH_COOKIE));
+
+    clearRefreshCookies(res);
+
+    res.json({
+      success: true,
       data: null,
-
     });
-
   }),
- 
- 
+
   /**
-
    * GET /api/v1/auth/me
-
    */
-
   me: wrap(async (_req, res) => {
+    const userId = getAuthenticatedUserId(res);
 
     res.json({
-
       success: true,
+      data: await authService.me(userId),
+    });
+  }),
 
-      data: await authService.me(
+  /**
+   * POST /api/v1/auth/forgot-password
+   */
+  forgotPassword: wrap(async (req, res) => {
+    const result = await authService.forgotPassword(
+      parseBody(forgotPasswordSchema, req.body),
+    );
 
-        res.locals.auth.sub,
+    res.json(result);
+  }),
 
-      ),
+  /**
+   * POST /api/v1/auth/verify-otp
+   */
+  verifyOtp: wrap(async (req, res) => {
+    const result = await authService.verifyOtp(
+      parseBody(verifyOtpSchema, req.body),
+    );
 
+    res.json(result);
+  }),
+
+  /**
+   * POST /api/v1/auth/resend-otp
+   */
+  resendOtp: wrap(async (req, res) => {
+    const result = await authService.resendOtp(
+      parseBody(resendOtpSchema, req.body),
+    );
+
+    res.json(result);
+  }),
+
+  /**
+   * POST /api/v1/auth/reset-password
+   */
+  resetPassword: wrap(async (req, res) => {
+    const result = await authService.resetPassword(
+      parseBody(resetPasswordSchema, req.body),
+    );
+
+    clearRefreshCookies(res);
+    res.json(result);
+  }),
+
+  /**
+   * POST /api/v1/auth/change-password
+   */
+  changePassword: wrap(async (req, res) => {
+    const userId = getAuthenticatedUserId(res);
+
+    const input = parseBody(
+      changePasswordSchema,
+      req.body,
+    );
+
+    const data = await authService.changePassword(userId, input);
+
+    clearRefreshCookies(res);
+
+    res.json({
+      success: true,
+      data,
+      message: 'Password updated. Please log in again.',
+    });
+  }),
+
+  /**
+   * GET /api/v1/auth/sessions
+   */
+  getSessions: wrap(async (req, res) => {
+    const userId = getAuthenticatedUserId(res);
+    const userAgent = req.headers['user-agent'];
+
+    const ip =
+      req.ip ||
+      (req.headers['x-forwarded-for'] as string)
+        ?.split(',')[0]
+        ?.trim() ||
+      req.socket.remoteAddress ||
+      '127.0.0.1';
+
+    const currentSid = (res.locals.auth as { sid?: string } | undefined)
+      ?.sid;
+
+    const data = await authService.getSessions(userId, {
+      userAgent,
+      ip,
+      currentSid,
     });
 
+    res.json({
+      success: true,
+      data,
+    });
   }),
- 
- 
+
   /**
-
-   * POST /api/v1/auth/forgot-password
-
+   * DELETE /api/v1/auth/sessions/:id
    */
+  revokeSession: wrap(async (req, res) => {
+    const userId = getAuthenticatedUserId(res);
+    const sessionId = req.params.id;
 
-  forgotPassword: wrap(async (req, res) => {
+    const currentSid = (res.locals.auth as { sid?: string } | undefined)
+      ?.sid;
 
-    const result =
+    const result = await authService.revokeSession(
+      userId,
+      sessionId,
+      currentSid,
+    );
 
-      await authService.forgotPassword(
+    if (result.isCurrent) {
+      clearRefreshCookies(res);
+    }
 
-        parseBody(
-
-          forgotPasswordSchema,
-
-          req.body,
-
-        ),
-
-      );
- 
-    res.json(result);
-
+    res.json({
+      success: true,
+      data: {
+        revoked: true,
+        isCurrent: result.isCurrent,
+        message: result.message,
+      },
+    });
   }),
- 
- 
+
   /**
-
-   * POST /api/v1/auth/verify-otp
-
+   * POST /api/v1/auth/logout-all
    */
+  logoutAll: wrap(async (_req, res) => {
+    const userId = getAuthenticatedUserId(res);
 
-  verifyOtp: wrap(async (req, res) => {
+    const result = await authService.logoutAll(userId);
 
-    const result =
+    clearRefreshCookies(res);
 
-      await authService.verifyOtp(
-
-        parseBody(
-
-          verifyOtpSchema,
-
-          req.body,
-
-        ),
-
-      );
- 
-    res.json(result);
-
+    res.json({
+      success: true,
+      data: {
+        revokedSessionsCount: result.revokedSessionsCount,
+      },
+      message: result.message,
+    });
   }),
- 
- 
+
   /**
-
-   * POST /api/v1/auth/resend-otp
-
+   * POST /api/v1/auth/verify-invite
    */
+  verifyInvite: wrap(async (req, res) => {
+    const payload = parseBody(
+      verifyInviteSchema,
+      req.body,
+    );
 
-  resendOtp: wrap(async (req, res) => {
+    const result = await authService.verifyInvite(payload);
 
-    const result =
-
-      await authService.resendOtp(
-
-        parseBody(
-
-          resendOtpSchema,
-
-          req.body,
-
-        ),
-
-      );
- 
-    res.json(result);
-
+    res.json({
+      success: true,
+      data: result,
+    });
   }),
- 
- 
+
   /**
-
-   * POST /api/v1/auth/reset-password
-
+   * POST /api/v1/auth/accept-invite
    */
+  acceptInvite: wrap(async (req, res) => {
+    const payload = parseBody(
+      acceptInviteSchema,
+      req.body,
+    );
 
-  resetPassword: wrap(async (req, res) => {
+    const result = await authService.acceptInvite(payload);
 
-    const result =
-
-      await authService.resetPassword(
-
-        parseBody(
-
-          resetPasswordSchema,
-
-          req.body,
-
-        ),
-
-      );
- 
-    res.json(result);
-
+    res.json({
+      success: true,
+      data: result,
+    });
   }),
 
+  /**
+   * POST /api/v1/admin/staff
+   */
+  inviteStaff: wrap(async (req, res) => {
+    const invitedBy =
+      String(
+        (res.locals.auth as { sub?: string } | undefined)?.sub ?? '',
+      ) || undefined;
+
+    const data = await authService.inviteStaff(
+      parseBody(inviteStaffSchema, req.body),
+      invitedBy,
+    );
+
+    res.status(201).json({
+      success: true,
+      data,
+    });
+  }),
+
+  /**
+   * POST /api/v1/admin/revoke-user-sessions/:userId
+   */
+  revokeUserSessions: wrap(async (req, res) => {
+    const userId = req.params.userId ?? req.params.id;
+
+    if (!userId) {
+      res.status(400).json({
+        success: false,
+        message: 'User ID is required.',
+      });
+      return;
+    }
+
+    const result = await authService.revokeUserSessions(userId);
+
+    res.json({
+      success: true,
+      data: {
+        revokedSessionsCount: result.revokedSessionsCount,
+      },
+      message: result.message,
+    });
+  }),
 };
- 
+
+export default authController;

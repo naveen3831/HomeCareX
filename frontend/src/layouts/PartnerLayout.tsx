@@ -1,9 +1,10 @@
-import {
+﻿import {
   useState,
   useEffect,
   useCallback,
   createContext,
   useContext,
+  useRef,
 } from "react";
 import {
   NavLink,
@@ -19,6 +20,7 @@ import {
   CalendarDays,
   CalendarOff,
   Clock,
+  MapPin,
   Wrench,
   Wallet,
   Gift,
@@ -37,43 +39,33 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Shield,
+  ShieldAlert,
   Globe,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { isAppLanguage, useLanguage, useT } from "@/i18n/LanguageContext";
+import { settingsApi } from "@/pages/partner/Settings/settings.api";
 import { HomeCarexMark } from "@/components/band/Homecarexmark";
-import OnlineIndicator from "@/components/partner/OnlineIndicator";
+import OnlineToggle from "@/components/partner/OnlineToggle";
+import ServiceAreaTicker from "@/components/partner/ServiceAreaTicker";
 import PartnerErrorBoundary from "@/components/partner/PartnerErrorBoundary";
+import PartnerNotificationBell from "@/components/partner/PartnerNotificationBell";
 
 import "@/styles/admin.css";
 
-// -----------------------------------------------------------------------------
-// Online status storage (local to this file so it compiles on its own)
-// -----------------------------------------------------------------------------
-
-const PARTNER_ONLINE_STORAGE_KEY = "partner-online-status";
-
-function readStoredOnlineStatus(): boolean | null {
-  try {
-    const raw = window.localStorage.getItem(PARTNER_ONLINE_STORAGE_KEY);
-    return raw === null ? null : raw === "true";
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredOnlineStatus(value: boolean): void {
-  try {
-    window.localStorage.setItem(PARTNER_ONLINE_STORAGE_KEY, String(value));
-  } catch {
-    /* storage unavailable: ignore */
-  }
-}
+import {
+  getAvailability,
+  setOnline as setOnlineApi,
+  readStoredOnlineStatus,
+  writeStoredOnlineStatus,
+  PARTNER_ONLINE_STORAGE_KEY,
+} from "@/pages/partner/Availability/availability.api";
 
 // -----------------------------------------------------------------------------
-// Navigation
+// Navigation types and configuration
 // -----------------------------------------------------------------------------
 
 type NavChild = {
@@ -88,7 +80,6 @@ type NavItem = NavChild & {
   children?: NavChild[];
 };
 
-// Keep ONE NAV declaration only.
 export const NAV: NavItem[] = [
   {
     key: "home",
@@ -102,18 +93,13 @@ export const NAV: NavItem[] = [
     label: "My Jobs",
     to: "/partner/jobs",
     icon: ClipboardList,
-    children: [
-      {
-        key: "job-requests",
-        label: "Job Requests",
-        to: "/partner/jobs/requests",
-        icon: ClipboardList,
-      },
-    ],
   },
-
-  { key: "work", label: "Work", to: "/partner/work", icon: Briefcase },
-
+  {
+    key: "work",
+    label: "Work",
+    to: "/partner/work",
+    icon: Briefcase,
+  },
   {
     key: "availability",
     label: "Availability",
@@ -198,37 +184,92 @@ export const NAV: NavItem[] = [
       },
     ],
   },
-
-  { key: "profile", label: "Profile", to: "/partner/profile", icon: User },
-  { key: "support", label: "Support", to: "/partner/support", icon: LifeBuoy },
-  { key: "help", label: "Help", to: "/partner/help", icon: HelpCircle },
+  {
+    key: "profile",
+    label: "Profile",
+    to: "/partner/profile",
+    icon: User,
+  },
+  {
+    key: "security",
+    label: "Account Security",
+    to: "/partner/security",
+    icon: Shield,
+  },
+  {
+    key: "support",
+    label: "Support",
+    to: "/partner/support",
+    icon: LifeBuoy,
+  },
+  {
+    key: "safety",
+    label: "Safety",
+    to: "/partner/safety",
+    icon: ShieldAlert,
+  },
+  {
+    key: "help",
+    label: "Help",
+    to: "/partner/help",
+    icon: HelpCircle,
+  },
   {
     key: "system",
     label: "Settings",
     to: "/partner/settings",
     icon: Settings,
     children: [
-      { key: "settings-account", label: "Account", to: "/partner/settings/account", icon: User },
-      { key: "settings-notifications", label: "Notifications", to: "/partner/settings/notifications", icon: Bell },
-      { key: "settings-privacy", label: "Privacy", to: "/partner/settings/privacy", icon: MapPin },
-      { key: "settings-security", label: "Security", to: "/partner/settings/security", icon: Shield },
-      { key: "settings-other", label: "Other", to: "/partner/settings/other", icon: Globe },
+      {
+        key: "settings-account",
+        label: "Account",
+        to: "/partner/settings/account",
+        icon: User,
+      },
+      {
+        key: "settings-notifications",
+        label: "Notifications",
+        to: "/partner/settings/notifications",
+        icon: Bell,
+      },
+      {
+        key: "settings-privacy",
+        label: "Privacy",
+        to: "/partner/settings/privacy",
+        icon: Shield,
+      },
+      {
+        key: "settings-security",
+        label: "Security",
+        to: "/partner/settings/security",
+        icon: Shield,
+      },
+      {
+        key: "settings-other",
+        label: "Other",
+        to: "/partner/settings/other",
+        icon: Globe,
+      },
     ],
   },
 ];
 
-// Parent and child navigation entries.
-const FLAT_NAV: (NavChild & { parent?: string })[] = NAV.flatMap((item) => [
-  item,
+const FLAT_NAV: (NavChild & {
+  parent?: string;
+  end?: boolean;
+})[] = NAV.flatMap((item) => [
+  {
+    key: item.key,
+    label: item.label,
+    to: item.to,
+    icon: item.icon,
+    end: item.end,
+  },
   ...(item.children ?? []).map((child) => ({
     ...child,
     parent: item.key,
   })),
 ]);
-
-// -----------------------------------------------------------------------------
-// Page titles
-// -----------------------------------------------------------------------------
 
 const PAGE_TITLES: Record<string, string> = {
   "/partner/availability": "Availability",
@@ -240,11 +281,16 @@ const PAGE_TITLES: Record<string, string> = {
   "/partner/earnings": "Earnings",
   "/partner/jobs": "My Jobs",
   "/partner/jobs/requests": "Job Requests",
+  "/partner/security": "Account Security",
 };
 
 const EXTRA_TITLES: Record<string, string> = {
+  "/partner/security": "Account Security",
   "/partner/incentives": "Partner Incentives",
   "/partner/settings": "Settings",
+  "/partner/settings/security": "Account Security",
+  "/partner/profile/preferences": "Preferences",
+  "/partner/settings/account": "Account",
   "/partner/settings/security/password": "Change Password",
   "/partner/settings/security/sessions": "Active Sessions",
   "/partner/settings/security/history": "Login History",
@@ -257,12 +303,47 @@ const EXTRA_TITLES: Record<string, string> = {
   "/partner/wallet": "Partner Wallet",
 };
 
-const HIDE_BOTTOM_NAV = [
-  "/partner/wallet",
-  "/partner/transactions",
-];
+const PROFILE_TRIP_KEY = "hcx:partner:fromProfile";
+const PROFILE_TRIP_ENDS = new Set([
+  "/partner",
+  "/partner/profile",
+  "/partner/availability",
+  "/partner/earnings",
+]);
 
-// Bottom tabs
+const isProfileTrip = () => {
+  try {
+    return window.sessionStorage.getItem(PROFILE_TRIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const clearProfileTrip = () => {
+  try {
+    window.sessionStorage.removeItem(PROFILE_TRIP_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+};
+
+/** Pages listed on the Profile page. Back from any of them returns to /partner/profile. */
+const PROFILE_PAGES = new Set([
+  "/partner/services",
+  "/partner/service-area",
+  "/partner/profile/preferences",
+  "/partner/profile/documents",
+  "/partner/performance",
+  "/partner/reviews",
+  "/partner/support",
+  "/partner/safety",
+  "/partner/support/safety",
+  "/partner/help",
+  "/partner/security",
+  "/partner/account/security",
+  "/partner/settings",
+]);
+
 const BOTTOM_NAV = [
   {
     key: "home",
@@ -274,10 +355,10 @@ const BOTTOM_NAV = [
   },
   {
     key: "work",
-    label: "Work",
-    to: "/partner/work",
+    label: "Jobs",
+    to: "/partner/jobs",
     icon: Briefcase,
-    match: ["/partner/work"],
+    match: ["/partner/jobs", "/partner/work"],
     exact: false,
   },
   {
@@ -323,60 +404,53 @@ export const BOTTOM_KEYS = BOTTOM_NAV.map((item) => item.key);
 // Mobile bottom navigation
 // -----------------------------------------------------------------------------
 
-function BottomNav({
-  visible,
-  path,
-}: {
-  visible: boolean;
-  path: string;
-}) {
+function BottomNav({ path }: { path: string }) {
+  const t = useT();
   return (
     <nav
-      aria-label="Primary"
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white transition-transform duration-300 lg:hidden ${
-        visible ? "translate-y-0" : "translate-y-full"
-      }`}
-      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      aria-label={t("Primary")}
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white lg:hidden"
+      style={{
+        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+      }}
     >
       <ul className="mx-auto flex h-14 max-w-md items-stretch justify-around">
-        {BOTTOM_NAV.map(
-          ({ key, label, to, icon: Icon, match, exact }) => {
-            const active = exact
-              ? path === to
-              : match.some(
-                  (matchedPath) =>
-                    path === matchedPath ||
-                    path.startsWith(matchedPath + "/")
-                );
+        {BOTTOM_NAV.map(({ key, label, to, icon: Icon, match, exact }) => {
+          const active = exact
+            ? path === to
+            : match.some(
+                (matchedPath) =>
+                  path === matchedPath ||
+                  path.startsWith(`${matchedPath}/`),
+              );
 
-            return (
-              <li key={key} className="flex-1">
-                <NavLink
-                  to={to}
-                  aria-label={label}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca] ${
-                    active ? "text-[#4338ca]" : "text-slate-500"
-                  }`}
-                >
-                  <Icon
-                    size={22}
-                    strokeWidth={active ? 2.4 : 1.8}
-                    aria-hidden
-                  />
-                  <span>{label}</span>
-                </NavLink>
-              </li>
-            );
-          }
-        )}
+          return (
+            <li key={key} className="flex-1">
+              <NavLink
+                to={to}
+                aria-label={t(label)}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca] ${
+                  active ? "text-[#4338ca]" : "text-slate-500"
+                }`}
+              >
+                <Icon
+                  size={22}
+                  strokeWidth={active ? 2.4 : 1.8}
+                  aria-hidden="true"
+                />
+                <span>{t(label)}</span>
+              </NavLink>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );
 }
 
 // -----------------------------------------------------------------------------
-// Shared online status
+// Online status context
 // -----------------------------------------------------------------------------
 
 const PartnerStatusContext = createContext<{
@@ -387,19 +461,25 @@ const PartnerStatusContext = createContext<{
   setOnline: () => {},
 });
 
-export const usePartnerStatus = () => useContext(PartnerStatusContext);
+export const usePartnerStatus = () =>
+  useContext(PartnerStatusContext);
 
 // -----------------------------------------------------------------------------
 // Sidebar groups
 // -----------------------------------------------------------------------------
 
-const NAV_GROUPS: { groupName: string; keys: string[] }[] = [
-  { groupName: "Overview", keys: ["home"] },
+const NAV_GROUPS: {
+  groupName: string;
+  keys: string[];
+}[] = [
+  {
+    groupName: "Overview",
+    keys: ["home"],
+  },
   {
     groupName: "Operations",
     keys: [
       "jobs",
-      "work",
       "availability",
       "services",
       "service-area",
@@ -411,7 +491,14 @@ const NAV_GROUPS: { groupName: string; keys: string[] }[] = [
   },
   {
     groupName: "Account",
-    keys: ["profile", "support", "help", "system"],
+    keys: [
+      "profile",
+      "security",
+      "support",
+      "safety",
+      "help",
+      "system",
+    ],
   },
 ];
 
@@ -422,30 +509,33 @@ const NAV_GROUPS: { groupName: string; keys: string[] }[] = [
 function PartnerSidebar({
   collapsed,
   currentKey,
-  currentLabel,
   onToggle,
 }: {
   collapsed: boolean;
   currentKey?: string;
-  currentLabel?: string;
   onToggle: () => void;
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const t = useT();
 
   const displayName = user?.name || "Partner";
 
   const topKeyOf = (key?: string) =>
     FLAT_NAV.find((item) => item.key === key)?.parent ?? key;
 
-  const groupOf = (key?: string) =>
-    NAV_GROUPS.find((group) =>
-      group.keys.includes(topKeyOf(key) ?? "")
-    )?.groupName ?? "Overview";
+  const groupOf = (key?: string) => {
+    const topKey = topKeyOf(key) ?? "";
 
-  const [openGroup, setOpenGroup] = useState(
-    () => groupOf(currentKey)
+    return (
+      NAV_GROUPS.find((group) => group.keys.includes(topKey))
+        ?.groupName ?? "Overview"
+    );
+  };
+
+  const [openGroup, setOpenGroup] = useState<string>(() =>
+    groupOf(currentKey),
   );
 
   const [openItems, setOpenItems] = useState<string[]>(() => {
@@ -457,9 +547,10 @@ function PartnerSidebar({
     setOpenGroup(groupOf(currentKey));
 
     const top = topKeyOf(currentKey);
+
     if (top) {
       setOpenItems((current) =>
-        current.includes(top) ? current : [...current, top]
+        current.includes(top) ? current : [...current, top],
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -467,79 +558,88 @@ function PartnerSidebar({
 
   const openItem = (key: string) => {
     setOpenItems((current) =>
-      current.includes(key) ? current : [...current, key]
+      current.includes(key) ? current : [...current, key],
     );
   };
 
-  const toggleItem = (key: string) =>
-    setOpenItems((cur) =>
-      cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key],
+  const toggleItem = (key: string) => {
+    setOpenItems((current) =>
+      current.includes(key)
+        ? current.filter((item) => item !== key)
+        : [...current, key],
     );
   };
-
-  const cls = ["admin-sidebar", collapsed ? "is-collapsed" : ""]
-    .filter(Boolean)
-    .join(" ");
 
   const handleSignOut = async () => {
     try {
       await logout();
     } finally {
-      navigate("/login", { replace: true });
+      navigate("/login");
     }
   };
 
+  const sidebarClassName = [
+    "admin-sidebar",
+    collapsed ? "is-collapsed" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <>
-      <aside className={cls} aria-label="Partner navigation">
-        <div className="sidebar-brand">
-          <div
-            className="sidebar-brand__top"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: collapsed ? "center" : "space-between",
-              flexDirection: collapsed ? "column" : "row",
-              gap: collapsed ? 8 : 0,
-            }}
-          >
-            <div className="sidebar-brand__logo">
-              <span className="sidebar-brand__icon">
-                <HomeCarexMark size={22} />
+    <aside className={sidebarClassName} aria-label={t("Partner navigation")}>
+      <div className="sidebar-brand">
+        <div
+          className="sidebar-brand__top"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: collapsed ? "center" : "space-between",
+            flexDirection: collapsed ? "column" : "row",
+            gap: collapsed ? 8 : 0,
+          }}
+        >
+          <div className="sidebar-brand__logo">
+            <span className="sidebar-brand__icon">
+              <HomeCarexMark size={22} />
+            </span>
+
+            {!collapsed && (
+              <span className="sidebar-brand__name">
+                HomeCareX
               </span>
-
-              {!collapsed && (
-                <span className="sidebar-brand__name">HomeCareX</span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="hidden shrink-0 rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca] lg:inline-flex"
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={20} />
-              ) : (
-                <PanelLeftClose size={20} />
-              )}
-            </button>
+            )}
           </div>
+
+          {/* The only sidebar collapse / expand arrow (the header one was removed). */}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={t(
+              collapsed ? "Expand sidebar" : "Collapse sidebar",
+            )}
+            title={t(
+              collapsed ? "Expand sidebar" : "Collapse sidebar",
+            )}
+            className="hidden shrink-0 rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca] lg:inline-flex"
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={20} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={20} aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         {!collapsed && (
-          <p className="sidebar-brand__guide">
-            {currentLabel ? `Partner / ${currentLabel}` : "Partner Console"}
-          </p>
+          <p className="sidebar-brand__guide">{t("Partner Dashboard")}</p>
         )}
       </div>
 
       <nav className="sidebar-nav">
         {NAV_GROUPS.map((group) => {
-          const items = NAV.filter((n) => group.keys.includes(n.key));
-
+          const items = NAV.filter((item) =>
+            group.keys.includes(item.key),
+          );
           const isOpen = collapsed || openGroup === group.groupName;
 
           return (
@@ -550,116 +650,152 @@ function PartnerSidebar({
                   className="nav-group__title nav-group__toggle"
                   aria-expanded={isOpen}
                   onClick={() =>
-                    setOpenGroup((cur) =>
-                      cur === group.groupName ? "" : group.groupName,
+                    setOpenGroup((current) =>
+                      current === group.groupName
+                        ? ""
+                        : group.groupName,
                     )
                   }
                 >
-                  <span>{group.groupName}</span>
-
+                  <span>{t(group.groupName)}</span>
                   <ChevronDown
                     size={14}
-                    className={`nav-group__chevron${isOpen ? " is-open" : ""}`}
+                    className={`nav-group__chevron${
+                      isOpen ? " is-open" : ""
+                    }`}
                   />
                 </button>
               )}
 
               {isOpen && (
                 <ul className="nav-list">
-                  {items.map(({ key, label, to, icon: Icon, end, children }) => {
-                    const hasChildren = !!children?.length && !collapsed;
-                    const expanded = hasChildren && openItems.includes(key);
+                  {items.map(
+                    ({ key, label, to, icon: Icon, end, children }) => {
+                      const hasChildren =
+                        Boolean(children?.length) && !collapsed;
+                      const expanded =
+                        hasChildren && openItems.includes(key);
 
-                    return (
-                      <li key={key}>
-                        <div style={{ display: "flex", alignItems: "center" }}>
-                          <NavLink
-                            to={to}
-                            end={end || hasChildren}
-                            title={collapsed ? label : undefined}
-                            style={{ flex: 1, minWidth: 0 }}
-                            onClick={() => hasChildren && openItem(key)}
-                            className={({ isActive }) =>
-                              `nav-link${isActive ? " is-active" : ""}`
-                            }
-                          >
-                            <Icon
-                              className="nav-link__icon"
-                              size={20}
-                              aria-hidden
-                            />
-
-                            {!collapsed && (
-                              <span className="nav-link__label">{label}</span>
-                            )}
-
-                            {collapsed && (
-                              <span className="sr-only">{label}</span>
-                            )}
-                          </NavLink>
-
-                          {hasChildren && (
-                            <button
-                              type="button"
-                              aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
-                              aria-expanded={expanded}
-                              onClick={() => toggleItem(key)}
-                              style={{
-                                background: "none",
-                                border: 0,
-                                padding: "0.5rem",
-                                color: "inherit",
-                                cursor: "pointer",
-                                display: "inline-flex",
-                              }}
-                            >
-                              <ChevronDown
-                                size={14}
-                                style={{
-                                  transition: "transform 150ms",
-                                  transform: expanded
-                                    ? "rotate(180deg)"
-                                    : "none",
-                                }}
-                              />
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Sub-links open under the parent */}
-                        {expanded && (
-                          <ul
-                            className="nav-list"
+                      return (
+                        <li key={key}>
+                          <div
                             style={{
-                              marginLeft: "1.6rem",
-                              paddingLeft: "0.25rem",
-                              borderLeft: "1px solid rgba(148,163,184,0.35)",
+                              display: "flex",
+                              alignItems: "center",
                             }}
                           >
-                            {children!.map(
-                              ({ key: ck, label: cl, to: ct, icon: CIcon }) => (
-                                <li key={ck}>
-                                  <NavLink
-                                    to={ct}
-                                    className={({ isActive }) =>
-                                      `nav-link${isActive ? " is-active" : ""}`
-                                    }
-                                  >
-                                    <CIcon
-                                      className="nav-link__icon"
-                                      size={16}
-                                      aria-hidden
-                                    />
-                                    <span className="nav-link__label">{cl}</span>
-                                  </NavLink>
-                                </li>
-                              ),
+                            <NavLink
+                              to={to}
+                              end={end || hasChildren}
+                              title={collapsed ? t(label) : undefined}
+                              style={{ flex: 1, minWidth: 0 }}
+                              onClick={() => {
+                                if (hasChildren) {
+                                  openItem(key);
+                                }
+                              }}
+                              className={({ isActive }) =>
+                                `nav-link${
+                                  isActive ? " is-active" : ""
+                                }`
+                              }
+                            >
+                              <Icon
+                                className="nav-link__icon"
+                                size={20}
+                                aria-hidden="true"
+                              />
+
+                              {!collapsed && (
+                                <span className="nav-link__label">
+                                  {t(label)}
+                                </span>
+                              )}
+
+                              {collapsed && (
+                                <span className="sr-only">{t(label)}</span>
+                              )}
+                            </NavLink>
+
+                            {hasChildren && (
+                              <button
+                                type="button"
+                                aria-label={`${t(
+                                  expanded ? "Collapse" : "Expand",
+                                )} ${t(label)}`}
+                                aria-expanded={expanded}
+                                onClick={() => toggleItem(key)}
+                                style={{
+                                  background: "none",
+                                  border: 0,
+                                  padding: "0.5rem",
+                                  color: "inherit",
+                                  cursor: "pointer",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                }}
+                              >
+                                <ChevronDown
+                                  size={14}
+                                  style={{
+                                    transition: "transform 150ms",
+                                    transform: expanded
+                                      ? "rotate(180deg)"
+                                      : "none",
+                                  }}
+                                />
+                              </button>
                             )}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  })}
+                          </div>
+
+                          {/* Sub-links open under the parent. */}
+                          {expanded && children && (
+                            <ul
+                              className="nav-list"
+                              style={{
+                                marginLeft: "1.6rem",
+                                paddingLeft: "0.25rem",
+                                borderLeft:
+                                  "1px solid rgba(148,163,184,0.35)",
+                              }}
+                            >
+                              {children.map(
+                                ({
+                                  key: childKey,
+                                  label: childLabel,
+                                  to: childTo,
+                                  icon: ChildIcon,
+                                }) => (
+                                  <li key={childKey}>
+                                    <NavLink
+                                      to={childTo}
+                                      className={({ isActive }) =>
+                                        `nav-link${
+                                          isActive ? " is-active" : ""
+                                        }`
+                                      }
+                                    >
+                                      <ChildIcon
+                                        className="nav-link__icon"
+                                        size={16}
+                                        aria-hidden="true"
+                                      />
+                                      <span className="nav-link__label">
+                                        {t(childLabel)}
+                                      </span>
+                                    </NavLink>
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    },
+                  )}
                 </ul>
               )}
             </div>
@@ -674,20 +810,20 @@ function PartnerSidebar({
           title={collapsed ? displayName : undefined}
           onClick={() => navigate("/partner/profile")}
         >
-          <span className="avatar">{displayName.charAt(0).toUpperCase()}</span>
-
+          <span className="avatar">
+            {displayName.charAt(0).toUpperCase()}
+          </span>
           {!collapsed && <span className="profile-name">{displayName}</span>}
         </button>
 
         <button
           type="button"
           className="sidebar-signout-btn"
-          title="Sign out"
+          title={t("Sign out")}
           onClick={handleSignOut}
         >
-          <LogOut size={18} />
-
-          {!collapsed && <span>Sign out</span>}
+          <LogOut size={18} aria-hidden="true" />
+          {!collapsed && <span>{t("Sign out")}</span>}
         </button>
       </div>
     </aside>
@@ -699,35 +835,96 @@ function PartnerSidebar({
 // -----------------------------------------------------------------------------
 
 export default function PartnerLayout() {
+  const t = useT();
+  const { setLanguage } = useLanguage();
+
+  // Use the language saved on the partner's account, so it also applies on a new phone or browser.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    settingsApi.get(ctrl.signal).then(
+      (settings) => {
+        if (isAppLanguage(settings.language)) setLanguage(settings.language);
+      },
+      () => {
+        // Keep the language already stored on this device.
+      },
+    );
+    return () => ctrl.abort();
+  }, [setLanguage]);
+
   const [online, setOnlineState] = useState<boolean>(
     () => readStoredOnlineStatus() ?? false,
   );
 
-  const setOnline = useCallback((next: boolean) => {
-    setOnlineState(next);
-    writeStoredOnlineStatus(next);
-    // TODO: re-connect your backend call here (the old setOnlineApi) once you
-    // know which service file exports it.
+  const onlineRef = useRef(online);
+
+  const applyOnline = useCallback((value: boolean) => {
+    onlineRef.current = value;
+    setOnlineState(value);
+    writeStoredOnlineStatus(value);
   }, []);
 
+  const setOnline = useCallback(
+    (next: boolean) => {
+      const previous = onlineRef.current;
+
+      // Update immediately and roll back if the API request fails.
+      applyOnline(next);
+
+      void setOnlineApi(next)
+        .then((result) => {
+          if (typeof result?.isOnline === "boolean") {
+            applyOnline(result.isOnline);
+          }
+        })
+        .catch((error: unknown) => {
+          applyOnline(previous);
+          console.error("Failed to update partner online status", error);
+        });
+    },
+    [applyOnline],
+  );
+
+  // Load the current online status from the backend.
   useEffect(() => {
-    // Keep several open tabs in sync
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === PARTNER_ONLINE_STORAGE_KEY) {
-        const next = readStoredOnlineStatus();
-        if (next !== null) setOnlineState(next);
+    let mounted = true;
+
+    void getAvailability()
+      .then((result) => {
+        if (mounted && typeof result?.isOnline === "boolean") {
+          applyOnline(result.isOnline);
+        }
+      })
+      .catch(() => {
+        // Keep the locally stored status if the request fails.
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [applyOnline]);
+
+  // Synchronize online status across browser tabs.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== PARTNER_ONLINE_STORAGE_KEY) {
+        return;
+      }
+
+      const next = readStoredOnlineStatus();
+
+      if (next !== null) {
+        onlineRef.current = next;
+        setOnlineState(next);
       }
     };
 
     window.addEventListener("storage", onStorage);
+
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // TODO: re-connect your old getAvailability() fetch and setMockPartnerOnline()
-  // sync here once you know their file paths.
-
   const [collapsedPref, setCollapsedPref] = useState(false);
-  const [navVisible, setNavVisible] = useState(true);
 
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const collapsed = collapsedPref && isDesktop;
@@ -735,39 +932,20 @@ export default function PartnerLayout() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    setNavVisible(true);
-
-    let last = window.scrollY;
-
-    const onScroll = () => {
-      const currentY = window.scrollY;
-      const delta = currentY - last;
-
-      if (Math.abs(delta) < 8) return;
-
-      setNavVisible(currentY <= 24 ? true : delta < 0);
-      last = currentY;
-    };
-
-    window.addEventListener("scroll", onScroll, {
-      passive: true,
-    });
-
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, [pathname]);
-
   const cleanPath = pathname.replace(/\/+$/, "") || "/";
 
+  // The longest matching route wins so child pages receive the right title.
   const current = FLAT_NAV.filter((item) =>
     item.to === "/partner"
       ? cleanPath === "/partner"
-      : cleanPath === n.to || cleanPath.startsWith(n.to + "/"),
+      : cleanPath === item.to ||
+        cleanPath.startsWith(`${item.to}/`),
   ).sort((a, b) => b.to.length - a.to.length)[0];
 
+  const isActiveJobPage = /^\/partner\/jobs\/[^/]+\/active$/.test(cleanPath);
+
   const title =
+    (isActiveJobPage ? "Active Job" : undefined) ??
     PAGE_TITLES[cleanPath] ??
     EXTRA_TITLES[cleanPath] ??
     current?.label ??
@@ -775,51 +953,67 @@ export default function PartnerLayout() {
 
   const minimalHeader = Object.prototype.hasOwnProperty.call(
     PAGE_TITLES,
-    cleanPath
+    cleanPath,
   );
 
-  const hideStatusPill = Object.prototype.hasOwnProperty.call(
-    EXTRA_TITLES,
-    cleanPath
-  );
-
-  // Support and Help screens fill the space between the navbar and the bottom
-  // of the screen, so the page itself never scrolls.
   const fullBleed =
     cleanPath === "/partner/support" ||
     cleanPath.startsWith("/partner/support/") ||
     cleanPath === "/partner/help";
 
-  // A single ticket is a chat: it owns the whole mobile screen.
-  const isTicketThread = /^\/partner\/support\/[^/]+$/.test(cleanPath);
+  const isTicketThread =
+    /^\/partner\/support\/[^/]+$/.test(cleanPath);
 
-  const hideBottomNav =
-    HIDE_BOTTOM_NAV.includes(cleanPath) || fullBleed;
+  // The bottom tabs stay on screen on every partner page. Only an open support chat hides them,
+  // because the message box sits at the bottom there.
+  const hideBottomNav = isTicketThread;
 
-  const showBack = cleanPath !== "/partner";
+  const isHome = cleanPath === "/partner";
+  const showBack = !isHome;
+
   const isTabRoot = BOTTOM_NAV.some(
-    (item) => item.to === cleanPath
+    (item) => item.to === cleanPath,
   );
 
+  // Leaving a bottom-tab root (Home, Availability, Earnings, Profile) ends the "opened from Profile" trip.
+  useEffect(() => {
+    if (PROFILE_TRIP_ENDS.has(cleanPath)) clearProfileTrip();
+  }, [cleanPath]);
+
+  // Pages listed on the Profile page go back to the Profile page itself. We go there directly instead of stepping
+  // back in the browser history, because these pages add their own history entries (tabs, filters, search) and a
+  // step back would land on one of those. My jobs is also a bottom tab, so it only returns to Profile when it was
+  // opened from the Profile page (marked in sessionStorage by the Profile menu links).
   const goBack = () => {
+    if (
+      PROFILE_PAGES.has(cleanPath) ||
+      (cleanPath === "/partner/jobs" && isProfileTrip())
+    ) {
+      clearProfileTrip();
+      navigate("/partner/profile", { replace: true });
+      return;
+    }
+
     if (isTabRoot) {
       navigate("/partner");
       return;
     }
 
-    // React Router stores the history index; > 0 means there is a page to go back to
-    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    const historyIndex = (
+      window.history.state as { idx?: number } | null
+    )?.idx;
 
-    if (typeof idx === "number" && idx > 0) {
+    if (typeof historyIndex === "number" && historyIndex > 0) {
       navigate(-1);
       return;
     }
 
+    const parentKey = current?.parent ?? current?.key;
+
     navigate(
-      current &&
-        !BOTTOM_KEYS.includes(current.parent ?? current.key)
+      parentKey && !BOTTOM_KEYS.includes(parentKey)
         ? "/partner/profile"
-        : "/partner"
+        : "/partner",
     );
   };
 
@@ -835,77 +1029,76 @@ export default function PartnerLayout() {
         <PartnerSidebar
           collapsed={collapsed}
           currentKey={current?.key}
-          currentLabel={current?.label}
-          onToggle={() => setCollapsedPref((v) => !v)}
+          onToggle={() =>
+            setCollapsedPref((value) => !value)
+          }
         />
 
         <div
-          className={`flex min-w-0 flex-1 flex-col ${fullBleed ? "min-h-0" : ""}`}
+          className={`flex min-w-0 flex-1 flex-col ${
+            fullBleed ? "min-h-0" : ""
+          }`}
         >
-          {/* Header (a ticket chat has its own top bar on mobile) */}
           <header
             className={`sticky top-0 z-20 h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-2 sm:h-16 sm:px-6 ${
               isTicketThread ? "hidden lg:flex" : "flex"
             }`}
           >
-            <div className="flex min-w-0 items-center gap-0.5 sm:gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5 pr-2 sm:gap-3">
               {showBack && (
                 <button
                   type="button"
                   onClick={goBack}
-                  aria-label="Go back"
-                  title="Back"
-                  className="shrink-0 rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca]"
+                  aria-label={t("Go back")}
+                  title={t("Back")}
+                  className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca]"
                 >
                   <ArrowLeft size={20} aria-hidden="true" />
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setCollapsedPref((v) => !v)}
-                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-                className="hidden rounded-md p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca] lg:inline-flex"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen size={20} aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose size={20} aria-hidden="true" />
-                )}
-              </button>
+              {isHome ? (
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden lg:hidden">
+                  <NavLink
+                    to="/partner"
+                    end
+                    aria-label="HomeCareX home"
+                    className="shrink-0 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca]"
+                  >
+                    <HomeCarexMark size={26} />
+                  </NavLink>
+                  <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                    <NavLink
+                      to="/partner"
+                      end
+                      tabIndex={-1}
+                      className="truncate bg-gradient-to-r from-[#4338ca] via-[#7c3aed] to-[#ff8a3d] bg-clip-text text-lg font-extrabold leading-5 tracking-tight text-transparent"
+                    >
+                      HomeCareX
+                    </NavLink>
+                    <ServiceAreaTicker />
+                  </div>
+                </div>
+              ) : null}
 
-              <h1 className="truncate text-base font-semibold text-[#4338ca] sm:text-lg">
-                {title}
+              {/* Home shows "Partner Dashboard" on desktop; mobile keeps the brand above. */}
+              <h1
+                className={
+                  isHome
+                    ? "hidden truncate text-base font-semibold text-[#4338ca] sm:text-lg lg:block"
+                    : "truncate text-base font-semibold text-[#4338ca] sm:text-lg"
+                }
+              >
+                {isHome ? t("Partner Dashboard") : t(title)}
               </h1>
             </div>
 
-            <div
-              className={`shrink-0 items-center gap-0.5 sm:gap-3 ${
-                minimalHeader ? "hidden lg:flex" : "flex"
-              }`}
-            >
-              {!hideStatusPill &&
-                (fullBleed ? (
-                  <div className="hidden lg:block">
-                    <OnlineIndicator
-                      online={online}
-                      onChange={setOnline}
-                    />
-                  </div>
-                ) : (
-                  <OnlineIndicator
-                    online={online}
-                    onChange={setOnline}
-                  />
-                ))}
-
-              <button
-                type="button"
-                aria-label="Notifications"
-                className="relative rounded-full p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4338ca]"
-              >
-                <Bell size={20} aria-hidden="true" />
-              </button>
+            <div className="flex shrink-0 items-center gap-0.5 sm:gap-3">
+              {/* Online/Offline is controlled from the Home page only. */}
+              {isHome && <OnlineToggle online={online} onChange={setOnline} />}
+              <PartnerNotificationBell
+                className={minimalHeader ? "hidden lg:inline-flex" : "inline-flex"}
+              />
             </div>
           </header>
 
@@ -928,7 +1121,9 @@ export default function PartnerLayout() {
           </main>
         </div>
 
-        {!hideBottomNav && <BottomNav visible={navVisible} path={cleanPath} />}
+        {!hideBottomNav && (
+          <BottomNav path={cleanPath} />
+        )}
       </div>
     </PartnerStatusContext.Provider>
   );

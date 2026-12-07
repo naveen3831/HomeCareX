@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import clsx from "clsx";
 import { EmptyState, ErrorState, OfflineState } from "@/components/customer";
 import { Pagination } from "@/components/customer/catalog/Pagination";
@@ -41,7 +41,16 @@ export default function MyBookingsPage() {
     clearFilters,
   } = useBookingsUrlState();
   const online = useOnlineStatus();
-  const { state: payState, pay, reset, busy: payBusy } = usePayBooking();
+  const {
+    state: payState,
+    pay,
+    reset,
+    busy: payBusy,
+    mockBankState,
+    handleMockBankOutcome,
+    cancelMockBank,
+    isSubmittingMock,
+  } = usePayBooking();
 
   // Filter panel: closed by default, open if a shared link already carries filters.
   const [filtersOpen, setFiltersOpen] = useState(hasFilters);
@@ -50,21 +59,20 @@ export default function MyBookingsPage() {
     [state.status, state.date, state.service].filter(Boolean).length +
     (state.sort !== DEFAULT_SORT[state.tab] ? 1 : 0);
 
-  const { data, dataUpdatedAt, isError, error, refetch, isPlaceholderData } =
-    useBookings({
-      tab: state.tab,
-      status: state.status || undefined,
-      search: state.search || undefined,
-      date: state.date || undefined,
-      service: state.service || undefined,
-      sort: state.sort,
-      page: state.page,
-      limit: PAGE_SIZE,
-    });
+  const { data, isError, error, refetch, isPlaceholderData } = useBookings({
+    tab: state.tab,
+    status: state.status || undefined,
+    search: state.search || undefined,
+    date: state.date || undefined,
+    service: state.service || undefined,
+    sort: state.sort,
+    page: state.page,
+    limit: PAGE_SIZE,
+  });
 
   // One "now" per fetch so every card agrees on what has expired.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const now = useMemo(() => Date.now(), [dataUpdatedAt]);
+  const now = useMemo(() => Date.now(), [data]);
 
   // A shared link or a filter change can leave us past the last page: step back to it.
   const totalPages = data?.meta.totalPages ?? 0;
@@ -92,9 +100,9 @@ export default function MyBookingsPage() {
       <>
         {payable && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-            <p className="text-sm text-muted">
+            <p className="text-xs sm:text-sm text-slate-600">
               {awaitingPayment ? "Payment pending" : "Cash on service"} ·{" "}
-              <span className="font-semibold text-ink">
+              <span className="font-bold text-slate-900">
                 {rupees(getTotal(b))}
               </span>{" "}
               due
@@ -104,11 +112,11 @@ export default function MyBookingsPage() {
               onClick={() => void pay(id)}
               disabled={payBusy}
               className={clsx(
-                "inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60",
+                "inline-flex min-h-[38px] items-center justify-center rounded-xl bg-[#4338ca] px-5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#3730a3] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60",
                 FOCUS_RING,
               )}
             >
-              {thisBusy ? "Please wait…" : retry ? "Try again" : "Pay now"}
+              {thisBusy ? "Please wait..." : retry ? "Try again" : "Pay now"}
               <span className="sr-only">
                 {" "}
                 for {name}, {getBookingCode(b)}
@@ -216,13 +224,21 @@ export default function MyBookingsPage() {
             </button>
           </div>
         )}
-        <p className="mb-3 text-sm text-muted" aria-live="polite">
-          Showing {from}–{to} of {total} {total === 1 ? "booking" : "bookings"}
-        </p>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="text-sm text-slate-600 font-normal" aria-live="polite">
+            Showing {from}–{to} of {total} {total === 1 ? "booking" : "bookings"}
+          </p>
+        </div>
+        {state.tab === "overdue" && (
+          <p className="mb-3 rounded-xl border border-line bg-panel px-4 py-3 text-sm text-muted">
+            These bookings passed their scheduled time without the service being
+            completed. Open one to see its details or contact support.
+          </p>
+        )}
         <ul
           aria-busy={isPlaceholderData}
           className={clsx(
-            "grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-4 transition-opacity",
+            "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 transition-opacity",
             isPlaceholderData && "opacity-60",
           )}
         >
@@ -233,13 +249,7 @@ export default function MyBookingsPage() {
               tab={state.tab}
               now={now}
               index={i}
-              note={
-                state.tab === "overdue"
-                  ? "Scheduled window passed; service completion has not been confirmed."
-                  : state.tab === "cancelled"
-                    ? cancelNote(b, now)
-                    : undefined
-              }
+              note={state.tab === "cancelled" ? cancelNote(b, now) : undefined}
               footer={renderFooter(b)}
             />
           ))}
@@ -257,11 +267,31 @@ export default function MyBookingsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="w-full min-w-0">
+      {/* Mobile Subheader & Actions (md:hidden) */}
+      <div className="-mt-2 mb-4 space-y-3 md:hidden">
+        <p className="text-xs sm:text-sm text-slate-500 font-normal">
+          Manage and track your service bookings
+        </p>
+
+        {/* Full-width Book a service button */}
+        <Link
+          to={customerPath("/services")}
+          className="flex w-full items-center justify-between rounded-2xl bg-[#4338ca] px-5 py-3.5 text-white shadow-md transition-all hover:bg-[#3730a3] active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+            Book a service
+          </span>
+          <ChevronRight className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+        </Link>
+      </div>
+
+      {/* Desktop Header (hidden md:flex) - preserved exactly */}
+      <div className="hidden md:flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-ink">
-            Bookings
+          <h1 className="sr-only">
+            My Bookings
           </h1>
           <p className="mt-1 text-sm text-muted">
             Track what&apos;s happening now, what&apos;s next and what&apos;s
@@ -279,7 +309,7 @@ export default function MyBookingsPage() {
       </div>
 
       {/* Search + filter button */}
-      <div className="mt-6 flex items-center gap-2">
+      <div className="mt-4 flex items-center gap-2.5 md:mt-6">
         <div className="min-w-0 flex-1">
           <BookingSearch value={state.search} onSearch={setSearch} />
         </div>
@@ -314,10 +344,63 @@ export default function MyBookingsPage() {
         role="tabpanel"
         id={PANEL_ID}
         aria-labelledby={tabId(state.tab)}
-        className="mt-6"
+        className="mt-5 md:mt-6"
       >
         {content}
       </div>
+
+      {/* Mobile-Compatible Razorpay Demo Bank Mock Dialog */}
+      {mockBankState?.open && (
+        <div className="fixed inset-0 z-[2147483648] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="relative w-full max-w-[440px] rounded-2xl bg-white p-6 sm:p-8 text-center shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150">
+            <button
+              type="button"
+              onClick={cancelMockBank}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1"
+              aria-label="Close"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <div className="text-[#2563eb] font-black text-5xl sm:text-6xl italic leading-none mb-3 sm:mb-4 select-none">
+              1
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold text-[#0f172a] mb-2 leading-snug">
+              Welcome to Razorpay Software Private Ltd Bank
+            </h2>
+            <p className="text-xs sm:text-sm text-[#64748b] mb-1">
+              This is just a demo bank page.
+            </p>
+            <p className="text-xs sm:text-sm text-[#334155] mb-5 sm:mb-6">
+              You can choose whether to make this payment successful or not:
+            </p>
+            <div className="flex items-center justify-center gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => void handleMockBankOutcome("S")}
+                disabled={isSubmittingMock !== null}
+                className="flex-1 max-w-[150px] h-11 sm:h-12 rounded-md bg-[#22c55e] hover:bg-[#16a34a] active:bg-[#15803d] text-white font-semibold text-sm sm:text-base shadow transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingMock === "S" ? "Processing…" : "Success"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleMockBankOutcome("F")}
+                disabled={isSubmittingMock !== null}
+                className="flex-1 max-w-[150px] h-11 sm:h-12 rounded-md bg-[#ef4444] hover:bg-[#dc2626] active:bg-[#b91c1c] text-white font-semibold text-sm sm:text-base shadow transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+              >
+                {isSubmittingMock === "F" ? "Processing…" : "Failure"}
+              </button>
+            </div>
+            {isSubmittingMock && (
+              <div className="mt-4 text-xs sm:text-sm font-medium text-slate-600">
+                {isSubmittingMock === "S"
+                  ? "Authorizing payment…"
+                  : "Declining payment…"}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

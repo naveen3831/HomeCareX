@@ -24,7 +24,7 @@ export interface ServiceFaq {
 
 const MediaSchema = new Schema(
   {
-    url: { type: String, required: true, trim: true, maxlength: 500 },
+    url: { type: String, required: true, trim: true, maxlength: 300_000 }, // https URL or a resized data: URL
     alt: { type: String, trim: true, default: '', maxlength: 160 },
   },
   { _id: false },
@@ -34,6 +34,14 @@ const FaqSchema = new Schema(
   {
     question: { type: String, required: true, trim: true, maxlength: 200 },
     answer: { type: String, required: true, trim: true, maxlength: 1000 },
+  },
+  { _id: true },
+);
+
+const ChecklistSchema = new Schema(
+  {
+    label: { type: String, required: true, trim: true, maxlength: 200 },
+    required: { type: Boolean, default: false },
   },
   { _id: true },
 );
@@ -57,6 +65,8 @@ const ServiceSchema = new Schema(
     durationMinutes: { type: Number, required: true, min: 5, max: 1440, default: 60 },
     addOns: { type: [AddOnSchema], default: [] },
     active: { type: Boolean, default: true },
+    /** Admin-defined display order (lowest first). Customers and the public site list services in this order. */
+    sortOrder: { type: Number, default: 0, index: true },
     /** Catalog listing fields (n03). Optional with defaults, so existing documents stay valid. */
     icon: { type: String, trim: true, default: '' },
     /** Denormalised from reviews so listings need no join. */
@@ -70,6 +80,8 @@ const ServiceSchema = new Schema(
     inclusions: { type: [{ type: String, trim: true, maxlength: 200 }], default: [] },
     exclusions: { type: [{ type: String, trim: true, maxlength: 200 }], default: [] },
     faqs: { type: [FaqSchema], default: [] },
+    /** Checklist template a partner ticks off on site. */
+    checklist: { type: [ChecklistSchema], default: [] },
   },
   { timestamps: true },
 );
