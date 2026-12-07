@@ -12,6 +12,7 @@ class StorageService {
   static const String _keyNotifications = 'cached_notifications';
   static const String _keyAddresses = 'cached_addresses';
   static const String _keySelectedAddressId = 'selected_address_id';
+  static const String _keyCustomBaseUrl = 'custom_api_base_url';
 
   static final Map<String, dynamic> _memoryCache = {};
 
@@ -220,5 +221,30 @@ class StorageService {
     final val = prefs?.getString(_keySelectedAddressId);
     if (val != null) _memoryCache[_keySelectedAddressId] = val;
     return val;
+  }
+
+  static Future<void> saveCustomBaseUrl(String? url) async {
+    final trimmed = url?.trim();
+    final prefs = await _getPrefs();
+    if (trimmed == null || trimmed.isEmpty) {
+      _memoryCache.remove(_keyCustomBaseUrl);
+      await prefs?.remove(_keyCustomBaseUrl);
+      return;
+    }
+    _memoryCache[_keyCustomBaseUrl] = trimmed;
+    await prefs?.setString(_keyCustomBaseUrl, trimmed);
+  }
+
+  static Future<String?> getCustomBaseUrl() async {
+    if (_memoryCache.containsKey(_keyCustomBaseUrl)) {
+      return _memoryCache[_keyCustomBaseUrl] as String?;
+    }
+    final prefs = await _getPrefs();
+    final val = prefs?.getString(_keyCustomBaseUrl);
+    if (val != null && val.trim().isNotEmpty) {
+      _memoryCache[_keyCustomBaseUrl] = val.trim();
+      return val.trim();
+    }
+    return null;
   }
 }

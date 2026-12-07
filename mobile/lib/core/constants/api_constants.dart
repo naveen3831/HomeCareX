@@ -1,25 +1,126 @@
+import 'package:flutter/foundation.dart';
+
 class ApiConstants {
-  // Machine Wi-Fi LAN IP for physical device connection
-  static const String lanHost = '192.168.1.6';
+  // Machine Wi-Fi LAN IP for physical device connection on the local network.
+  static const String lanHost = '192.168.1.38';
   static const int port = 5000;
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   static String? _customBaseUrl;
+  static String? _resolvedBaseUrl;
 
-  static void setCustomBaseUrl(String url) {
-    _customBaseUrl = url;
+  static String? get customBaseUrl => _customBaseUrl;
+
+  static String get localBaseUrl => 'http://127.0.0.1:$port/api/v1';
+  static String get defaultLanBaseUrl => 'http://$lanHost:$port/api/v1';
+  static String get emulatorBaseUrl => 'http://10.0.2.2:$port/api/v1';
+
+  /// Normalizes an IP address, host:port, origin, or full URL into a `/api/v1` base URL.
+  /// Returns `null` if [raw] cannot be parsed into a valid HTTP(S) host.
+  static String? tryNormalizeBaseUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+
+    final hasScheme = RegExp(r'^https?://', caseSensitive: false).hasMatch(trimmed);
+    if (trimmed.contains('://') && !hasScheme) return null;
+
+    final candidate = hasScheme ? trimmed : 'http://$trimmed';
+    final uri = Uri.tryParse(candidate);
+    if (uri == null || uri.host.trim().isEmpty) return null;
+
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') return null;
+
+    // If user typed a bare host/IP without scheme or port (e.g. "192.168.1.38"),
+    // default to the local backend port so mobile connects out of the box.
+    final effectivePort = uri.hasPort
+        ? uri.port
+        : (!hasScheme && scheme == 'http' ? port : null);
+
+    var path = uri.path.replaceAll(RegExp(r'/+$'), '');
+    if (path.isEmpty) {
+      path = '/api/v1';
+    } else if (path.toLowerCase() == '/api') {
+      path = '/api/v1';
+    }
+
+    final normalized = Uri(
+      scheme: scheme,
+      host: uri.host,
+      port: effectivePort,
+      path: path,
+    ).toString();
+
+    return normalized.replaceAll(RegExp(r'/+$'), '');
   }
 
-  // 127.0.0.1 is the primary host for web, simulator, and physical devices over USB (adb reverse)
+  static void setCustomBaseUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      _customBaseUrl = null;
+      return;
+    }
+    _customBaseUrl = tryNormalizeBaseUrl(trimmed) ?? trimmed;
+  }
+
+  static void clearCustomBaseUrl() {
+    _customBaseUrl = null;
+  }
+
+  static void setResolvedBaseUrl(String? url) {
+    _resolvedBaseUrl = (url == null || url.trim().isEmpty) ? null : url.trim();
+  }
+
+  static bool get _isMobileDevice =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  // Active or default backend API base URL.
   static String get baseUrl {
     if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
       return _customBaseUrl!;
     }
-    return 'http://127.0.0.1:$port/api/v1';
+    if (_envBaseUrl.trim().isNotEmpty) {
+      return tryNormalizeBaseUrl(_envBaseUrl) ?? _envBaseUrl.trim();
+    }
+    if (_resolvedBaseUrl != null && _resolvedBaseUrl!.isNotEmpty) {
+      return _resolvedBaseUrl!;
+    }
+    return _isMobileDevice ? defaultLanBaseUrl : localBaseUrl;
   }
 
-  static String get fallbackBaseUrl => 'http://$lanHost:$port/api/v1';
+  static String get fallbackBaseUrl => defaultLanBaseUrl;
+
+  /// Ordered, deduplicated list of backend base URLs to try for API calls.
+  static List<String> get candidateBaseUrls {
+    if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
+      return [_customBaseUrl!];
+    }
+
+    final candidates = <String>[];
+    void addUnique(String? url) {
+      if (url != null && url.isNotEmpty && !candidates.contains(url)) {
+        candidates.add(url);
+      }
+    }
+
+    if (_envBaseUrl.trim().isNotEmpty) {
+      addUnique(tryNormalizeBaseUrl(_envBaseUrl) ?? _envBaseUrl.trim());
+    }
+
+    // 127.0.0.1 works immediately for web, desktop, and USB adb reverse,
+    // and fails fast (<10ms) with Connection Refused on Wi-Fi devices.
+    addUnique(localBaseUrl);
+    addUnique(defaultLanBaseUrl);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      addUnique(emulatorBaseUrl);
+    }
+    return candidates;
+  }
 
   // Endpoints
+  static const String health = '/health';
   static const String login = '/auth/login';
   static const String register = '/auth/register';
   static const String forgotPassword = '/auth/forgot-password';
@@ -55,5 +156,6 @@ class ApiConstants {
   static const String partnerEarningsSummary = '/partner/earnings/summary';
   static const String partnerNotifications = '/partner/notifications';
   static const String partnerOnboarding = '/partner/onboarding';
-  static String partnerOnboardingComplete(int step) => '/partner/onboarding/steps/$step/complete';
+  static String partnerOnboardingComplete(int step) =>
+      '/partner/onboarding/steps/$step/complete';
 }

@@ -11,20 +11,60 @@ class ApiService {
   static VoidCallback? onUnauthorized;
   static VoidCallback? onNetworkError;
 
+  static String? get activeBaseUrl => _activeBaseUrl;
+
   static List<String> get _candidateUrls {
     if (_activeBaseUrl != null) {
       return [_activeBaseUrl!];
     }
-    final primary = ApiConstants.baseUrl;
-    final fallback = ApiConstants.fallbackBaseUrl;
-    if (primary == fallback) {
-      return [primary];
-    }
-    return [primary, fallback];
+    return ApiConstants.candidateBaseUrls;
   }
 
   static void resetActiveBaseUrl() {
     _activeBaseUrl = null;
+    ApiConstants.setResolvedBaseUrl(null);
+  }
+
+  /// Probes `/health` on [candidateUrl] (or auto-detect candidates if null)
+  /// without triggering global offline navigation.
+  static Future<({bool ok, String? resolvedUrl, String message})> testConnection({
+    String? candidateUrl,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    final candidates = (candidateUrl != null && candidateUrl.trim().isNotEmpty)
+        ? [ApiConstants.tryNormalizeBaseUrl(candidateUrl) ?? candidateUrl.trim()]
+        : ApiConstants.candidateBaseUrls;
+
+    Object? lastErr;
+    for (final base in candidates) {
+      try {
+        final uri = Uri.parse('$base${ApiConstants.health}');
+        final response = await http
+            .get(uri, headers: const {'Accept': 'application/json'})
+            .timeout(timeout);
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          _activeBaseUrl = base;
+          ApiConstants.setResolvedBaseUrl(base);
+          lastError = null;
+          return (
+            ok: true,
+            resolvedUrl: base,
+            message: 'Connected to backend at $base',
+          );
+        }
+        lastErr = 'HTTP ${response.statusCode}';
+      } catch (e) {
+        lastErr = e;
+        debugPrint('[ApiService] Health check failed for $base: $e');
+      }
+    }
+
+    return (
+      ok: false,
+      resolvedUrl: null,
+      message:
+          'Could not reach backend (${candidates.join(', ')}). ${lastErr ?? ''}'.trim(),
+    );
   }
 
   static Future<Map<String, String>> _headers([Map<String, String>? extra]) async {
@@ -61,8 +101,9 @@ class ApiService {
           hadAuthToken: hadAuthToken,
           endpoint: endpoint,
         );
-        if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (response.statusCode >= 200 && response.statusCode < 500) {
           _activeBaseUrl = base;
+          ApiConstants.setResolvedBaseUrl(base);
         }
         return res;
       } catch (e) {
@@ -102,8 +143,9 @@ class ApiService {
           hadAuthToken: hadAuthToken,
           endpoint: endpoint,
         );
-        if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (response.statusCode >= 200 && response.statusCode < 500) {
           _activeBaseUrl = base;
+          ApiConstants.setResolvedBaseUrl(base);
         }
         return res;
       } catch (e) {
@@ -136,8 +178,9 @@ class ApiService {
           hadAuthToken: hadAuthToken,
           endpoint: endpoint,
         );
-        if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (response.statusCode >= 200 && response.statusCode < 500) {
           _activeBaseUrl = base;
+          ApiConstants.setResolvedBaseUrl(base);
         }
         return res;
       } catch (e) {
@@ -169,8 +212,9 @@ class ApiService {
           hadAuthToken: hadAuthToken,
           endpoint: endpoint,
         );
-        if (response.statusCode >= 200 && response.statusCode < 300) {
+        if (response.statusCode >= 200 && response.statusCode < 500) {
           _activeBaseUrl = base;
+          ApiConstants.setResolvedBaseUrl(base);
         }
         return res;
       } catch (e) {

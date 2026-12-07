@@ -6,6 +6,7 @@ import '../../core/services/api_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/booking_chat_sheet.dart';
 import '../auth/login_screen.dart';
+import '../settings/server_connection_screen.dart';
 import 'partner_services_screen.dart';
 import 'partner_service_area_screen.dart';
 
@@ -3518,6 +3519,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                 'Settings',
                 'Push notifications and availability reminders are active.',
               ),
+            ),
+            _ProfileMenuItem(
+              icon: Icons.dns_outlined,
+              title: 'Backend Server',
+              subtitle: 'Configure server IP & test connection',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const ServerConnectionScreen(),
+                  ),
+                );
+              },
             ),
           ]),
           const SizedBox(height: 16),

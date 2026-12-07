@@ -419,7 +419,7 @@ const Header: React.FC = () => {
                 alt="HomeCareX"
                 width={712}
                 height={166}
-                fetchPriority="high"
+                fetchpriority="high"
                 decoding="async"
                 className="h-7 sm:h-8 md:h-10 w-auto object-contain transition-transform duration-300 hover:scale-105"
               />

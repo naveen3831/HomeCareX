@@ -474,7 +474,7 @@ const BannerSlider: React.FC<BannerSliderProps> = ({
                     width={1600}
                     height={900}
                     loading={isActive ? "eager" : "lazy"}
-                    fetchPriority={isActive ? "high" : "low"}
+                    fetchpriority={isActive ? "high" : "low"}
                     decoding="async"
                     onError={(event) => {
                       const img = event.currentTarget;

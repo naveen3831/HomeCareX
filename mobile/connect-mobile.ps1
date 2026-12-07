@@ -1,4 +1,4 @@
-# HomeCareX Mobile Connection Helper Script
+﻿# HomeCareX Mobile Connection Helper Script
 
 $adbPath = "C:\Users\Dell\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 
@@ -29,12 +29,15 @@ try {
 
 # 3. Wi-Fi LAN IP Info
 Write-Host "`n[3/3] Wi-Fi LAN IP Connection..." -ForegroundColor Yellow
-$localIp = (ipconfig | Select-String "IPv4" | Out-String).Trim()
-Write-Host "Local Host IP: 192.168.1.6" -ForegroundColor Green
-Write-Host "Mobile API Endpoint: http://192.168.1.6:5000/api/v1" -ForegroundColor Cyan
-Write-Host "`nYour mobile app is automatically configured in api_constants.dart to use:" -ForegroundColor White
-Write-Host "  - Wi-Fi: http://192.168.1.6:5000/api/v1" -ForegroundColor Gray
-Write-Host "  - USB (adb reverse): http://localhost:5000/api/v1" -ForegroundColor Gray
+$lanIp = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object { $_.InterfaceAlias -match "Wi-Fi|Ethernet" -and $_.IPAddress -notlike "169.254.*" } |
+    Select-Object -First 1 -ExpandProperty IPAddress)
+if (-not $lanIp) { $lanIp = "192.168.1.38" }
+Write-Host "Local Host IP: $lanIp" -ForegroundColor Green
+Write-Host "Mobile API Endpoint: http://${lanIp}:5000/api/v1" -ForegroundColor Cyan
+Write-Host "`nYour mobile app is configured in api_constants.dart to try:" -ForegroundColor White
+Write-Host "  - Wi-Fi (LAN): http://192.168.1.38:5000/api/v1" -ForegroundColor Gray
+Write-Host "  - USB (adb reverse): http://127.0.0.1:5000/api/v1" -ForegroundColor Gray
 Write-Host "  - Android Emulator: http://10.0.2.2:5000/api/v1" -ForegroundColor Gray
 Write-Host "`nSetup complete!" -ForegroundColor Green
 

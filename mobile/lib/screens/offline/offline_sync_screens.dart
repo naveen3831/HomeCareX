@@ -7,6 +7,7 @@ import '../../core/services/storage_service.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/catalog_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../settings/server_connection_screen.dart';
 import '../splash/splash_screen.dart';
 
 /// 1. No Internet Connection Screen
@@ -24,7 +25,9 @@ class _NoInternetConnectionScreenState
 
   Future<void> _retryConnection() async {
     setState(() => _checking = true);
-    final res = await ApiService.get(ApiConstants.services);
+    ApiService.resetActiveBaseUrl();
+    final probe = await ApiService.testConnection();
+    final res = probe.ok ? true : await ApiService.get(ApiConstants.services);
     if (!mounted) return;
     setState(() => _checking = false);
     if (res != null) {
@@ -37,11 +40,24 @@ class _NoInternetConnectionScreenState
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Still offline. Check your Wi-Fi or mobile data.'),
-          backgroundColor: Color(0xFFDC2626),
+        SnackBar(
+          content: Text(
+            'Still unable to reach backend (${ApiConstants.baseUrl}). Tap "Configure Backend Server" to set your server IP.',
+          ),
+          backgroundColor: const Color(0xFFDC2626),
         ),
       );
+    }
+  }
+
+  Future<void> _openServerSettings() async {
+    final connected = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ServerConnectionScreen()),
+    );
+    if (!mounted) return;
+    setState(() {});
+    if (connected == true || ApiService.activeBaseUrl != null) {
+      await _retryConnection();
     }
   }
 
@@ -86,12 +102,22 @@ class _NoInternetConnectionScreenState
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'You appear to be offline. Any changes you make will be saved locally and synced once you are back online.',
+                  'You appear to be offline or the backend server IP could not be reached. Configure the server IP below or retry once connected.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13.5,
                     color: Color(0xFF64748B),
                     height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Server: ${ApiConstants.baseUrl}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -113,6 +139,23 @@ class _NoInternetConnectionScreenState
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF4338CA),
                       foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _checking ? null : _openServerSettings,
+                    icon: const Icon(Icons.dns_outlined),
+                    label: const Text('Configure Backend Server'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF4338CA),
+                      side: const BorderSide(color: Color(0xFFC7D2FE)),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -288,6 +331,13 @@ class _OfflineDashboardScreenState extends State<OfflineDashboardScreen> {
               title: 'Sync Failed',
               subtitle: 'Error recovery & retry options',
               screen: const SyncFailedScreen(),
+            ),
+            _navTile(
+              context,
+              icon: Icons.dns_outlined,
+              title: 'Backend Server Connection',
+              subtitle: 'Configure server IP & test backend connectivity',
+              screen: const ServerConnectionScreen(),
             ),
             _navTile(
               context,

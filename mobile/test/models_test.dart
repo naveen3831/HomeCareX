@@ -86,12 +86,39 @@ void main() {
     });
 
     test('ApiConstants provides valid endpoint URIs', () {
-      expect(ApiConstants.lanHost, '192.168.1.6');
+      expect(ApiConstants.lanHost, '192.168.1.38');
       expect(ApiConstants.port, 5000);
       expect(ApiConstants.login, '/auth/login');
       expect(ApiConstants.register, '/auth/register');
       expect(ApiConstants.forgotPassword, '/auth/forgot-password');
       expect(ApiConstants.categories, '/categories');
+    });
+
+    test('ApiConstants normalizes custom IP/URLs and builds candidate URLs', () {
+      ApiConstants.clearCustomBaseUrl();
+      expect(
+        ApiConstants.tryNormalizeBaseUrl('192.168.1.38'),
+        'http://192.168.1.38:5000/api/v1',
+      );
+      expect(
+        ApiConstants.tryNormalizeBaseUrl('http://192.168.1.38:5000/'),
+        'http://192.168.1.38:5000/api/v1',
+      );
+      expect(
+        ApiConstants.tryNormalizeBaseUrl('https://api.homecarex.in'),
+        'https://api.homecarex.in/api/v1',
+      );
+      expect(ApiConstants.tryNormalizeBaseUrl('ftp://bad.example.com'), isNull);
+
+      expect(
+        ApiConstants.candidateBaseUrls,
+        containsAll(['http://127.0.0.1:5000/api/v1', 'http://192.168.1.38:5000/api/v1']),
+      );
+
+      ApiConstants.setCustomBaseUrl('192.168.1.99');
+      expect(ApiConstants.baseUrl, 'http://192.168.1.99:5000/api/v1');
+      expect(ApiConstants.candidateBaseUrls, ['http://192.168.1.99:5000/api/v1']);
+      ApiConstants.clearCustomBaseUrl();
     });
   });
 }
