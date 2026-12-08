@@ -234,6 +234,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           borderRadius: BorderRadius.circular(24),
                                           child: Image.asset(
                                             slide.imagePath,
+                                            cacheWidth: 900,
+                                            gaplessPlayback: true,
                                             fit: slide.imageFit,
                                             alignment: slide.imageAlignment,
                                             errorBuilder: (_, __, ___) => Container(

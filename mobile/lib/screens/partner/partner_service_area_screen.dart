@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/partner_provider.dart';
 
 class PartnerServiceAreaScreen extends StatefulWidget {
   final String initialAddress;
@@ -40,6 +42,46 @@ class _PartnerServiceAreaScreenState extends State<PartnerServiceAreaScreen> {
         widget.initialAddress != 'Set your service area') {
       _nameController.text = widget.initialAddress.trim();
     }
+    _loadServiceArea();
+  }
+
+  Future<void> _loadServiceArea() async {
+    final res = await ApiService.get(ApiConstants.partnerServiceArea);
+    if (!mounted || res is! Map) return;
+    final base = res['baseLocation'];
+    final radius = res['radiusKm'];
+    final cities = res['cities'];
+    final areas = res['areas'];
+
+    setState(() {
+      if (base is Map) {
+        final lat = base['lat'];
+        final lng = base['lng'];
+        final label = (base['label'] ?? '').toString().trim();
+        if (lat is num && lng is num) {
+          _lat = double.parse(lat.toDouble().toStringAsFixed(4));
+          _lng = double.parse(lng.toDouble().toStringAsFixed(4));
+          _latController.text = _lat!.toStringAsFixed(4);
+          _lngController.text = _lng!.toStringAsFixed(4);
+        }
+        if (label.isNotEmpty) {
+          _nameController.text = label;
+        }
+      }
+      if (radius is num) {
+        _radiusKm = radius.round().clamp(1, 50);
+      }
+      if (cities is List) {
+        _cities
+          ..clear()
+          ..addAll(cities.map((c) => c.toString().trim()).where((c) => c.isNotEmpty));
+      }
+      if (areas is List) {
+        _areas
+          ..clear()
+          ..addAll(areas.map((a) => a.toString().trim()).where((a) => a.isNotEmpty));
+      }
+    });
   }
 
   @override
@@ -145,30 +187,89 @@ class _PartnerServiceAreaScreenState extends State<PartnerServiceAreaScreen> {
 
   Future<void> _saveServiceArea() async {
     if (_saving) return;
-    setState(() => _saving = true);
 
-    final summary = _nameController.text.trim().isNotEmpty
-        ? _nameController.text.trim()
-        : (_cities.isNotEmpty
-            ? '${_cities.join(', ')} ($_radiusKm km)'
-            : 'Service radius $_radiusKm km');
+    final pendingCity = _cityController.text.trim();
+    if (pendingCity.length >= 2 && !_cities.contains(pendingCity)) {
+      _cities.add(pendingCity);
+      _cityController.clear();
+    }
+    final pendingArea = _areaController.text.trim();
+    if (pendingArea.length >= 2 && !_areas.contains(pendingArea)) {
+      _areas.add(pendingArea);
+      _areaController.clear();
+    }
 
-    await ApiService.patch(ApiConstants.partnerProfile, {
-      'serviceArea': summary,
-      'radiusKm': _radiusKm,
-      'baseLocation': _lat != null && _lng != null
-          ? {
-              'name': _nameController.text.trim(),
-              'lat': _lat,
-              'lng': _lng,
-            }
-          : null,
-      'serviceCities': _cities,
-      'preferredAreas': _areas,
+    final parsedLat = _lat ?? double.tryParse(_latController.text.trim());
+    final parsedLng = _lng ?? double.tryParse(_lngController.text.trim());
+    if (parsedLat == null ||
+        parsedLng == null ||
+        parsedLat < -90 ||
+        parsedLat > 90 ||
+        parsedLng < -180 ||
+        parsedLng > 180) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please pick a base location on the map or use current location.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
+    final validCities = _cities.where((c) => c.trim().length >= 2).toList();
+    if (validCities.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please add at least one service city (at least 2 characters).'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _lat = parsedLat;
+      _lng = parsedLng;
+      _saving = true;
     });
+
+    final label = _nameController.text.trim();
+    final radius = _radiusKm.clamp(1, 50);
+    final payload = <String, dynamic>{
+      'baseLocation': {
+        'lat': parsedLat,
+        'lng': parsedLng,
+        if (label.isNotEmpty) 'label': label,
+      },
+      'cities': validCities,
+      'areas': _areas.where((a) => a.trim().length >= 2).toList(),
+      'radiusKm': radius,
+    };
+
+    final res = await ApiService.patch(ApiConstants.partnerServiceArea, payload);
 
     if (!mounted) return;
     setState(() => _saving = false);
+
+    if (res == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ApiService.lastError ?? 'Could not save service area.'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
+    final summary = label.isNotEmpty
+        ? '$label ($radius km)'
+        : '${validCities.join(', ')} ($radius km)';
+
+    context.maybeRead<PartnerProvider>()?.setServiceAreaSummary(
+          summary,
+          res is Map ? Map<String, dynamic>.from(res) : payload,
+        );
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Service area saved.'),

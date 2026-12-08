@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../core/utils/service_image_resolver.dart';
+import '../../providers/review_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import '../bookings/bookings_screen.dart';
 import '../main_navigation_screen.dart';
 
@@ -27,11 +30,34 @@ class ReviewsScreen extends StatefulWidget {
 
 class _ReviewsScreenState extends State<ReviewsScreen> {
   late int _activeTab;
-  bool _isLoading = false;
+  bool _localIsLoading = false;
   String? _expandedBookingId;
 
-  List<Map<String, dynamic>> _pendingReviews = [];
-  List<Map<String, dynamic>> _myReviews = [];
+  List<Map<String, dynamic>> _localPendingReviews = [];
+  List<Map<String, dynamic>> _localMyReviews = [];
+
+  bool get _hasOverride =>
+      widget.initialPendingReviews != null || widget.initialMyReviews != null;
+
+  ReviewProvider? get _reviewProv =>
+      _hasOverride ? null : context.maybeRead<ReviewProvider>();
+
+  bool get _isLoading {
+    final prov = _hasOverride ? null : context.maybeWatch<ReviewProvider>();
+    return prov != null
+        ? (prov.isLoading && prov.pendingReviews.isEmpty && prov.myReviews.isEmpty)
+        : _localIsLoading;
+  }
+
+  List<Map<String, dynamic>> get _pendingReviews {
+    final prov = _hasOverride ? null : context.maybeWatch<ReviewProvider>();
+    return prov != null ? prov.pendingReviews : _localPendingReviews;
+  }
+
+  List<Map<String, dynamic>> get _myReviews {
+    final prov = _hasOverride ? null : context.maybeWatch<ReviewProvider>();
+    return prov != null ? prov.myReviews : _localMyReviews;
+  }
 
   // Form state for active review writing
   int _selectedRating = 0;
@@ -40,6 +66,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   bool _isSubmitting = false;
   String? _formError;
   String? _successNotice;
+  VoidCallback? _cancelRouteDeferred;
 
   static const List<String> _reviewTags = [
     'Professional',
@@ -62,25 +89,37 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
     _activeTab = widget.initialTab;
     _expandedBookingId = widget.targetBookingId;
     if (widget.initialPendingReviews != null) {
-      _pendingReviews = List.from(widget.initialPendingReviews!);
+      _localPendingReviews = List.from(widget.initialPendingReviews!);
     }
     if (widget.initialMyReviews != null) {
-      _myReviews = List.from(widget.initialMyReviews!);
+      _localMyReviews = List.from(widget.initialMyReviews!);
     }
     if (widget.autoFetch) {
-      _isLoading = true;
-      _fetchReviews();
+      _cancelRouteDeferred = runAfterRouteTransition(
+        context,
+        _fetchReviews,
+        isMounted: () => mounted,
+      );
     }
   }
 
   @override
   void dispose() {
+    _cancelRouteDeferred?.call();
     _commentController.dispose();
     super.dispose();
   }
 
   Future<void> _fetchReviews() async {
-    setState(() => _isLoading = true);
+    final prov = _reviewProv;
+    if (prov != null) {
+      await prov.fetchReviews(
+        silent: prov.pendingReviews.isNotEmpty || prov.myReviews.isNotEmpty,
+      );
+      return;
+    }
+
+    setState(() => _localIsLoading = true);
     try {
       // 1. Fetch pending reviews
       final pendingRes = await ApiService.get(ApiConstants.reviewsPending);
@@ -102,14 +141,14 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
       if (mounted) {
         setState(() {
-          _pendingReviews = pendingList;
-          _myReviews = myList;
+          _localPendingReviews = pendingList;
+          _localMyReviews = myList;
         });
       }
     } catch (_) {
       // Offline fallback handling
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _localIsLoading = false);
     }
   }
 
@@ -147,6 +186,25 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
       if (_commentController.text.trim().isNotEmpty)
         'comment': _commentController.text.trim(),
     };
+
+    final prov = _reviewProv;
+    if (prov != null) {
+      await prov.submitReview(
+        bookingId: bookingId,
+        serviceName: serviceName,
+        rating: _selectedRating,
+        tags: _selectedTags.toList(),
+        comment: _commentController.text.trim(),
+      );
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _expandedBookingId = null;
+          _successNotice = 'Thanks! Your review of $serviceName was submitted.';
+        });
+      }
+      return;
+    }
 
     try {
       await ApiService.post('/bookings/$bookingId/review', payload);
@@ -213,9 +271,12 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
         child: RefreshIndicator(
           color: const Color(0xFF4338CA),
           onRefresh: _fetchReviews,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -444,6 +505,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
                 const SizedBox(height: 24),
               ],
+            ),
             ),
           ),
         ),
@@ -676,6 +738,8 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                         ),
                         width: 52,
                         height: 52,
+                        cacheWidth: 180,
+                        gaplessPlayback: true,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => Container(
                           width: 52,
@@ -1082,6 +1146,8 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                       ),
                       width: 48,
                       height: 48,
+                      cacheWidth: 180,
+                      gaplessPlayback: true,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                         width: 48,

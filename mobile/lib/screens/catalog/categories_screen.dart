@@ -40,6 +40,7 @@ class CategoriesScreen extends StatefulWidget {
 }
 
 class _CategoriesScreenState extends State<CategoriesScreen> {
+  static final NumberFormat _inrFormat = NumberFormat('#,##,###');
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -258,11 +259,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
   @override
   Widget build(BuildContext context) {
     final catalog = context.watch<CatalogProvider>();
-    AuthProvider? auth;
+    bool isGuest = false;
     try {
-      auth = Provider.of<AuthProvider>(context, listen: true);
+      isGuest = !context.select<AuthProvider, bool>((a) => a.isAuthenticated);
     } catch (_) {}
-    final isGuest = auth != null ? !auth.isAuthenticated : false;
     final showBackButton = !isGuest;
     final rawCategories = catalog.categories;
 
@@ -352,11 +352,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => catalog.fetchCatalog(),
+                onRefresh: () => catalog.fetchCatalog(silent: true),
                 color: AppColors.brand,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: RepaintBoundary(
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -514,128 +517,31 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     ),
                   )
                 else
-                  GridView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    shrinkWrap: true,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.02,
-                    ),
-                    itemCount: categories.length,
-                    itemBuilder: (context, index) {
-                      final cat = categories[index];
-                      final theme = _getCategoryTheme(cat.slug, cat.name);
-
-                      return GestureDetector(
-                        onTap: () => _openCategory(cat),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xFFF1F5F9)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF1E1B2E).withValues(alpha: 0.04),
-                                blurRadius: 10,
-                                offset: const Offset(0, 2),
+                  Column(
+                    children: [
+                      for (var row = 0; row < (categories.length + 1) ~/ 2; row++) ...[
+                        if (row > 0) const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AspectRatio(
+                                aspectRatio: 1.02,
+                                child: _buildCategoryGridCard(categories[row * 2]),
                               ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Top Photo with Floating Badge
-                                Expanded(
-                                  flex: 11,
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Image.asset(
-                                        theme.imagePath,
-                                        fit: BoxFit.cover,
-                                        cacheWidth: 500,
-                                        errorBuilder: (_, __, ___) => Container(
-                                          color: const Color(0xFFEEECFB),
-                                          child: const Center(
-                                            child: Icon(
-                                              Icons.home_repair_service_rounded,
-                                              color: AppColors.brand,
-                                              size: 32,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Floating Themed Badge at Bottom-Left of Photo
-                                      Positioned(
-                                        left: 8,
-                                        bottom: 8,
-                                        child: Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color: theme.badgeBg,
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(color: theme.badgeBorder, width: 1.2),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(alpha: 0.08),
-                                                blurRadius: 4,
-                                                offset: const Offset(0, 1),
-                                              ),
-                                            ],
-                                          ),
-                                          child: Center(
-                                            child: Icon(
-                                              theme.icon,
-                                              size: 15,
-                                              color: theme.iconColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Bottom Content Bar: Title + Right Chevron
-                                Container(
-                                  color: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          cat.name,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF1E1B2E),
-                                            height: 1.2,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 16,
-                                        color: Color(0xFF94A3B8),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
                             ),
-                          ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: row * 2 + 1 < categories.length
+                                  ? AspectRatio(
+                                      aspectRatio: 1.02,
+                                      child: _buildCategoryGridCard(categories[row * 2 + 1]),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
                         ),
-                      );
-                    },
+                      ],
+                    ],
                   ),
 
                 // 5. MOST BOOKED SERVICES SECTION
@@ -663,117 +569,120 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         final imagePath = ServiceImageResolver.resolve(s.slug, s.name);
                         final focusAlign = ServiceImageResolver.resolveFocus(s.slug, s.name);
 
-                        return GestureDetector(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => ServiceDetailsScreen(service: s),
-                              ),
-                            );
-                          },
-                          child: Container(
-                            width: 195,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF1E1B2E).withValues(alpha: 0.04),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
+                        return RepaintBoundary(
+                          child: GestureDetector(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ServiceDetailsScreen(service: s),
                                 ),
-                              ],
-                            ),
-                            padding: const EdgeInsets.all(8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: SizedBox(
-                                    height: 110,
-                                    width: double.infinity,
-                                    child: Image.asset(
-                                      imagePath,
-                                      fit: BoxFit.cover,
-                                      cacheWidth: 450,
-                                      alignment: focusAlign,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        color: const Color(0xFFEEECFB),
-                                        child: const Center(
-                                          child: Icon(
-                                            Icons.home_repair_service_rounded,
-                                            color: AppColors.brand,
-                                            size: 28,
+                              );
+                            },
+                            child: Container(
+                              width: 195,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF1E1B2E).withValues(alpha: 0.04),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              padding: const EdgeInsets.all(8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: SizedBox(
+                                      height: 110,
+                                      width: double.infinity,
+                                      child: Image.asset(
+                                        imagePath,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 360,
+                                        gaplessPlayback: true,
+                                        alignment: focusAlign,
+                                        errorBuilder: (_, __, ___) => Container(
+                                          color: const Color(0xFFEEECFB),
+                                          child: const Center(
+                                            child: Icon(
+                                              Icons.home_repair_service_rounded,
+                                              color: AppColors.brand,
+                                              size: 28,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: Text(
-                                    s.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E1B2E),
+                                  const SizedBox(height: 8),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    child: Text(
+                                      s.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1E1B2E),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.star_rounded,
-                                        size: 15,
-                                        color: Color(0xFFF59E0B),
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        '${s.rating.toStringAsFixed(1)} (${NumberFormat('#,##,###').format(s.reviewsCount)})',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF64748B),
+                                  const SizedBox(height: 3),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.star_rounded,
+                                          size: 15,
+                                          color: Color(0xFFF59E0B),
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '${s.rating.toStringAsFixed(1)} (${_inrFormat.format(s.reviewsCount)})',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 3),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        '₹${NumberFormat('#,##,###').format(s.price.toInt())}',
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF1E1B2E),
+                                  const SizedBox(height: 3),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          '₹${_inrFormat.format(s.price.toInt())}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF1E1B2E),
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        _formatDuration(s.durationMinutes),
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF64748B),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          _formatDuration(s.durationMinutes),
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: Color(0xFF64748B),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         );
@@ -880,10 +789,113 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                 const SizedBox(height: 24),
               ],
             ),
-          ),
+                  ),
+                ),
         ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryGridCard(CategoryModel cat) {
+    final theme = _getCategoryTheme(cat.slug, cat.name);
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: () => _openCategory(cat),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFF1F5F9)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E1B2E).withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 11,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        theme.imagePath,
+                        fit: BoxFit.cover,
+                        cacheWidth: 400,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, __, ___) => Container(
+                          color: const Color(0xFFEEECFB),
+                          child: const Center(
+                            child: Icon(
+                              Icons.home_repair_service_rounded,
+                              color: AppColors.brand,
+                              size: 32,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: theme.badgeBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: theme.badgeBorder, width: 1.2),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              theme.icon,
+                              size: 15,
+                              color: theme.iconColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          cat.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1E1B2E),
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: Color(0xFF94A3B8),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

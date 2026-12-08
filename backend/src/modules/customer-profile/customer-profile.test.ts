@@ -1,6 +1,7 @@
 import { beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Types } from 'mongoose';
+import { CloudinaryService } from '../../services/cloudinary.service';
 import { CustomerProfileService } from './customer-profile.service';
 import { updatePreferencesBodySchema, updateProfileBodySchema } from './customer-profile.validation';
 import { DEFAULT_NOTIFICATIONS } from './customer-profile.constants';
@@ -147,6 +148,56 @@ describe('avatar upload', () => {
   test('remove clears it', async () => {
     await service.setAvatar(A, PNG, 'image/png');
     assert.equal((await service.removeAvatar(A)).avatarUrl, undefined);
+  });
+
+  test('uploads valid image to Cloudinary with exact MIME type and removes Cloudinary asset on delete', async () => {
+    const origIsConfigured = CloudinaryService.isConfigured;
+    const origUploadImage = CloudinaryService.uploadImage;
+    const origDeleteAsset = CloudinaryService.deleteAsset;
+
+    let uploadedSource: string | Buffer | undefined;
+    let uploadedFolder: string | undefined;
+    let uploadedOptions: Record<string, unknown> | undefined;
+    let deletedPublicId: string | undefined;
+
+    CloudinaryService.isConfigured = () => true;
+    CloudinaryService.uploadImage = async (source, folder, options) => {
+      uploadedSource = source;
+      uploadedFolder = folder;
+      uploadedOptions = options as Record<string, unknown>;
+      return {
+        url: 'http://res.cloudinary.com/demo/image/upload/v1/homecarex/avatars/avatar.jpg',
+        secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/homecarex/avatars/avatar.jpg',
+        publicId: `homecarex/avatars/avatar_${A}`,
+      };
+    };
+    CloudinaryService.deleteAsset = async (publicId) => {
+      deletedPublicId = publicId;
+    };
+
+    try {
+      const updated = await service.setAvatar(A, JPEG, 'image/jpeg');
+      assert.equal(
+        updated.avatarUrl,
+        'https://res.cloudinary.com/demo/image/upload/v1/homecarex/avatars/avatar.jpg',
+      );
+      assert.ok(typeof uploadedSource === 'string' && uploadedSource.startsWith('data:image/jpeg;base64,'));
+      assert.equal(uploadedFolder, 'homecarex/avatars');
+      assert.equal(uploadedOptions?.public_id, `avatar_${A}`);
+      assert.equal(uploadedOptions?.overwrite, true);
+      assert.equal(uploadedOptions?.invalidate, true);
+
+      const stored = await service.getProfile(A);
+      assert.equal(stored.avatarUrl, updated.avatarUrl);
+
+      const afterDelete = await service.removeAvatar(A);
+      assert.equal(afterDelete.avatarUrl, undefined);
+      assert.equal(deletedPublicId, `homecarex/avatars/avatar_${A}`);
+    } finally {
+      CloudinaryService.isConfigured = origIsConfigured;
+      CloudinaryService.uploadImage = origUploadImage;
+      CloudinaryService.deleteAsset = origDeleteAsset;
+    }
   });
 });
 

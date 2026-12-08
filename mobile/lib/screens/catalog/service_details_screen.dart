@@ -121,9 +121,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
 
             // Scrollable Content
             Expanded(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(),
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -181,6 +182,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
             ),
@@ -266,6 +268,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                   onTap: () => _openLightbox(i),
                   child: Image.asset(
                     photo,
+                    cacheWidth: 720,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
                     alignment: focus,
                     errorBuilder: (_, __, ___) => Container(
@@ -448,6 +452,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                   opacity: isSelected ? 1.0 : 0.6,
                   child: Image.asset(
                     _photos[i],
+                    cacheWidth: 220,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
                       color: const Color(0xFFEEECFB),
@@ -1380,6 +1386,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                         child: Center(
                           child: Image.asset(
                             _photos[idx],
+                            cacheWidth: 1200,
+                            gaplessPlayback: true,
                             fit: BoxFit.contain,
                             errorBuilder: (_, __, ___) => Container(
                               color: const Color(0xFFEEECFB),

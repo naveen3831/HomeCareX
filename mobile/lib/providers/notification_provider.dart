@@ -3,11 +3,13 @@ import '../core/models/notification_model.dart';
 import '../core/services/api_service.dart';
 import '../core/constants/api_constants.dart';
 import '../core/services/storage_service.dart';
+import '../core/utils/provider_lookup.dart';
 
 class NotificationProvider extends ChangeNotifier {
   List<NotificationModel> _notifications = _generateDefaultSeeds();
   String _selectedGroup = 'all';
   bool _isLoading = false;
+  bool _isFetching = false;
   String? _errorMessage;
   bool syncRemote = true;
 
@@ -114,6 +116,9 @@ class NotificationProvider extends ChangeNotifier {
 
   Future<void> fetchNotifications({bool silent = false}) async {
     if (!syncRemote) return;
+    if (_isFetching) return;
+    _isFetching = true;
+    var changed = false;
     if (!silent) {
       _isLoading = true;
       _errorMessage = null;
@@ -123,18 +128,28 @@ class NotificationProvider extends ChangeNotifier {
     try {
       final res = await ApiService.get(ApiConstants.customerNotifications);
       if (res is List) {
-        _notifications = res
-            .map((item) => NotificationModel.fromJson(Map<String, dynamic>.from(item as Map)))
+        final nextList = res
+            .map((item) =>
+                NotificationModel.fromJson(Map<String, dynamic>.from(item as Map)))
             .toList();
-        await _persistNotifications();
+        final prevJson = _notifications.map((n) => n.toJson()).toList();
+        final nextJson = nextList.map((n) => n.toJson()).toList();
+        if (!jsonDataEquals(prevJson, nextJson)) {
+          _notifications = nextList;
+          changed = true;
+          await _persistNotifications();
+        }
       }
     } catch (e) {
       debugPrint('[NotificationProvider] fetchNotifications error: $e');
     } finally {
+      _isFetching = false;
       if (!silent) {
         _isLoading = false;
       }
-      notifyListeners();
+      if (!silent || changed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -211,6 +226,30 @@ class NotificationProvider extends ChangeNotifier {
         debugPrint('[NotificationProvider] deleteAll remote error: $e');
       }
     }
+  }
+
+  Future<void> applyRealtimeNotification(Map<String, dynamic> payload) async {
+    try {
+      final incoming = NotificationModel.fromJson(payload);
+      final exists = incoming.id.isNotEmpty &&
+          _notifications.any((n) => n.id == incoming.id);
+      if (exists) return;
+
+      _notifications = [incoming, ..._notifications];
+      notifyListeners();
+      await _persistNotifications();
+    } catch (e) {
+      debugPrint('[NotificationProvider] applyRealtimeNotification error: $e');
+    }
+  }
+
+  void reset() {
+    _notifications = [];
+    _selectedGroup = 'all';
+    _isLoading = false;
+    _errorMessage = null;
+    StorageService.saveNotifications(const []);
+    notifyListeners();
   }
 }
 

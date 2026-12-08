@@ -74,6 +74,22 @@ export const emitToUser = (
 ) => getIO().to(rooms.user(userId)).emit(event, payload);
 
 /**
+ * Best-effort emit to a user's room; safe when Socket.IO is not initialized (tests/scripts).
+ */
+export const safeEmitToUser = (
+  userId: string | undefined | null,
+  event: string,
+  payload: unknown = {},
+): void => {
+  if (!userId) return;
+  try {
+    getIOIfReady()?.to(rooms.user(String(userId))).emit(event, payload);
+  } catch {
+    /* sockets not initialised */
+  }
+};
+
+/**
  * Emits an event to a booking's room.
  */
 export const emitToBooking = (

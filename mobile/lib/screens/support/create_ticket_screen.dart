@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/support_provider.dart';
 
 class CreateTicketScreen extends StatefulWidget {
   final String? initialCategory;
@@ -264,7 +266,12 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
     };
 
     try {
-      await ApiService.post(ApiConstants.tickets, payload);
+      final supportProv = context.maybeRead<SupportProvider>();
+      if (supportProv != null) {
+        await supportProv.createTicket(payload);
+      } else {
+        await ApiService.post(ApiConstants.tickets, payload);
+      }
     } catch (_) {
       // Offline fallback handling
     } finally {

@@ -8,6 +8,7 @@ export const ROUTES = {
   TERMS: "/terms",
   PRIVACY: "/privacy",
   COOKIES: "/cookies",
+  DELETE_ACCOUNT: "/delete-account",
   CAREERS: "/careers",
 
   LOGIN: "/login",

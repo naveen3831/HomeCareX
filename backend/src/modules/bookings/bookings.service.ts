@@ -4,6 +4,7 @@ import { ReferralModel } from "../referrals/referrals.model";
 import { notifyAdmins } from "../notifications";
 import { alertRefundRequested } from "../notifications/admin-alerts";
 import { AppError } from "../../utils/AppError";
+import { safeEmitToUser } from "../../sockets";
 import { addressesService, type ResolvedAddress } from "../addresses/addresses.service";
 import { bookingsRepository } from "./bookings.repository";
 import type { ListBookingsQuery } from "./bookings.query";
@@ -826,10 +827,15 @@ export const BookingService = {
       );
 
       // Notifications are best effort and cannot change a successful booking.
+      const createdBookingId = String((created as { _id?: unknown })._id ?? "");
       void notifyAdmins("booking.created", {
-        bookingId: String((created as { _id?: unknown })._id ?? ""),
+        bookingId: createdBookingId,
         serviceId: input.serviceId,
       }).catch(() => undefined);
+      safeEmitToUser(customerId, "booking:updated", { bookingId: createdBookingId });
+      if (walletUsed > 0) {
+        safeEmitToUser(customerId, "wallet:updated", { bookingId: createdBookingId });
+      }
 
       return { booking: toView(created as never), replayed: false };
     } catch (error) {
@@ -1178,6 +1184,10 @@ export const BookingService = {
       customerId,
       bookingId,
     );
+    safeEmitToUser(customerId, "booking:updated", { bookingId, status: "cancelled_by_customer" });
+    if (Number(booking.walletUsed ?? booking.wallet_used ?? 0) > 0) {
+      safeEmitToUser(customerId, "wallet:updated", { bookingId });
+    }
     const hoursUntilSlot = Math.max(
       0,
       Math.round((slotStart.getTime() - now.getTime()) / 3_600_000),
@@ -1321,7 +1331,9 @@ export const BookingService = {
             );
           }
 
-          return BookingService.getBooking(customerId, bookingId);
+          const rescheduled = await BookingService.getBooking(customerId, bookingId);
+          safeEmitToUser(customerId, "booking:updated", { bookingId });
+          return rescheduled;
         },
       );
     } catch (error) {

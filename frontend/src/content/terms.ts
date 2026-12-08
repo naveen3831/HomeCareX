@@ -8,7 +8,7 @@ export interface LegalDocumentContent {
   title: string;
   description: string;
   lastUpdated: string;
-  pendingApprovalNotice: string;
+  pendingApprovalNotice?: string;
   sections: LegalSection[];
 }
 

@@ -739,4 +739,161 @@ test('resetPassword: expired token or invalid token is rejected with 400', async
   );
 });
 
+// --- Mobile Client Refresh-Token Controller Tests ---
+
+async function invokeController(
+  handler: (req: any, res: any, next: (err?: any) => void) => void,
+  req: any,
+) {
+  const cookiesCleared: string[] = [];
+  const cookiesSet: { name: string; val: string; opts: any }[] = [];
+  let statusCode = 200;
+  let body: any = null;
+
+  await new Promise<void>((resolve, reject) => {
+    const res = {
+      status(code: number) {
+        statusCode = code;
+        return res;
+      },
+      clearCookie(name: string) {
+        cookiesCleared.push(name);
+      },
+      cookie(name: string, val: string, opts: any) {
+        cookiesSet.push({ name, val, opts });
+      },
+      json(payload: any) {
+        body = payload;
+        resolve();
+      },
+    } as any;
+    handler(req, res, (err?: any) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+
+  return { statusCode, body, cookiesCleared, cookiesSet };
+}
+
+test('controller: login includes refreshToken in JSON only for x-client-type mobile', async () => {
+  const originalLogin = Object.getOwnPropertyDescriptor(authService, 'login');
+  Object.defineProperty(authService, 'login', {
+    configurable: true,
+    value: async () => ({
+      user: { id: 'u1', name: 'Asha', email: 'asha@example.com', role: 'customer', status: 'active' },
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+    }),
+  });
+
+  try {
+    const webRes = await invokeController(authController.login, {
+      headers: {},
+      ip: '127.0.0.1',
+      body: { email: 'asha@example.com', password: 'Password123!' },
+    });
+    assert.equal(webRes.body?.data?.accessToken, 'access-1');
+    assert.equal('refreshToken' in (webRes.body?.data ?? {}), false);
+    assert.equal(webRes.cookiesSet[0]?.val, 'refresh-1');
+
+    const mobileRes = await invokeController(authController.login, {
+      headers: { 'x-client-type': 'mobile' },
+      ip: '127.0.0.1',
+      body: { email: 'asha@example.com', password: 'Password123!' },
+    });
+    assert.equal(mobileRes.body?.data?.accessToken, 'access-1');
+    assert.equal(mobileRes.body?.data?.refreshToken, 'refresh-1');
+  } finally {
+    if (originalLogin) Object.defineProperty(authService, 'login', originalLogin);
+  }
+});
+
+test('controller: register includes refreshToken in JSON only for x-client-type mobile', async () => {
+  const originalRegister = Object.getOwnPropertyDescriptor(authService, 'register');
+  Object.defineProperty(authService, 'register', {
+    configurable: true,
+    value: async () => ({
+      user: { id: 'u2', name: 'Ravi', email: 'ravi@example.com', role: 'customer', status: 'active' },
+      accessToken: 'access-2',
+      refreshToken: 'refresh-2',
+    }),
+  });
+
+  try {
+    const webRes = await invokeController(authController.register, {
+      headers: {},
+      body: validInput,
+    });
+    assert.equal(webRes.statusCode, 201);
+    assert.equal('refreshToken' in (webRes.body?.data ?? {}), false);
+
+    const mobileRes = await invokeController(authController.register, {
+      headers: { 'x-client-type': 'MOBILE' },
+      body: validInput,
+    });
+    assert.equal(mobileRes.statusCode, 201);
+    assert.equal(mobileRes.body?.data?.refreshToken, 'refresh-2');
+  } finally {
+    if (originalRegister) Object.defineProperty(authService, 'register', originalRegister);
+  }
+});
+
+test('controller: refresh accepts body.refreshToken without cookie and returns JSON refreshToken for mobile', async () => {
+  const originalRefresh = Object.getOwnPropertyDescriptor(authService, 'refresh');
+  let receivedToken: string | undefined;
+  Object.defineProperty(authService, 'refresh', {
+    configurable: true,
+    value: async (token?: string) => {
+      receivedToken = token;
+      return {
+        user: { id: 'u3', name: 'Meera', email: 'meera@example.com', role: 'customer', status: 'active' },
+        accessToken: 'access-new',
+        refreshToken: 'refresh-new',
+      };
+    },
+  });
+
+  try {
+    const mobileRes = await invokeController(authController.refresh, {
+      headers: { 'x-client-type': 'mobile' },
+      body: { refreshToken: 'refresh-old-from-body' },
+    });
+    assert.equal(receivedToken, 'refresh-old-from-body');
+    assert.equal(mobileRes.body?.data?.accessToken, 'access-new');
+    assert.equal(mobileRes.body?.data?.refreshToken, 'refresh-new');
+
+    const webRes = await invokeController(authController.refresh, {
+      headers: { cookie: 'hcx_refresh=refresh-cookie' },
+      body: {},
+    });
+    assert.equal(receivedToken, 'refresh-cookie');
+    assert.equal('refreshToken' in (webRes.body?.data ?? {}), false);
+  } finally {
+    if (originalRefresh) Object.defineProperty(authService, 'refresh', originalRefresh);
+  }
+});
+
+test('controller: logout forwards body.refreshToken when cookie is absent', async () => {
+  const originalLogout = Object.getOwnPropertyDescriptor(authService, 'logout');
+  let loggedOutToken: string | undefined;
+  Object.defineProperty(authService, 'logout', {
+    configurable: true,
+    value: async (token?: string) => {
+      loggedOutToken = token;
+    },
+  });
+
+  try {
+    const res = await invokeController(authController.logout, {
+      headers: {},
+      body: { refreshToken: 'mobile-refresh-token' },
+    });
+    assert.equal(loggedOutToken, 'mobile-refresh-token');
+    assert.equal(res.body?.success, true);
+  } finally {
+    if (originalLogout) Object.defineProperty(authService, 'logout', originalLogout);
+  }
+});
+
 

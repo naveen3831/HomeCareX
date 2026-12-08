@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/support_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import 'create_ticket_screen.dart';
 
 class MyTicketsScreen extends StatefulWidget {
@@ -13,12 +16,25 @@ class MyTicketsScreen extends StatefulWidget {
 
 class _MyTicketsScreenState extends State<MyTicketsScreen> {
   late int _activeTab;
-  String _selectedStatus = 'All statuses';
-  List<dynamic> _tickets = [];
+  String _localSelectedStatus = 'All statuses';
+  List<dynamic> _localTickets = [];
+
+  SupportProvider? get _supportProv => context.maybeRead<SupportProvider>();
+
+  String get _selectedStatus {
+    final prov = context.maybeWatch<SupportProvider>();
+    return prov != null ? prov.selectedStatus : _localSelectedStatus;
+  }
+
+  List<dynamic> get _tickets {
+    final prov = context.maybeWatch<SupportProvider>();
+    return prov != null ? prov.tickets : _localTickets;
+  }
 
   // Search query for Help Center
   final TextEditingController _helpSearchController = TextEditingController();
   String _helpSearchQuery = '';
+  VoidCallback? _cancelRouteDeferred;
 
   static const List<String> _statusOptions = [
     'All statuses',
@@ -71,25 +87,36 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
   void initState() {
     super.initState();
     _activeTab = widget.initialTab;
-    _fetchTickets();
+    _cancelRouteDeferred = runAfterRouteTransition(
+      context,
+      _fetchTickets,
+      isMounted: () => mounted,
+    );
   }
 
   @override
   void dispose() {
+    _cancelRouteDeferred?.call();
     _helpSearchController.dispose();
     super.dispose();
   }
 
   Future<void> _fetchTickets() async {
+    final prov = _supportProv;
+    if (prov != null) {
+      await prov.fetchTickets(silent: prov.tickets.isNotEmpty);
+      return;
+    }
+
     try {
       final res = await ApiService.get(ApiConstants.tickets);
       if (res is Map<String, dynamic> && mounted) {
         final items = res['items'] ?? res['data'];
         if (items is List) {
-          setState(() => _tickets = items);
+          setState(() => _localTickets = items);
         }
       } else if (res is List && mounted) {
-        setState(() => _tickets = res);
+        setState(() => _localTickets = res);
       }
     } catch (_) {
       // Empty state when no tickets
@@ -140,7 +167,9 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics: const ClampingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -481,7 +510,12 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                 }).toList(),
                 onChanged: (val) {
                   if (val != null) {
-                    setState(() => _selectedStatus = val);
+                    final prov = _supportProv;
+                    if (prov != null) {
+                      prov.setSelectedStatus(val);
+                    } else {
+                      setState(() => _localSelectedStatus = val);
+                    }
                   }
                 },
               ),

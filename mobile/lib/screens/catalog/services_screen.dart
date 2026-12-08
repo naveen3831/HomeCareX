@@ -706,11 +706,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
   @override
   Widget build(BuildContext context) {
     final catalog = context.watch<CatalogProvider>();
-    AuthProvider? auth;
+    bool isGuest = false;
     try {
-      auth = Provider.of<AuthProvider>(context, listen: true);
+      isGuest = !context.select<AuthProvider, bool>((a) => a.isAuthenticated);
     } catch (_) {}
-    final isGuest = auth != null ? !auth.isAuthenticated : false;
     final showBackButton = !isGuest;
     final categories = catalog.categories;
 
@@ -827,16 +826,21 @@ class _ServicesScreenState extends State<ServicesScreen> {
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () async {
-                  await catalog.fetchCatalog();
-                  setState(() {
-                    _currentPage = 1;
-                  });
+                  await catalog.fetchCatalog(silent: true);
+                  if (mounted && _currentPage != 1) {
+                    setState(() {
+                      _currentPage = 1;
+                    });
+                  }
                 },
                 color: AppColors.brand,
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: RepaintBoundary(
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1170,323 +1174,12 @@ class _ServicesScreenState extends State<ServicesScreen> {
                     ),
                   )
                 else
-                  ListView.builder(
-                    physics: const NeverScrollableScrollPhysics(),
-                    shrinkWrap: true,
-                    itemCount: pagedServices.length,
-                    itemBuilder: (context, index) {
-                      final service = pagedServices[index];
-                      final imagePath = _getServiceImage(service);
-                      final badge = _getBadgeForService(service);
-                      final availabilityLabel = _getAvailabilityLabel(service);
-                      final cat = categories.where((c) => c.id == service.categoryId).firstOrNull;
-                      final catName = cat?.name ?? 'Home Service';
-
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ServiceDetailsScreen(service: service),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFF1F5F9)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Top Photo with Badges - 16:10 aspect ratio matching web responsive
-                              AspectRatio(
-                                aspectRatio: 16 / 10,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      Image.asset(
-                                        imagePath,
-                                        cacheWidth: 600,
-                                        fit: BoxFit.cover,
-                                        alignment: ServiceImageResolver.resolveFocus(service.slug, service.name),
-                                        errorBuilder: (_, __, ___) => Container(
-                                          color: const Color(0xFFEEECFB),
-                                          child: const Center(
-                                            child: Icon(
-                                              Icons.home_repair_service_rounded,
-                                              size: 36,
-                                              color: AppColors.brand,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Subtle gradient overlay
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            begin: Alignment.bottomCenter,
-                                            end: Alignment.topCenter,
-                                            colors: [
-                                              Colors.black.withValues(alpha: 0.18),
-                                              Colors.transparent,
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Top-Left Rating/Popular Badge
-                                      if (badge != null)
-                                        Positioned(
-                                          top: 8,
-                                          left: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white.withValues(alpha: 0.95),
-                                              borderRadius: BorderRadius.circular(12),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.black.withValues(alpha: 0.08),
-                                                  blurRadius: 4,
-                                                  offset: const Offset(0, 1),
-                                                ),
-                                              ],
-                                            ),
-                                            child: Text(
-                                              badge,
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: Color(0xFFB45309),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-
-                                      // Bottom-Left Availability Badge (e.g. • Available today)
-                                      if (availabilityLabel != null)
-                                        Positioned(
-                                          bottom: 8,
-                                          left: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xE6166534), // dark green #166534 / 90%
-                                              borderRadius: BorderRadius.circular(12),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.black.withValues(alpha: 0.12),
-                                                  blurRadius: 4,
-                                                  offset: const Offset(0, 1),
-                                                ),
-                                              ],
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 6,
-                                                  height: 6,
-                                                  decoration: const BoxDecoration(
-                                                    color: Color(0xFF86EFAC), // light green #86EFAC
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 5),
-                                                Text(
-                                                  availabilityLabel,
-                                                  style: const TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Colors.white,
-                                                    letterSpacing: 0.1,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-
-                                      // Bottom-Right Arrow Action Circle
-                                      Positioned(
-                                        bottom: 8,
-                                        right: 8,
-                                        child: Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withValues(alpha: 0.95),
-                                            shape: BoxShape.circle,
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(alpha: 0.08),
-                                                blurRadius: 4,
-                                                offset: const Offset(0, 1),
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Center(
-                                            child: Icon(
-                                              Icons.north_east_rounded,
-                                              size: 15,
-                                              color: AppColors.brand,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // Bottom Content Strip
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                      Text(
-                                        service.name,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF1E1B2E),
-                                          letterSpacing: -0.3,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        catName,
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: Color(0xFF6B7280),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-
-                                      // Rating & Duration Row
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.star_rounded,
-                                            color: Color(0xFFF59E0B),
-                                            size: 15,
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            '${service.rating} (${service.reviewsCount})',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFF1E1B2E),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          const Icon(
-                                            Icons.access_time_rounded,
-                                            color: Color(0xFF9CA3AF),
-                                            size: 13,
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            '${service.durationMinutes} min',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: Color(0xFF6B7280),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-
-                                      const SizedBox(height: 12),
-
-                                      // Price & Book Now Row
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              const Text(
-                                                'STARTING AT',
-                                                style: TextStyle(
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Color(0xFF9CA3AF),
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 1),
-                                              Text(
-                                                '₹${service.price.toStringAsFixed(0)}',
-                                                style: const TextStyle(
-                                                  fontSize: 18,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Color(0xFF1E1B2E),
-                                                  letterSpacing: -0.4,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-
-                                          // Book Now Button -> Navigates to Service details
-                                          GestureDetector(
-                                            onTap: () {
-                                              Navigator.of(context).push(
-                                                MaterialPageRoute(
-                                                  builder: (_) => ServiceDetailsScreen(service: service),
-                                                ),
-                                              );
-                                            },
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                              decoration: BoxDecoration(
-                                                color: AppColors.brand,
-                                                borderRadius: BorderRadius.circular(20),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: AppColors.brand.withValues(alpha: 0.25),
-                                                    blurRadius: 8,
-                                                    offset: const Offset(0, 2),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: const Text(
-                                                'Book now',
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                  Column(
+                    children: [
+                      for (final service in pagedServices)
+                        _buildServiceCard(service, categories),
+                    ],
+                  ),
 
                 // 6. PAGINATION CONTROLS: < Page 1 of 3 >
                 if (filteredServices.isNotEmpty)
@@ -1602,10 +1295,285 @@ class _ServicesScreenState extends State<ServicesScreen> {
                   const SizedBox(height: 24),
               ],
             ),
-          ),
+                  ),
+                ),
         ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServiceCard(ServiceModel service, List<CategoryModel> categories) {
+    final imagePath = _getServiceImage(service);
+    final badge = _getBadgeForService(service);
+    final availabilityLabel = _getAvailabilityLabel(service);
+    final cat = categories.where((c) => c.id == service.categoryId).firstOrNull;
+    final catName = cat?.name ?? 'Home Service';
+
+    return RepaintBoundary(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ServiceDetailsScreen(service: service),
+            ),
+          );
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFF1F5F9)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 16 / 10,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        imagePath,
+                        cacheWidth: 480,
+                        gaplessPlayback: true,
+                        fit: BoxFit.cover,
+                        alignment: ServiceImageResolver.resolveFocus(
+                            service.slug, service.name),
+                        errorBuilder: (_, __, ___) => Container(
+                          color: const Color(0xFFEEECFB),
+                          child: const Center(
+                            child: Icon(
+                              Icons.home_repair_service_rounded,
+                              size: 36,
+                              color: AppColors.brand,
+                            ),
+                          ),
+                        ),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.18),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (badge != null)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.95),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              badge,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (availabilityLabel != null)
+                        Positioned(
+                          bottom: 8,
+                          left: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xE6166534),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF86EFAC),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  availabilityLabel,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                    letterSpacing: 0.1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        bottom: 8,
+                        right: 8,
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.north_east_rounded,
+                              size: 15,
+                              color: AppColors.brand,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      service.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E1B2E),
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      catName,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: Color(0xFFF59E0B),
+                          size: 15,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${service.rating} (${service.reviewsCount})',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1E1B2E),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.access_time_rounded,
+                          color: Color(0xFF9CA3AF),
+                          size: 13,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${service.durationMinutes} min',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF6B7280),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'STARTING AT',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF9CA3AF),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              '₹${service.price.toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1E1B2E),
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    ServiceDetailsScreen(service: service),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.brand,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              'Book now',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1638,7 +1606,8 @@ class _ServicesScreenState extends State<ServicesScreen> {
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: isSelected ? 0.08 : 0.03),
+              color: const Color(0xFF1E1B2E)
+                  .withValues(alpha: isSelected ? 0.08 : 0.03),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),

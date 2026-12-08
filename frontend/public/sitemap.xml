@@ -25,6 +25,9 @@
     <loc>http://localhost:3000/cookies</loc>
   </url>
   <url>
+    <loc>http://localhost:3000/delete-account</loc>
+  </url>
+  <url>
     <loc>http://localhost:3000/careers</loc>
   </url>
   <url>

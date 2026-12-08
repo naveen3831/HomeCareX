@@ -5,6 +5,7 @@ import '../models/user_model.dart';
 
 class StorageService {
   static const String _keyToken = 'auth_token';
+  static const String _keyRefreshToken = 'auth_refresh_token';
   static const String _keyUser = 'auth_user';
   static const String _keyLoggedOut = 'is_logged_out';
   static const String _keyOnboarding = 'onboarding_completed';
@@ -41,6 +42,22 @@ class StorageService {
     return val;
   }
 
+  static Future<void> saveRefreshToken(String token) async {
+    _memoryCache[_keyRefreshToken] = token;
+    final prefs = await _getPrefs();
+    await prefs?.setString(_keyRefreshToken, token);
+  }
+
+  static Future<String?> getRefreshToken() async {
+    if (_memoryCache.containsKey(_keyRefreshToken)) {
+      return _memoryCache[_keyRefreshToken] as String?;
+    }
+    final prefs = await _getPrefs();
+    final val = prefs?.getString(_keyRefreshToken);
+    if (val != null) _memoryCache[_keyRefreshToken] = val;
+    return val;
+  }
+
   static Future<void> saveUser(UserModel user) async {
     _memoryCache[_keyUser] = user.toJson();
     final prefs = await _getPrefs();
@@ -74,9 +91,11 @@ class StorageService {
 
   static Future<void> clearAuth() async {
     _memoryCache.remove(_keyToken);
+    _memoryCache.remove(_keyRefreshToken);
     _memoryCache.remove(_keyUser);
     final prefs = await _getPrefs();
     await prefs?.remove(_keyToken);
+    await prefs?.remove(_keyRefreshToken);
     await prefs?.remove(_keyUser);
   }
 

@@ -127,9 +127,10 @@ export class CustomerProfileService {
     let avatar = `data:${actual};base64,${body.toString('base64')}`;
     try {
       if (CloudinaryService.isConfigured()) {
-        const upload = await CloudinaryService.uploadImage(body, 'homecarex/avatars', {
+        const upload = await CloudinaryService.uploadImage(avatar, 'homecarex/avatars', {
           public_id: `avatar_${userId}`,
           overwrite: true,
+          invalidate: true,
         });
         avatar = upload.secureUrl;
       }
@@ -142,7 +143,10 @@ export class CustomerProfileService {
   }
 
   async removeAvatar(userId: string): Promise<ProfileView> {
-    await this.mustFind(userId);
+    const current = await this.mustFind(userId);
+    if (current.avatar && /^https?:\/\//i.test(current.avatar) && CloudinaryService.isConfigured()) {
+      await CloudinaryService.deleteAsset(`homecarex/avatars/avatar_${userId}`, 'image');
+    }
     const updated = await this.repo.update(userId, { $unset: { avatar: '' } });
     if (!updated) throw new AppError(404, 'CUSTOMER_NOT_FOUND', 'Your account was not found.');
     return toProfileView(updated);

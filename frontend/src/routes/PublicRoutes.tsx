@@ -45,6 +45,10 @@ const Cookies = lazy(
   () => import("../pages/public/Cookies")
 );
 
+const DeleteAccountGuide = lazy(
+  () => import("../pages/public/DeleteAccount")
+);
+
 const Careers = lazy(
   () => import("../pages/public/Careers")
 );
@@ -124,6 +128,12 @@ const PublicRoutes: React.FC = () => {
           <Route
             path={ROUTES.COOKIES}
             element={<Cookies />}
+          />
+
+          {/* Delete Account Steps Guide */}
+          <Route
+            path={ROUTES.DELETE_ACCOUNT}
+            element={<DeleteAccountGuide />}
           />
 
           {/* Careers */}

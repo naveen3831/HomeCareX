@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/api_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
@@ -45,35 +46,87 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
+  Future<void> _prewarmCoreImages() async {
+    if (!mounted) return;
+    const assetsToWarm = <({String path, int width})>[
+      (path: 'assets/images/logo.png', width: 240),
+      (path: 'assets/images/quality-service.jpg', width: 720),
+      (path: 'assets/images/home-cleaning.jpg', width: 400),
+      (path: 'assets/images/Home-spa-women.webp', width: 400),
+      (path: 'assets/images/electrical.jpg', width: 400),
+      (path: 'assets/images/appliance-repair.webp', width: 400),
+      (path: 'assets/images/home-cleaning.webp', width: 400),
+    ];
+    await Future.wait(
+      assetsToWarm.map((entry) async {
+        if (!mounted) return;
+        try {
+          await precacheImage(
+            ResizeImage(AssetImage(entry.path), width: entry.width),
+            context,
+          );
+        } catch (_) {}
+      }),
+    );
+  }
+
   Future<void> _bootstrap() async {
     try {
-      // Artificial minimum delay for smooth, branded splash presentation
-      await Future.delayed(const Duration(milliseconds: 1200));
+      // Pre-resolve a reachable backend (and heal stale saved custom URLs)
+      // and warm core home/category images while the branded splash delay runs
+      // so initial screens and tab swipes don't hitch.
+      await Future.wait([
+        Future.delayed(const Duration(milliseconds: 1200)),
+        ApiService.ensureReachableBaseUrl(),
+        _prewarmCoreImages()
+            .timeout(const Duration(milliseconds: 900), onTimeout: () {}),
+      ]);
 
       if (!mounted) return;
 
       final auth = context.read<AuthProvider>();
       final token = await StorageService.getToken();
+      final refreshToken = await StorageService.getRefreshToken();
       final isLoggedOut = await StorageService.isLoggedOut();
       final cachedUser = await StorageService.getUser();
 
       if (!mounted) return;
 
-      if (token != null &&
-          token.isNotEmpty &&
-          !isLoggedOut &&
-          cachedUser != null) {
-        auth.setUser(cachedUser);
-        auth.checkAuth(); // Non-blocking background refresh
-        final isPartner = cachedUser.role.toLowerCase() == 'partner';
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => isPartner
-                ? const PartnerOnboardingScreen()
-                : const MainNavigationScreen(),
-          ),
-        );
-        return;
+      final hasCredentials = (token != null && token.isNotEmpty) ||
+          (refreshToken != null && refreshToken.isNotEmpty);
+
+      if (hasCredentials && !isLoggedOut && cachedUser != null) {
+        if ((token == null ||
+                token.isEmpty ||
+                ApiService.isTokenExpiringSoon(token)) &&
+            refreshToken != null &&
+            refreshToken.isNotEmpty) {
+          await ApiService.refreshSession();
+          if (!mounted) return;
+        }
+
+        final latestLoggedOut = await StorageService.isLoggedOut();
+        final latestToken = await StorageService.getToken();
+        final latestRefresh = await StorageService.getRefreshToken();
+        final stillHasCredentials =
+            (latestToken != null && latestToken.isNotEmpty) ||
+            (latestRefresh != null && latestRefresh.isNotEmpty);
+        final latestUser = await StorageService.getUser() ?? cachedUser;
+        if (!mounted) return;
+
+        if (!latestLoggedOut && stillHasCredentials) {
+          auth.setUser(latestUser);
+          auth.checkAuth(); // Non-blocking background refresh
+          final isPartner = latestUser.role.toLowerCase() == 'partner';
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (_) => isPartner
+                  ? const PartnerOnboardingScreen()
+                  : const MainNavigationScreen(),
+            ),
+          );
+          return;
+        }
       }
 
       auth.checkAuth(); // Non-blocking background call

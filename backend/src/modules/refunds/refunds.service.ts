@@ -11,6 +11,7 @@ import { WalletModel, WalletLedgerModel } from '../../models/Wallet';
 import { AppError } from '../../utils/AppError';
 import { notify } from '../notifications';
 import { auditService } from '../audit/audit.service';
+import { safeEmitToUser } from '../../sockets';
 
 export interface CreateRefundServiceInput {
   paymentId: string;
@@ -401,6 +402,8 @@ export class RefundsService {
     } catch (notifErr) {
       console.warn('[RefundApproval] Customer notification failed:', notifErr);
     }
+    safeEmitToUser(customerId, 'wallet:updated', { bookingId: String(booking._id) });
+    safeEmitToUser(customerId, 'booking:updated', { bookingId: String(booking._id) });
 
     try {
       await auditService.recordAudit({

@@ -92,12 +92,21 @@ class ApiConstants {
 
   static String get fallbackBaseUrl => defaultLanBaseUrl;
 
-  /// Ordered, deduplicated list of backend base URLs to try for API calls.
-  static List<String> get candidateBaseUrls {
-    if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
-      return [_customBaseUrl!];
+  /// Socket.IO origin derived from the active backend REST base URL.
+  static String get socketBaseUrl {
+    final uri = Uri.tryParse(baseUrl);
+    if (uri == null || uri.host.isEmpty) {
+      return 'http://$lanHost:$port';
     }
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+    ).toString();
+  }
 
+  /// Ordered, deduplicated list of auto-detected backend base URLs.
+  static List<String> get defaultCandidateBaseUrls {
     final candidates = <String>[];
     void addUnique(String? url) {
       if (url != null && url.isNotEmpty && !candidates.contains(url)) {
@@ -119,13 +128,61 @@ class ApiConstants {
     return candidates;
   }
 
+  /// Ordered, deduplicated list of backend base URLs to try for API calls.
+  static List<String> get candidateBaseUrls {
+    if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
+      return [_customBaseUrl!];
+    }
+    return defaultCandidateBaseUrls;
+  }
+
+  /// Fallback backend URLs to probe when a saved custom URL is unreachable.
+  static List<String> get fallbackCandidateBaseUrls {
+    final custom = _customBaseUrl;
+    final candidates = <String>[];
+    void addUnique(String? url) {
+      if (url != null &&
+          url.isNotEmpty &&
+          url != custom &&
+          !candidates.contains(url)) {
+        candidates.add(url);
+      }
+    }
+
+    if (custom != null && custom.isNotEmpty) {
+      final uri = Uri.tryParse(custom);
+      if (uri != null &&
+          uri.scheme.toLowerCase() == 'http' &&
+          uri.host.isNotEmpty &&
+          uri.hasPort &&
+          uri.port != port) {
+        addUnique(
+          Uri(
+            scheme: 'http',
+            host: uri.host,
+            port: port,
+            path: '/api/v1',
+          ).toString(),
+        );
+      }
+    }
+
+    for (final url in defaultCandidateBaseUrls) {
+      addUnique(url);
+    }
+    return candidates;
+  }
+
   // Endpoints
   static const String health = '/health';
   static const String login = '/auth/login';
   static const String register = '/auth/register';
+  static const String refresh = '/auth/refresh';
+  static const String logout = '/auth/logout';
   static const String forgotPassword = '/auth/forgot-password';
   static const String resetPassword = '/auth/reset-password';
   static const String profile = '/customer/profile';
+  static const String profileAvatar = '/customer/profile/avatar';
   static const String categories = '/categories';
   static const String services = '/services';
   static const String bookings = '/bookings';
@@ -151,10 +208,15 @@ class ApiConstants {
   static const String partnerProfile = '/partner/profile';
   static const String partnerServices = '/partner/services';
   static const String partnerSkills = '/partner/skills';
+  static const String partnerServiceArea = '/partner/service-area';
   static const String partnerAvailability = '/partner/availability';
+  static const String partnerBlackoutDates = '/partner/blackout-dates';
   static const String partnerEarnings = '/partner/earnings';
   static const String partnerEarningsSummary = '/partner/earnings/summary';
+  static const String partnerWallet = '/partner/wallet';
+  static const String partnerTransactions = '/partner/transactions';
   static const String partnerNotifications = '/partner/notifications';
+  static const String partnerSafetySos = '/partner/safety/sos';
   static const String partnerOnboarding = '/partner/onboarding';
   static String partnerOnboardingComplete(int step) =>
       '/partner/onboarding/steps/$step/complete';

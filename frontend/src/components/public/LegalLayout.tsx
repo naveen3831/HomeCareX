@@ -177,6 +177,7 @@ const LegalParagraph: React.FC<{ paragraph: string }> = ({ paragraph }) => {
 
 interface LegalLayoutProps extends LegalDocumentContent {
   className?: string;
+  footerContent?: React.ReactNode;
 }
 
 export const LegalLayout: React.FC<LegalLayoutProps> = ({
@@ -186,6 +187,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
   pendingApprovalNotice,
   sections = [],
   className = "",
+  footerContent,
 }) => {
   const location = useLocation();
   const [activeId, setActiveId] = useState<string>("");
@@ -494,6 +496,7 @@ export const LegalLayout: React.FC<LegalLayoutProps> = ({
                     </div>
                   </section>
                 ))}
+                {footerContent}
               </main>
             )}
           </div>

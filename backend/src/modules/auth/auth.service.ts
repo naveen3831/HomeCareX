@@ -100,11 +100,14 @@ type UserDoc = NonNullable<Awaited<ReturnType<typeof authRepository.findById>>>;
 
 export function toAuthUser(user: UserDoc): AuthUserDto {
   const role = user.role as UserRole;
+  const avatar = typeof user.avatar === 'string' ? user.avatar : undefined;
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     phone: user.phone ?? undefined,
+    // Only include hosted URLs in auth responses to keep login/refresh payloads small.
+    ...(avatar && /^https?:\/\//i.test(avatar) ? { avatarUrl: avatar } : {}),
     role,
     permissions: ROLE_PERMISSIONS[role] ?? [],
     home: ROLE_HOME[role] ?? '/',

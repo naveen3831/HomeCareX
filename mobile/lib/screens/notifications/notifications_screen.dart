@@ -59,33 +59,38 @@ class NotificationsScreen extends StatelessWidget {
               child: RefreshIndicator(
                 color: AppColors.brand,
                 onRefresh: provider.fetchNotifications,
-                child: totalItems == 0
-                    ? _buildEmptyState(provider.selectedGroup)
-                    : ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.only(bottom: 24),
-                        children: [
-                          for (final entry in grouped.entries) ...[
-                            _buildSectionHeader(entry.key),
-                            ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: entry.value.length,
-                              separatorBuilder: (_, __) => const Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: Color(0xFFF3F4F6),
-                                indent: 16,
-                                endIndent: 16,
-                              ),
-                              itemBuilder: (ctx, index) {
-                                final item = entry.value[index];
-                                return _buildNotificationTile(context, provider, item);
-                              },
-                            ),
+                child: RepaintBoundary(
+                  child: totalItems == 0
+                      ? _buildEmptyState(provider.selectedGroup)
+                      : ListView(
+                          physics: const ClampingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          children: [
+                            for (final entry in grouped.entries) ...[
+                              _buildSectionHeader(entry.key),
+                              for (var i = 0; i < entry.value.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: Color(0xFFF3F4F6),
+                                    indent: 16,
+                                    endIndent: 16,
+                                  ),
+                                RepaintBoundary(
+                                  child: _buildNotificationTile(
+                                    context,
+                                    provider,
+                                    entry.value[i],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
+                ),
               ),
             ),
           ],

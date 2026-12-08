@@ -9,7 +9,7 @@ import { emitJobCompleted } from "../events/eventBus";
 import { PaymentModel } from "../../models/Payment";
 import { codOrderId } from "../payments/payments.constants";
 import { settleEarningForBooking } from "../earnings/earnings.settle";
-import { getIOIfReady, rooms } from "../../sockets";
+import { getIOIfReady, rooms, safeEmitToUser } from "../../sockets";
 import { ensurePartnerProfile } from "../partners/partners.service";
 import {
   partnerJobsRepository as repo,
@@ -460,6 +460,7 @@ export const partnerJobsService = {
     if (accepted) {
       alertCustomerPartnerAssigned({ customerId: accepted.customerId, bookingId });
     }
+    safeEmitToUser(userId, "partner:jobs_updated", { bookingId });
 
     return {
       success: true,
@@ -479,12 +480,16 @@ export const partnerJobsService = {
 
       if (mine.partnerId && mine.partnerId.toString() === partner._id.toString() && mine.status === "assigned") {
         const released = await repo.releaseAssignment(bookingId, partner._id, userId, reason);
-        if (released) return { success: true, message: "Job declined" };
+        if (released) {
+          safeEmitToUser(userId, "partner:jobs_updated", { bookingId });
+          return { success: true, message: "Job declined" };
+        }
       }
 
       throw Errors.notFound(ERROR_CODES.BOOKING_NOT_FOUND, "Job not found");
     }
 
+    safeEmitToUser(userId, "partner:jobs_updated", { bookingId });
     return {
       success: true,
       message: "Job rejected",
@@ -673,6 +678,7 @@ export const partnerJobsService = {
     }
 
     trackingService.emitStatus(bookingId, target, entry.at);
+    safeEmitToUser(userId, "partner:jobs_updated", { bookingId, status: target });
 
     if (target === "en_route") {
       alertCustomerPartnerEnRoute({ customerId: booking.customerId, bookingId });
@@ -778,6 +784,7 @@ export const partnerJobsService = {
 
     trackingService.emitStatus(bookingId, "in_progress", entry.at);
     alertCustomerJobStarted({ customerId: booking.customerId, bookingId });
+    safeEmitToUser(userId, "partner:jobs_updated", { bookingId, status: "in_progress" });
 
     const fresh = await repo.findBooking(bookingId);
 
@@ -850,6 +857,8 @@ export const partnerJobsService = {
 
     trackingService.emitStatus(bookingId, "completed", entry.at);
     alertCustomerJobCompleted({ customerId: booking.customerId, bookingId });
+    safeEmitToUser(userId, "partner:jobs_updated", { bookingId, status: "completed" });
+    safeEmitToUser(userId, "wallet:updated", { bookingId });
 
     const fresh = await repo.findBooking(bookingId);
 

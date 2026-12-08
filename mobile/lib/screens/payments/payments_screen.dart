@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/wallet_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import '../catalog/services_screen.dart';
 
 class PaymentsScreen extends StatefulWidget {
@@ -20,9 +23,33 @@ class PaymentsScreen extends StatefulWidget {
 }
 
 class _PaymentsScreenState extends State<PaymentsScreen> {
-  late String _selectedStatus; // '' = All, 'PAID', 'PENDING', 'FAILED', 'REFUNDED'
-  bool _isLoading = false;
-  List<Map<String, dynamic>> _payments = [];
+  late String _localSelectedStatus; // '' = All, 'PAID', 'PENDING', 'FAILED', 'REFUNDED'
+  bool _localIsLoading = false;
+  List<Map<String, dynamic>> _localPayments = [];
+  VoidCallback? _cancelRouteDeferred;
+
+  bool get _hasOverride =>
+      widget.initialPayments != null || widget.initialFilter.isNotEmpty;
+
+  WalletProvider? get _walletProv =>
+      _hasOverride ? null : context.maybeRead<WalletProvider>();
+
+  String get _selectedStatus {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null ? prov.selectedPaymentStatus : _localSelectedStatus;
+  }
+
+  List<Map<String, dynamic>> get _payments {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null ? prov.payments : _localPayments;
+  }
+
+  bool get _isLoading {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null
+        ? (prov.isLoadingPayments && prov.payments.isEmpty)
+        : _localIsLoading;
+  }
 
   static const List<Map<String, String>> _filters = [
     {'value': '', 'label': 'All'},
@@ -35,21 +62,37 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedStatus = widget.initialFilter.toUpperCase();
+    _localSelectedStatus = widget.initialFilter.toUpperCase();
     if (widget.initialPayments != null) {
-      _payments = List.from(widget.initialPayments!);
+      _localPayments = List.from(widget.initialPayments!);
     }
     if (widget.autoFetch) {
-      _fetchPayments();
+      _cancelRouteDeferred = runAfterRouteTransition(
+        context,
+        _fetchPayments,
+        isMounted: () => mounted,
+      );
     }
   }
 
+  @override
+  void dispose() {
+    _cancelRouteDeferred?.call();
+    super.dispose();
+  }
+
   Future<void> _fetchPayments() async {
-    setState(() => _isLoading = true);
+    final prov = _walletProv;
+    if (prov != null) {
+      await prov.fetchPayments(silent: prov.payments.isNotEmpty);
+      return;
+    }
+
+    setState(() => _localIsLoading = true);
     try {
       String endpoint = ApiConstants.payments;
-      if (_selectedStatus.isNotEmpty) {
-        endpoint += '?status=$_selectedStatus';
+      if (_localSelectedStatus.isNotEmpty) {
+        endpoint += '?status=$_localSelectedStatus';
       }
 
       final res = await ApiService.get(endpoint);
@@ -65,7 +108,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         }
 
         if (rawList != null) {
-          _payments = rawList
+          _localPayments = rawList
               .map((e) => Map<String, dynamic>.from(e is Map ? e : {}))
               .toList();
         }
@@ -73,13 +116,22 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
     } catch (_) {
       // Offline fallback handling
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _localIsLoading = false);
     }
   }
 
   void _onFilterSelected(String statusVal) {
+    final prov = _walletProv;
+    if (prov != null) {
+      prov.setPaymentStatusFilter(statusVal);
+      if (widget.autoFetch) {
+        prov.fetchPayments(status: statusVal, silent: prov.payments.isNotEmpty);
+      }
+      return;
+    }
+
     setState(() {
-      _selectedStatus = statusVal;
+      _localSelectedStatus = statusVal;
     });
     if (widget.autoFetch) {
       _fetchPayments();
@@ -417,9 +469,12 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         child: RefreshIndicator(
           color: const Color(0xFF4338CA),
           onRefresh: _fetchPayments,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -502,6 +557,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
 
                 const SizedBox(height: 40),
               ],
+            ),
             ),
           ),
         ),
