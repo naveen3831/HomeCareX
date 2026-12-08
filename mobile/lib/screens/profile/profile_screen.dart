@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/user_model.dart';
+import '../../core/services/profile_photo_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../widgets/user_avatar.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/booking_provider.dart';
+import '../../providers/wallet_provider.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
 import '../bookings/active_bookings_screen.dart';
@@ -23,10 +29,12 @@ import 'saved_addresses_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
+  final AvatarSourcePicker? onPickPhoto;
 
   const ProfileScreen({
     super.key,
     this.onBackToHome,
+    this.onPickPhoto,
   });
 
   @override
@@ -38,6 +46,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const String _defaultName = 'TATUKULA EDUKONDALU';
   static const String _defaultEmail = 'tatukulaedukondalu@gmail.com';
   static const String _defaultPhone = '8346167714';
+  bool _isUpdatingPhoto = false;
 
   String _getInitials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
@@ -51,9 +60,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final isAuthenticated = auth.isAuthenticated;
-    final user = auth.user;
+    final user = context.select<AuthProvider, UserModel?>((a) => a.user);
+    final isAuthenticated = user != null;
+    final activeBookingCount = context.maybeRead<BookingProvider>() != null
+        ? context.select<BookingProvider, int>((b) => b.activeBookings.length)
+        : 0;
+    final walletBalance = context.maybeRead<WalletProvider>() != null
+        ? context.select<WalletProvider, double>((w) => w.balance)
+        : 0.0;
+    final walletBadge =
+        '₹${walletBalance.toStringAsFixed(walletBalance.truncateToDouble() == walletBalance ? 0 : 2)}';
 
     final displayName = (user != null && user.name.trim().isNotEmpty) ? user.name.trim() : _defaultName;
     final displayEmail = (user != null && user.email.trim().isNotEmpty) ? user.email.trim() : _defaultEmail;
@@ -73,9 +89,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: _buildTopAppBar(context),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                physics: const BouncingScrollPhysics(),
+              child: RepaintBoundary(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  physics: const ClampingScrollPhysics(),
                 children: [
                   // 2. PROFILE HERO CARD (Soft Lavender with Brand Avatar, Details & Edit Profile)
                   if (isAuthenticated)
@@ -114,8 +131,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   tintFg: const Color(0xFFEA580C),
                   title: 'Active Booking',
                   subtitle: 'Track your partner live',
-                  badgeText: '1 live',
-                  badgeIsLive: true,
+                  badgeText: activeBookingCount > 0 ? '$activeBookingCount live' : '0 live',
+                  badgeIsLive: activeBookingCount > 0,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -223,7 +240,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   tintFg: const Color(0xFFD97706),
                   title: 'Wallet',
                   subtitle: 'Balance & cashback',
-                  badgeText: '₹250',
+                  badgeText: walletBadge,
                   onTap: () {
                     Navigator.push(
                       context,
@@ -392,7 +409,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildCardGroup(
                 children: [
                   InkWell(
-                    onTap: () => _handleLogout(context, auth),
+                    onTap: () => _handleLogout(context, context.read<AuthProvider>()),
                     borderRadius: BorderRadius.circular(22),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -441,7 +458,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _buildCardGroup(
                 children: [
                   InkWell(
-                    onTap: () => _showDeleteAccountDialog(context, auth),
+                    onTap: () => _showDeleteAccountDialog(context, context.read<AuthProvider>()),
                     borderRadius: BorderRadius.circular(22),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -561,6 +578,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 88),
           ],
         ),
+                ),
             ),
           ],
         ),
@@ -572,8 +590,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // TOP APP BAR (Profile)
   // --------------------------------------------------------------------------
   Widget _buildTopAppBar(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final isGuest = !auth.isAuthenticated;
+    final isGuest = !context.select<AuthProvider, bool>((a) => a.isAuthenticated);
     final showBackButton = !isGuest;
 
     if (!showBackButton) {
@@ -757,49 +774,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
               alignment: Alignment.center,
               children: [
                 // Avatar circle
-                Container(
-                  width: 66,
-                  height: 66,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF4338CA),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF4338CA).withValues(alpha: 0.18),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: (user?.avatarUrl != null && user!.avatarUrl!.isNotEmpty)
-                        ? ClipOval(
-                            child: Image.network(
-                              user.avatarUrl!,
-                              width: 60,
-                              height: 60,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Text(
-                                initials,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          )
-                        : Text(
-                            initials,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                  ),
+                UserAvatarCircle(
+                  size: 66,
+                  initials: initials,
+                  avatarUrl: user?.avatarUrl,
+                  backgroundColor: const Color(0xFF4338CA),
+                  fontSize: 22,
+                  isLoading: _isUpdatingPhoto,
+                  border: Border.all(color: Colors.white, width: 3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF4338CA).withValues(alpha: 0.18),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
 
                 // Camera badge at bottom-right corner
@@ -807,7 +796,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   bottom: 0,
                   right: 0,
                   child: GestureDetector(
-                    onTap: () => _showPhotoOptions(context),
+                    onTap: _isUpdatingPhoto
+                        ? null
+                        : () => _showPhotoOptions(context, user),
                     child: Container(
                       width: 26,
                       height: 26,
@@ -959,23 +950,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // CARD GROUP (iOS-style white card container)
   // --------------------------------------------------------------------------
   Widget _buildCardGroup({required List<Widget> children}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+    return RepaintBoundary(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFF1F5F9), width: 1.2),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1E1B2E).withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Column(
+            children: children,
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: Column(
-          children: children,
         ),
       ),
     );
@@ -1110,58 +1103,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // MODALS & ACTIONS
   // --------------------------------------------------------------------------
 
-  void _showPhotoOptions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Change Profile Photo',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E1B2E)),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.camera_alt_outlined, color: Color(0xFF4338CA)),
-                title: const Text('Take a photo'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Camera opened.')),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined, color: Color(0xFF4338CA)),
-                title: const Text('Choose from gallery'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Gallery opened.')),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                title: const Text('Remove current photo', style: TextStyle(color: Color(0xFFDC2626))),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Profile photo reset to initials.')),
-                  );
-                },
-              ),
-            ],
+  Future<void> _showPhotoOptions(BuildContext context, UserModel? user) async {
+    final hasPhoto = user?.avatarUrl != null && user!.avatarUrl!.isNotEmpty;
+    final action = await ProfilePhotoService.showPhotoSourceSheet(
+      context,
+      hasPhoto: hasPhoto,
+      cameraTitle: 'Take a photo',
+      galleryTitle: 'Choose from gallery',
+      removeTitle: 'Remove current photo',
+    );
+    if (!context.mounted || action == null) return;
+
+    final auth = context.read<AuthProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (action == ProfilePhotoAction.remove) {
+      setState(() => _isUpdatingPhoto = true);
+      final ok = await auth.removeAvatar();
+      if (!mounted) return;
+      setState(() => _isUpdatingPhoto = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Profile photo removed.'
+                : (auth.errorMessage ?? 'Could not remove profile photo.'),
           ),
+          backgroundColor:
+              ok ? const Color(0xFF059669) : const Color(0xFFDC2626),
         ),
+      );
+      return;
+    }
+
+    final source = action == ProfilePhotoAction.camera
+        ? ImageSource.camera
+        : ImageSource.gallery;
+
+    PickedAvatarFile? picked;
+    try {
+      picked = await (widget.onPickPhoto != null
+          ? widget.onPickPhoto!(source)
+          : ProfilePhotoService.pickAvatar(source));
+    } on AvatarPickException catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted || picked == null) return;
+
+    setState(() => _isUpdatingPhoto = true);
+    final ok = await auth.uploadAvatar(
+      picked.bytes,
+      mimeType: picked.mimeType,
+    );
+    if (!mounted) return;
+    setState(() => _isUpdatingPhoto = false);
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Profile photo updated.'
+              : (auth.errorMessage ?? 'Could not upload profile photo.'),
+        ),
+        backgroundColor: ok ? const Color(0xFF059669) : const Color(0xFFDC2626),
       ),
     );
   }

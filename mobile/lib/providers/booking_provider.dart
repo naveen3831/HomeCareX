@@ -3,12 +3,14 @@ import '../core/models/booking_model.dart';
 import '../core/services/api_service.dart';
 import '../core/constants/api_constants.dart';
 import '../core/services/storage_service.dart';
+import '../core/utils/provider_lookup.dart';
 
 class BookingProvider extends ChangeNotifier {
   List<BookingModel> _bookings = [];
   bool _isLoading = false;
   bool _isFetching = false;
   bool syncRemote = true;
+  final Map<String, Map<String, dynamic>> _liveTrackingByBooking = {};
 
   BookingProvider() {
     _loadCachedBookings();
@@ -16,6 +18,11 @@ class BookingProvider extends ChangeNotifier {
 
   List<BookingModel> get bookings => _bookings;
   bool get isLoading => _isLoading;
+
+  Map<String, dynamic>? liveTrackingFor(String bookingId) {
+    final data = _liveTrackingByBooking[bookingId];
+    return data == null ? null : Map.unmodifiable(data);
+  }
 
   List<BookingModel> get activeBookings => _bookings.where((b) {
         final s = b.status.toLowerCase().trim();
@@ -56,6 +63,7 @@ class BookingProvider extends ChangeNotifier {
     }
     if (_isFetching) return;
     _isFetching = true;
+    var changed = false;
     if (!silent) {
       _isLoading = true;
       notifyListeners();
@@ -83,22 +91,32 @@ class BookingProvider extends ChangeNotifier {
             .where((b) => b.id.startsWith('BK-') && !serverIds.contains(b.id))
             .toList();
 
-        _bookings = [...localOnly, ...serverBookings];
-        await _persistBookings();
+        final nextList = [...localOnly, ...serverBookings];
+        final prevJson = _bookings.map((b) => b.toJson()).toList();
+        final nextJson = nextList.map((b) => b.toJson()).toList();
+        if (!jsonDataEquals(prevJson, nextJson)) {
+          _bookings = nextList;
+          changed = true;
+          await _persistBookings();
+        }
       } else if (_bookings.isEmpty) {
         await _loadCachedBookings();
+        changed = _bookings.isNotEmpty;
       }
     } catch (e) {
       debugPrint('[BookingProvider] Error: $e');
       if (_bookings.isEmpty) {
         await _loadCachedBookings();
+        changed = _bookings.isNotEmpty;
       }
     } finally {
       _isFetching = false;
       if (!silent) {
         _isLoading = false;
       }
-      notifyListeners();
+      if (!silent || changed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -291,6 +309,81 @@ class BookingProvider extends ChangeNotifier {
         debugPrint('[BookingProvider] markBookingPaid backend sync error: $e');
       }
     }
+  }
+
+  void applyRealtimeBookingUpdate(Map<String, dynamic> payload) {
+    final id = (payload['bookingId'] ?? payload['id'] ?? '').toString();
+    if (id.isNotEmpty) {
+      final idx = _bookings.indexWhere((b) => b.id == id);
+      if (idx != -1) {
+        final nextStatus = payload['status']?.toString();
+        final nextPartner = payload['partnerName']?.toString();
+        final nextPhone = payload['partnerPhone']?.toString();
+        final nextAmount = payload['amount'] is num
+            ? (payload['amount'] as num).toDouble()
+            : null;
+        if (nextStatus != null ||
+            nextPartner != null ||
+            nextPhone != null ||
+            nextAmount != null) {
+          _bookings[idx] = _bookings[idx].copyWith(
+            status: nextStatus,
+            partnerName: nextPartner,
+            partnerPhone: nextPhone,
+            amount: nextAmount,
+          );
+          _persistBookings();
+          notifyListeners();
+        }
+      }
+    }
+    if (syncRemote) {
+      fetchBookings(silent: true);
+    }
+  }
+
+  void applyRealtimeTrackingEvent(
+    String eventName,
+    Map<String, dynamic> payload,
+  ) {
+    final bookingId = (payload['bookingId'] ?? '').toString();
+    if (bookingId.isEmpty) return;
+
+    final current = Map<String, dynamic>.from(
+      _liveTrackingByBooking[bookingId] ?? const {},
+    );
+    current['lastEvent'] = eventName;
+    current.addAll(payload);
+    _liveTrackingByBooking[bookingId] = current;
+
+    final nextStatus = payload['status']?.toString();
+    if (nextStatus != null && nextStatus.isNotEmpty) {
+      final idx = _bookings.indexWhere((b) => b.id == bookingId);
+      if (idx != -1 && _bookings[idx].status != nextStatus) {
+        _bookings[idx] = _bookings[idx].copyWith(status: nextStatus);
+        _persistBookings();
+      }
+    }
+    notifyListeners();
+  }
+
+  void upsertBookingLocally(BookingModel booking) {
+    final idx = _bookings.indexWhere((b) => b.id == booking.id);
+    if (idx != -1) {
+      _bookings = List<BookingModel>.from(_bookings)..[idx] = booking;
+    } else {
+      _bookings = [booking, ..._bookings];
+    }
+    _persistBookings();
+    notifyListeners();
+  }
+
+  void reset() {
+    _bookings = [];
+    _isLoading = false;
+    _liveTrackingByBooking.clear();
+    StorageService.saveBookings(const []);
+    notifyListeners();
   }
 }
 

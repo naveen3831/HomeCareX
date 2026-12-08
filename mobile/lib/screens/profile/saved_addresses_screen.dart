@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/models/address_model.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/address_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 
 class SavedAddressesScreen extends StatefulWidget {
   final bool autoFetch;
@@ -18,24 +21,58 @@ class SavedAddressesScreen extends StatefulWidget {
 }
 
 class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
-  late List<CustomerAddress> _addresses;
-  bool _isLoading = false;
+  late List<CustomerAddress> _localAddresses;
+  bool _localIsLoading = false;
   String? _statusBanner;
   bool _isErrorBanner = false;
+  VoidCallback? _cancelRouteDeferred;
+
+  bool get _hasOverride => widget.initialAddresses != null;
+
+  AddressProvider? get _addressProv =>
+      _hasOverride ? null : context.maybeRead<AddressProvider>();
+
+  List<CustomerAddress> get _addresses {
+    final prov = _hasOverride ? null : context.maybeWatch<AddressProvider>();
+    return prov != null ? prov.addresses : _localAddresses;
+  }
+
+  bool get _isLoading {
+    final prov = _hasOverride ? null : context.maybeWatch<AddressProvider>();
+    return prov != null
+        ? (prov.isLoading && prov.addresses.isEmpty)
+        : _localIsLoading;
+  }
 
   @override
   void initState() {
     super.initState();
-    _addresses = widget.initialAddresses != null
+    _localAddresses = widget.initialAddresses != null
         ? List<CustomerAddress>.from(widget.initialAddresses!)
         : [];
     if (widget.autoFetch && widget.initialAddresses == null) {
-      _fetchAddresses();
+      _cancelRouteDeferred = runAfterRouteTransition(
+        context,
+        _fetchAddresses,
+        isMounted: () => mounted,
+      );
     }
   }
 
+  @override
+  void dispose() {
+    _cancelRouteDeferred?.call();
+    super.dispose();
+  }
+
   Future<void> _fetchAddresses() async {
-    setState(() => _isLoading = true);
+    final prov = _addressProv;
+    if (prov != null) {
+      await prov.fetchAddresses(silent: prov.addresses.isNotEmpty);
+      return;
+    }
+
+    setState(() => _localIsLoading = true);
     try {
       final res = await ApiService.get(ApiConstants.addresses);
       if (res != null && res is Map && res['addresses'] is List) {
@@ -44,14 +81,14 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
             .toList();
         if (mounted) {
           setState(() {
-            _addresses = list;
+            _localAddresses = list;
           });
         }
       }
     } catch (_) {
       // Fallback or keep empty
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _localIsLoading = false);
     }
   }
 
@@ -86,10 +123,15 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
     if (confirmed != true) return;
 
     try {
-      await ApiService.delete('${ApiConstants.addresses}/${address.id}');
+      final prov = _addressProv;
+      if (prov != null) {
+        await prov.deleteAddress(address.id);
+      } else {
+        await ApiService.delete('${ApiConstants.addresses}/${address.id}');
+        _localAddresses.removeWhere((a) => a.id == address.id);
+      }
       if (mounted) {
         setState(() {
-          _addresses.removeWhere((a) => a.id == address.id);
           _statusBanner = '${address.label} address removed.';
           _isErrorBanner = false;
         });
@@ -106,26 +148,17 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
 
   Future<void> _setDefaultAddress(CustomerAddress address) async {
     try {
-      await ApiService.patch('${ApiConstants.addresses}/${address.id}', {'isDefault': true});
+      final prov = _addressProv;
+      if (prov != null) {
+        await prov.selectAddress(address.id);
+      } else {
+        await ApiService.patch('${ApiConstants.addresses}/${address.id}', {'isDefault': true});
+        _localAddresses = _localAddresses.map((a) {
+          return a.copyWith(isDefault: a.id == address.id);
+        }).toList();
+      }
       if (mounted) {
         setState(() {
-          _addresses = _addresses.map((a) {
-            return CustomerAddress(
-              id: a.id,
-              label: a.label,
-              house: a.house,
-              street: a.street,
-              area: a.area,
-              line1: a.line1,
-              line2: a.line2,
-              landmark: a.landmark,
-              city: a.city,
-              state: a.state,
-              pincode: a.pincode,
-              isDefault: a.id == address.id,
-              serviceable: a.serviceable,
-            );
-          }).toList();
           _statusBanner = '${address.label} set as default address.';
           _isErrorBanner = false;
         });
@@ -364,18 +397,34 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
                             isDefault: isDefault,
                           );
 
-                          setState(() {
-                            if (isEditing) {
-                              _addresses = _addresses.map((a) => a.id == newAddress.id ? newAddress : (isDefault ? CustomerAddress(id: a.id, label: a.label, house: a.house, street: a.street, area: a.area, line1: a.line1, line2: a.line2, landmark: a.landmark, city: a.city, state: a.state, pincode: a.pincode, isDefault: false, serviceable: a.serviceable) : a)).toList();
-                            } else {
-                              if (isDefault) {
-                                _addresses = _addresses.map((a) => CustomerAddress(id: a.id, label: a.label, house: a.house, street: a.street, area: a.area, line1: a.line1, line2: a.line2, landmark: a.landmark, city: a.city, state: a.state, pincode: a.pincode, isDefault: false, serviceable: a.serviceable)).toList();
+                          final prov = _addressProv;
+                          if (prov != null) {
+                            await prov.upsertAddress(newAddress, isEdit: isEditing);
+                          } else {
+                            setState(() {
+                              if (isEditing) {
+                                _localAddresses = _localAddresses
+                                    .map((a) => a.id == newAddress.id
+                                        ? newAddress
+                                        : (isDefault ? a.copyWith(isDefault: false) : a))
+                                    .toList();
+                              } else {
+                                if (isDefault) {
+                                  _localAddresses = _localAddresses
+                                      .map((a) => a.copyWith(isDefault: false))
+                                      .toList();
+                                }
+                                _localAddresses.add(newAddress);
                               }
-                              _addresses.add(newAddress);
-                            }
-                            _statusBanner = isEditing ? 'Address updated.' : 'New address saved.';
-                            _isErrorBanner = false;
-                          });
+                            });
+                          }
+
+                          if (mounted) {
+                            setState(() {
+                              _statusBanner = isEditing ? 'Address updated.' : 'New address saved.';
+                              _isErrorBanner = false;
+                            });
+                          }
 
                           if (modalCtx.mounted) Navigator.pop(modalCtx);
                         },

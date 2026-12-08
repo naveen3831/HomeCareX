@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/storage_service.dart';
+import '../../providers/address_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
 import '../../providers/catalog_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -23,14 +25,37 @@ class _NoInternetConnectionScreenState
     extends State<NoInternetConnectionScreen> {
   bool _checking = false;
 
+  Future<void> _refreshAppProviders() async {
+    try {
+      await context.read<CatalogProvider>().fetchCatalog();
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await context.read<AuthProvider>().checkAuth();
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await context.read<BookingProvider>().fetchBookings(silent: true);
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await context.read<NotificationProvider>().fetchNotifications(silent: true);
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await context.read<AddressProvider>().fetchAddresses();
+    } catch (_) {}
+  }
+
   Future<void> _retryConnection() async {
     setState(() => _checking = true);
     ApiService.resetActiveBaseUrl();
     final probe = await ApiService.testConnection();
-    final res = probe.ok ? true : await ApiService.get(ApiConstants.services);
     if (!mounted) return;
-    setState(() => _checking = false);
-    if (res != null) {
+    if (probe.ok) {
+      await _refreshAppProviders();
+      if (!mounted) return;
+      setState(() => _checking = false);
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       } else {
@@ -39,6 +64,7 @@ class _NoInternetConnectionScreenState
         );
       }
     } else {
+      setState(() => _checking = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -220,8 +246,12 @@ class _OfflineDashboardScreenState extends State<OfflineDashboardScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _loadStats,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: RepaintBoundary(
+          child: ListView(
+            physics: const ClampingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.all(16),
           children: [
             Container(
               padding: const EdgeInsets.all(16),
@@ -347,6 +377,7 @@ class _OfflineDashboardScreenState extends State<OfflineDashboardScreen> {
               screen: const LocalDataStorageScreen(),
             ),
           ],
+          ),
         ),
       ),
     );

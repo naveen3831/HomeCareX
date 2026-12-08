@@ -4,7 +4,10 @@ import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/referral_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 
 class ReferralsScreen extends StatefulWidget {
   const ReferralsScreen({super.key});
@@ -14,33 +17,76 @@ class ReferralsScreen extends StatefulWidget {
 }
 
 class _ReferralsScreenState extends State<ReferralsScreen> {
-  int _friendsInvited = 0;
-  int _firstBookingsCompleted = 0;
-  double _walletRewardsCredited = 0.0;
-  List<dynamic> _entries = [];
+  int _localFriendsInvited = 0;
+  int _localFirstBookingsCompleted = 0;
+  double _localWalletRewardsCredited = 0.0;
+  List<dynamic> _localEntries = [];
+  VoidCallback? _cancelRouteDeferred;
+
+  ReferralProvider? get _referralProv => context.maybeRead<ReferralProvider>();
+
+  int get _friendsInvited {
+    final prov = context.maybeWatch<ReferralProvider>();
+    return prov != null ? prov.friendsInvited : _localFriendsInvited;
+  }
+
+  int get _firstBookingsCompleted {
+    final prov = context.maybeWatch<ReferralProvider>();
+    return prov != null
+        ? prov.firstBookingsCompleted
+        : _localFirstBookingsCompleted;
+  }
+
+  double get _walletRewardsCredited {
+    final prov = context.maybeWatch<ReferralProvider>();
+    return prov != null
+        ? prov.walletRewardsCredited
+        : _localWalletRewardsCredited;
+  }
+
+  List<dynamic> get _entries {
+    final prov = context.maybeWatch<ReferralProvider>();
+    return prov != null ? prov.entries : _localEntries;
+  }
 
   @override
   void initState() {
     super.initState();
-    _fetchReferrals();
+    _cancelRouteDeferred = runAfterRouteTransition(
+      context,
+      _fetchReferrals,
+      isMounted: () => mounted,
+    );
+  }
+
+  @override
+  void dispose() {
+    _cancelRouteDeferred?.call();
+    super.dispose();
   }
 
   Future<void> _fetchReferrals() async {
+    final prov = _referralProv;
+    if (prov != null) {
+      await prov.fetchReferrals(silent: prov.entries.isNotEmpty);
+      return;
+    }
+
     try {
       final res = await ApiService.get(ApiConstants.referrals);
       if (res is Map<String, dynamic> && mounted) {
         final stats = res['stats'];
         if (stats is Map<String, dynamic>) {
           setState(() {
-            _friendsInvited = stats['invited'] ?? 0;
-            _firstBookingsCompleted = stats['completed'] ?? 0;
+            _localFriendsInvited = stats['invited'] ?? 0;
+            _localFirstBookingsCompleted = stats['completed'] ?? 0;
             final paise = stats['rewardsPaise'] ?? 0;
-            _walletRewardsCredited = (paise is num ? paise / 100 : 0.0);
+            _localWalletRewardsCredited = (paise is num ? paise / 100 : 0.0);
           });
         }
         if (res['entries'] is List) {
           setState(() {
-            _entries = res['entries'];
+            _localEntries = res['entries'];
           });
         }
       }
@@ -236,9 +282,12 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
         child: RefreshIndicator(
           onRefresh: _fetchReferrals,
           color: AppColors.brand,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -709,6 +758,7 @@ class _ReferralsScreenState extends State<ReferralsScreen> {
 
                 const SizedBox(height: 32),
               ],
+            ),
             ),
           ),
         ),

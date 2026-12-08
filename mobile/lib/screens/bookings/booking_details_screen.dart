@@ -3,8 +3,10 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/booking_provider.dart';
+import '../../providers/wallet_provider.dart';
 import '../reviews/reviews_screen.dart';
 import 'booking_tracking_screen.dart';
 import 'invoice_receipt_screen.dart';
@@ -239,6 +241,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                               ServiceImageResolver.resolve('', booking.serviceTitle),
                               width: 72,
                               height: 72,
+                              cacheWidth: 220,
+                              gaplessPlayback: true,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => Container(
                                 width: 72,
@@ -1563,9 +1567,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                 }
 
                                 if (rootContext.mounted) {
-                                  await rootContext
-                                      .read<BookingProvider>()
-                                      .fetchBookings(silent: true);
+                                  final bookingProv =
+                                      rootContext.read<BookingProvider>();
+                                  final walletProv =
+                                      rootContext.maybeRead<WalletProvider>();
+                                  await bookingProv.fetchBookings(silent: true);
+                                  if (finalRefund > 0) {
+                                    await walletProv?.fetchWallet(silent: true);
+                                  }
                                 }
 
                                 if (!sheetCtx.mounted) return;

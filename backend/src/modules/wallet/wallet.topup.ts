@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { WalletModel, WalletLedgerModel } from '../../models/Wallet';
 import { WalletTopupOrderModel } from '../../models/WalletTopupOrder';
 import { getAuthUser } from '../../middleware/auth.middleware';
+import { safeEmitToUser } from '../../sockets';
 
 let razorpayInstance: Razorpay | null = null;
 function getRazorpay(): Razorpay {
@@ -216,6 +217,8 @@ export async function verifyTopupPayment(req: Request, res: Response): Promise<R
       topupOrder.status = 'PAID';
       await topupOrder.save();
     }
+
+    safeEmitToUser(userId, 'wallet:updated', { balance: updatedWallet.balance });
 
     return res.status(200).json({
       success: true,

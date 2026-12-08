@@ -73,6 +73,20 @@ const clearRefreshCookies = (res: Response): void => {
   });
 };
 
+const wantsJsonRefreshToken = (req: Request): boolean => {
+  const clientType = String(req.headers['x-client-type'] ?? '').toLowerCase();
+  return clientType === 'mobile';
+};
+
+const extractRefreshToken = (req: Request): string | undefined => {
+  const cookieToken = readCookie(req, REFRESH_COOKIE);
+  if (cookieToken) return cookieToken;
+  const bodyToken = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken;
+  return typeof bodyToken === 'string' && bodyToken.trim()
+    ? bodyToken.trim()
+    : undefined;
+};
+
 /**
  * Forward asynchronous errors to Express error middleware.
  */
@@ -120,7 +134,11 @@ export const authController = {
 
     res.json({
       success: true,
-      data: { user, accessToken },
+      data: {
+        user,
+        accessToken,
+        ...(wantsJsonRefreshToken(req) ? { refreshToken } : {}),
+      },
     });
   }),
 
@@ -146,7 +164,11 @@ export const authController = {
 
     res.status(201).json({
       success: true,
-      data: { user: result.user, accessToken: result.accessToken },
+      data: {
+        user: result.user,
+        accessToken: result.accessToken,
+        ...(wantsJsonRefreshToken(req) ? { refreshToken: result.refreshToken } : {}),
+      },
     });
   }),
 
@@ -154,7 +176,7 @@ export const authController = {
    * POST /api/v1/auth/refresh
    */
   refresh: wrap(async (req, res) => {
-    const token = readCookie(req, REFRESH_COOKIE);
+    const token = extractRefreshToken(req);
 
     if (!token) {
       res.status(401).json({
@@ -172,7 +194,11 @@ export const authController = {
 
       res.json({
         success: true,
-        data: { user, accessToken },
+        data: {
+          user,
+          accessToken,
+          ...(wantsJsonRefreshToken(req) ? { refreshToken } : {}),
+        },
       });
     } catch (error) {
       clearRefreshCookies(res);
@@ -184,7 +210,7 @@ export const authController = {
    * POST /api/v1/auth/logout
    */
   logout: wrap(async (req, res) => {
-    await authService.logout(readCookie(req, REFRESH_COOKIE));
+    await authService.logout(extractRefreshToken(req));
 
     clearRefreshCookies(res);
 

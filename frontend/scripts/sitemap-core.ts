@@ -8,6 +8,7 @@ export const STATIC_ROUTES: string[] = [
   ROUTES.CONTACT,
   ROUTES.TERMS,
   ROUTES.PRIVACY,
+  ROUTES.DELETE_ACCOUNT,
 ];
 
 /** Never in the sitemap (JS-06 business rule). */

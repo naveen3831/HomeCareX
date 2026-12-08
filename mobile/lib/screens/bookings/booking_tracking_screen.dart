@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models/booking_model.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/socket_service.dart';
 import '../../providers/booking_provider.dart';
 import 'booking_details_screen.dart';
 
@@ -23,10 +24,52 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<Map<String, dynamic>> _chatMessages = [];
   Timer? _chatPollTimer;
+  StreamSubscription<RealtimeEvent>? _socketSub;
   bool _sendingChat = false;
 
   @override
+  void initState() {
+    super.initState();
+    final id = widget.booking.id;
+    if (id.isNotEmpty && !id.startsWith('BK-')) {
+      RealtimeSocketService.instance.joinTracking(id);
+      RealtimeSocketService.instance.joinBooking(id);
+      _socketSub = RealtimeSocketService.instance.events.listen((event) {
+        if (event.name == 'booking:message' &&
+            (event.payload['bookingId']?.toString() ?? id) == id &&
+            mounted) {
+          final msgId = event.payload['id']?.toString() ?? '';
+          final text = event.payload['text']?.toString() ?? '';
+          if (text.isEmpty) return;
+          if (msgId.isNotEmpty &&
+              _chatMessages.any((m) => m['id']?.toString() == msgId)) {
+            return;
+          }
+          final created = DateTime.tryParse(
+                  (event.payload['createdAt'] ?? '').toString())
+              ?.toLocal();
+          setState(() {
+            _chatMessages.add({
+              'id': msgId,
+              'text': text,
+              'isMe': event.payload['mine'] == true ||
+                  event.payload['senderRole'] == 'customer',
+              'time': DateFormat('h:mm a').format(created ?? DateTime.now()),
+            });
+          });
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    final id = widget.booking.id;
+    if (id.isNotEmpty && !id.startsWith('BK-')) {
+      RealtimeSocketService.instance.leaveTracking(id);
+      RealtimeSocketService.instance.leaveBooking(id);
+    }
+    _socketSub?.cancel();
     _chatPollTimer?.cancel();
     _chatController.dispose();
     _scrollController.dispose();
@@ -60,9 +103,11 @@ class _BookingTrackingScreenState extends State<BookingTrackingScreen> {
     _fetchChatMessages();
     _chatPollTimer?.cancel();
     _chatPollTimer = Timer.periodic(
-      const Duration(seconds: 4),
+      const Duration(seconds: 15),
       (_) {
-        if (_showChat) _fetchChatMessages();
+        if (_showChat && !RealtimeSocketService.instance.isConnected) {
+          _fetchChatMessages();
+        }
       },
     );
   }

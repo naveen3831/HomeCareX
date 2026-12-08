@@ -7,6 +7,7 @@ import '../../core/models/booking_model.dart';
 import '../../core/models/category_model.dart';
 import '../../core/models/service_model.dart';
 import '../../core/utils/bell_3d_icon.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/catalog_provider.dart';
@@ -52,14 +53,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   late final PageController _customerHeroPageController;
   late final TextEditingController _searchController;
+  final ValueNotifier<int> _customerHeroIndexNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<String> _animatedHintNotifier =
+      ValueNotifier<String>('Search AC repair|');
   Timer? _customerHeroTimer;
   Timer? _typingTimer;
   Timer? _typingPauseTimer;
-  int _customerHeroIndex = 0;
-  String _animatedHint = 'Search AC repair|';
   int _phraseIndex = 0;
   int _charIndex = 0;
   bool _isTypingForward = true;
+  bool _isScrolling = false;
 
   static const List<_CustomerHeroSlide> _customerHeroSlides = [
     _CustomerHeroSlide(
@@ -110,11 +113,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchController = TextEditingController();
 
     _customerHeroTimer = Timer.periodic(const Duration(milliseconds: 5000), (timer) {
-      if (!mounted) return;
+      if (!mounted || _isScrolling) return;
+      if (!TickerMode.valuesOf(context).enabled) return;
+      final routeAnim = ModalRoute.of(context)?.animation;
+      if (routeAnim != null && !routeAnim.isCompleted) return;
       if (_customerHeroPageController.hasClients) {
         final count = _resolvedHeroSlides(context.read<CatalogProvider>()).length;
         if (count < 2) return;
-        final next = (_customerHeroIndex + 1) % count;
+        final next = (_customerHeroIndexNotifier.value + 1) % count;
         _customerHeroPageController.animateToPage(
           next,
           duration: const Duration(milliseconds: 550),
@@ -126,13 +132,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _startTypingAnimation();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<BookingProvider>().fetchBookings();
-        try {
-          context.read<NotificationProvider>().fetchNotifications();
-          context.read<AddressProvider>().fetchAddresses();
-        } catch (_) {}
-      }
+      if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (!auth.isAuthenticated) return;
+      context.read<BookingProvider>().fetchBookings(silent: true);
+      try {
+        context.read<NotificationProvider>().fetchNotifications(silent: true);
+        context.read<AddressProvider>().fetchAddresses(silent: true);
+      } catch (_) {}
     });
   }
 
@@ -141,6 +148,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _customerHeroTimer?.cancel();
     _typingTimer?.cancel();
     _typingPauseTimer?.cancel();
+    _customerHeroIndexNotifier.dispose();
+    _animatedHintNotifier.dispose();
     _customerHeroPageController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -153,15 +162,18 @@ class _HomeScreenState extends State<HomeScreen> {
         timer.cancel();
         return;
       }
+      if (_isScrolling) return;
+      if (!TickerMode.valuesOf(context).enabled) return;
+      final routeAnim = ModalRoute.of(context)?.animation;
+      if (routeAnim != null && !routeAnim.isCompleted) return;
       if (_searchController.text.isNotEmpty) return;
 
       final currentPhrase = _typingPhrases[_phraseIndex];
       if (_isTypingForward) {
         if (_charIndex < currentPhrase.length) {
           _charIndex++;
-          setState(() {
-            _animatedHint = 'Search ${currentPhrase.substring(0, _charIndex)}|';
-          });
+          _animatedHintNotifier.value =
+              'Search ${currentPhrase.substring(0, _charIndex)}|';
         } else {
           _isTypingForward = false;
           _typingTimer?.cancel();
@@ -173,9 +185,8 @@ class _HomeScreenState extends State<HomeScreen> {
       } else {
         if (_charIndex > 0) {
           _charIndex--;
-          setState(() {
-            _animatedHint = 'Search ${currentPhrase.substring(0, _charIndex)}|';
-          });
+          _animatedHintNotifier.value =
+              'Search ${currentPhrase.substring(0, _charIndex)}|';
         } else {
           _isTypingForward = true;
           _phraseIndex = (_phraseIndex + 1) % _typingPhrases.length;
@@ -283,29 +294,25 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> tryFetchNotifications(BuildContext context) async {
+  Future<void> tryFetchNotifications(
+    BuildContext context, {
+    bool silent = false,
+  }) async {
     try {
-      await context.read<NotificationProvider>().fetchNotifications();
+      await context.read<NotificationProvider>().fetchNotifications(silent: silent);
     } catch (_) {}
   }
 
-  Future<void> tryFetchAddresses(BuildContext context) async {
+  Future<void> tryFetchAddresses(
+    BuildContext context, {
+    bool silent = false,
+  }) async {
     try {
-      await context.read<AddressProvider>().fetchAddresses();
+      await context.read<AddressProvider>().fetchAddresses(silent: silent);
     } catch (_) {}
   }
 
-  Widget _buildTopHeader(BuildContext context, {int unreadCount = 0}) {
-    final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
-    var locationLabel = _selectedCity;
-    try {
-      final selectedAddr = context.watch<AddressProvider>().selectedAddress;
-      if (isAuthenticated &&
-          selectedAddr != null &&
-          selectedAddr.city.isNotEmpty) {
-        locationLabel = selectedAddr.city;
-      }
-    } catch (_) {}
+  Widget _buildTopHeader(BuildContext context, {required bool isAuthenticated}) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.96),
@@ -331,6 +338,8 @@ class _HomeScreenState extends State<HomeScreen> {
               Image.asset(
                 'assets/images/logo.png',
                 height: 26,
+                cacheHeight: 80,
+                gaplessPlayback: true,
                 fit: BoxFit.contain,
                 semanticLabel: 'HOMECAREX',
                 errorBuilder: (_, __, ___) => Row(
@@ -387,67 +396,88 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 6),
 
               // Location option directly under the logo
-              GestureDetector(
-                onTap: () {
-                  if (isAuthenticated) {
-                    setState(() => _isCityPickerOpen = !_isCityPickerOpen);
-                  } else {
-                    _showCityPickerSheet(context);
+              Builder(
+                builder: (locContext) {
+                  var locationLabel = _selectedCity;
+                  if (isAuthenticated &&
+                      locContext.maybeRead<AddressProvider>() != null) {
+                    final city = locContext.select<AddressProvider, String?>(
+                      (a) => a.selectedAddress?.city,
+                    );
+                    if (city != null && city.isNotEmpty) {
+                      locationLabel = city;
+                    }
                   }
+                  return GestureDetector(
+                    onTap: () {
+                      if (isAuthenticated) {
+                        setState(() => _isCityPickerOpen = !_isCityPickerOpen);
+                      } else {
+                        _showCityPickerSheet(context);
+                      }
+                    },
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.04),
+                            blurRadius: 4,
+                            offset: const Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 13,
+                            color: Color(0xFFEF4444),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            locationLabel,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            _isCityPickerOpen
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 15,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
                 },
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.location_on_rounded,
-                        size: 13,
-                        color: Color(0xFFEF4444),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        locationLabel,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF334155),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        _isCityPickerOpen
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 15,
-                        color: const Color(0xFF64748B),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ),
 
           // Bell Icon (badge count: unread notifications count)
-          NotificationBellButton(
-            count: unreadCount,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+          Builder(
+            builder: (bellContext) {
+              final unreadCount = bellContext.maybeRead<NotificationProvider>() != null
+                  ? bellContext.select<NotificationProvider, int>((p) => p.unreadCount)
+                  : 0;
+              return NotificationBellButton(
+                count: unreadCount,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                  );
+                },
               );
             },
           ),
@@ -766,36 +796,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final isAuthenticated = auth.isAuthenticated;
-    final catalog = context.watch<CatalogProvider>();
-    final bookingProvider = context.watch<BookingProvider>();
-    final allBookings = bookingProvider.bookings;
-    final activeBookings = bookingProvider.activeBookings;
-
-    final liveActiveBookings = activeBookings.where((b) {
-      final s = b.status.toLowerCase().trim();
-      return s == 'assigned' ||
-          s == 'en_route' ||
-          s == 'arrived' ||
-          s == 'in_progress' ||
-          s == 'ongoing';
-    }).toList();
-
-    final upcomingBookings = activeBookings.where((b) {
-      final s = b.status.toLowerCase().trim();
-      return s != 'assigned' &&
-          s != 'en_route' &&
-          s != 'arrived' &&
-          s != 'in_progress' &&
-          s != 'ongoing';
-    }).toList();
-
-    int unreadNotifications = 0;
-    try {
-      final notifProvider = context.watch<NotificationProvider>();
-      unreadNotifications = notifProvider.unreadCount;
-    } catch (_) {}
+    final isAuthenticated = context.select<AuthProvider, bool>(
+      (a) => a.isAuthenticated,
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFC),
@@ -805,7 +808,7 @@ class _HomeScreenState extends State<HomeScreen> {
             // Sticky Top Header (Brand logo + Location option under it + Notification bell)
             _buildTopHeader(
               context,
-              unreadCount: unreadNotifications,
+              isAuthenticated: isAuthenticated,
             ),
             Expanded(
               child: Stack(
@@ -814,80 +817,163 @@ class _HomeScreenState extends State<HomeScreen> {
                   RefreshIndicator(
                     onRefresh: () async {
                       try {
-                        await Future.wait([
-                          catalog.fetchCatalog(),
-                          context.read<BookingProvider>().fetchBookings(),
-                          tryFetchNotifications(context),
-                          tryFetchAddresses(context),
-                        ]);
+                        final futures = <Future<void>>[
+                          context.read<CatalogProvider>().fetchCatalog(silent: true),
+                        ];
+                        if (isAuthenticated) {
+                          futures.add(
+                            context
+                                .read<BookingProvider>()
+                                .fetchBookings(silent: true),
+                          );
+                          futures.add(tryFetchNotifications(context, silent: true));
+                          futures.add(tryFetchAddresses(context, silent: true));
+                        }
+                        await Future.wait(futures);
                       } catch (e) {
                         debugPrint('[HomeScreen] Refresh error: $e');
                       }
                     },
                     color: AppColors.brand,
-                    child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 12),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.depth == 0) {
+                          if (notification is ScrollStartNotification) {
+                            _isScrolling = true;
+                          } else if (notification is ScrollEndNotification) {
+                            _isScrolling = false;
+                          }
+                        }
+                        return false;
+                      },
+                      child: RepaintBoundary(
+                        child: SingleChildScrollView(
+                          physics: const ClampingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          padding: const EdgeInsets.only(bottom: 28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 12),
 
-                      // 1. GREETING SECTION (Live badge + Welcome, firstName or Welcome to HomeCareX + subtitle)
-                      _buildGreetingSection(context, isAuthenticated: isAuthenticated),
+                              // 1. GREETING SECTION (Live badge + Welcome, firstName or Welcome to HomeCareX + subtitle)
+                              _buildGreetingSection(context, isAuthenticated: isAuthenticated),
 
-                      const SizedBox(height: 16),
+                              const SizedBox(height: 16),
 
-                      // 2. CATEGORY HERO BANNER CAROUSEL (photo + dots + title)
-                      _buildCustomerHeroBanner(context, catalog),
+                              // 2. CATEGORY HERO BANNER CAROUSEL (photo + dots + title)
+                              Builder(
+                                builder: (catCtx) {
+                                  final catalog = catCtx.watch<CatalogProvider>();
+                                  return _buildCustomerHeroBanner(catCtx, catalog);
+                                },
+                              ),
 
-                      const SizedBox(height: 14),
+                              const SizedBox(height: 14),
 
-                      // 3. SEARCH BAR (Search input + Mic + Orange search button)
-                      _buildSearchBar(context),
+                              // 3. SEARCH BAR (Search input + Mic + Orange search button)
+                              _buildSearchBar(context),
 
-                      const SizedBox(height: 18),
+                              const SizedBox(height: 18),
 
-                      // 4. ACTIVE BOOKINGS STEPPER CARD (matches web mobile ActiveBookingCard)
-                      if (isAuthenticated && liveActiveBookings.isNotEmpty) ...[
-                        _buildActiveBookingsSection(context, liveActiveBookings),
-                        const SizedBox(height: 18),
-                      ],
+                              // 4-6. BOOKINGS SECTIONS (scoped to BookingProvider changes only)
+                              if (isAuthenticated)
+                                Builder(
+                                  builder: (bookCtx) {
+                                    final bookingProvider =
+                                        bookCtx.watch<BookingProvider>();
+                                    final allBookings = bookingProvider.bookings;
+                                    final activeBookings =
+                                        bookingProvider.activeBookings;
 
-                      // 5. QUICK ACTIONS ROW (matches web mobile QuickActions: Book again / Track order / Refer & earn / Get support)
-                      if (isAuthenticated) ...[
-                        _buildQuickActionsSection(
-                          context,
-                          activeBookings: activeBookings,
-                          hasBookingHistory: allBookings.isNotEmpty,
+                                    final liveActiveBookings =
+                                        activeBookings.where((b) {
+                                      final s = b.status.toLowerCase().trim();
+                                      return s == 'assigned' ||
+                                          s == 'en_route' ||
+                                          s == 'arrived' ||
+                                          s == 'in_progress' ||
+                                          s == 'ongoing';
+                                    }).toList();
+
+                                    final upcomingBookings =
+                                        activeBookings.where((b) {
+                                      final s = b.status.toLowerCase().trim();
+                                      return s != 'assigned' &&
+                                          s != 'en_route' &&
+                                          s != 'arrived' &&
+                                          s != 'in_progress' &&
+                                          s != 'ongoing';
+                                    }).toList();
+
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        if (liveActiveBookings.isNotEmpty) ...[
+                                          _buildActiveBookingsSection(
+                                              bookCtx, liveActiveBookings),
+                                          const SizedBox(height: 18),
+                                        ],
+                                        _buildQuickActionsSection(
+                                          bookCtx,
+                                          activeBookings: activeBookings,
+                                          hasBookingHistory:
+                                              allBookings.isNotEmpty,
+                                        ),
+                                        const SizedBox(height: 18),
+                                        if (upcomingBookings.isNotEmpty) ...[
+                                          _buildUpcomingSection(
+                                              bookCtx, upcomingBookings.first),
+                                          const SizedBox(height: 18),
+                                        ],
+                                      ],
+                                    );
+                                  },
+                                ),
+
+                              // 7 & 8. BROWSE CATEGORIES + SERVICES FOR YOU (scoped to CatalogProvider)
+                              Builder(
+                                builder: (catCtx) {
+                                  final catalog = catCtx.watch<CatalogProvider>();
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      _buildCustomerBrowseCategoriesSection(
+                                          catCtx, catalog),
+                                      const SizedBox(height: 20),
+                                      _buildCustomerServicesForYouSection(
+                                          catCtx, catalog),
+                                    ],
+                                  );
+                                },
+                              ),
+
+                              const SizedBox(height: 22),
+
+                              // 9. OFFERS FOR YOU (Discount & Referral Carousel Cards matching web mobile OffersCarousel)
+                              Builder(
+                                builder: (offerCtx) {
+                                  final referralCode = offerCtx.select<AuthProvider, String>(
+                                    (a) => (a.user?.referralCode != null &&
+                                            a.user!.referralCode!.trim().isNotEmpty)
+                                        ? a.user!.referralCode!.trim()
+                                        : 'REFERRAL',
+                                  );
+                                  return _buildCustomerOffersSection(
+                                    offerCtx,
+                                    referralCode: referralCode,
+                                  );
+                                },
+                              ),
+
+                              const SizedBox(height: 36),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 18),
-                      ],
-
-                      // 6. UPCOMING BOOKINGS SECTION (matches web mobile UpcomingBookings)
-                      if (isAuthenticated && upcomingBookings.isNotEmpty) ...[
-                        _buildUpcomingSection(context, upcomingBookings.first),
-                        const SizedBox(height: 18),
-                      ],
-
-                      // 7. BROWSE CATEGORIES (2x2 Photographic Grid matching web mobile CategoryCard)
-                      _buildCustomerBrowseCategoriesSection(context, catalog),
-
-                      const SizedBox(height: 20),
-
-                      // 8. SERVICES FOR YOU (Horizontal Scrolling Service Cards matching web mobile ServiceCard)
-                      _buildCustomerServicesForYouSection(context, catalog),
-
-                      const SizedBox(height: 22),
-
-                      // 9. OFFERS FOR YOU (Discount & Referral Carousel Cards matching web mobile OffersCarousel)
-                      _buildCustomerOffersSection(context, auth),
-
-                      const SizedBox(height: 36),
-              ],
-            ),
-          ),
-        ),
+                      ),
+                    ),
+                  ),
                   if (_isCityPickerOpen && isAuthenticated) ...[
                     Positioned.fill(
                       child: GestureDetector(
@@ -1121,6 +1207,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     height: 56,
                     child: Image.asset(
                       imagePath,
+                      cacheWidth: 180,
+                      gaplessPlayback: true,
                       fit: BoxFit.cover,
                       alignment: focus,
                       errorBuilder: (_, __, ___) => Container(
@@ -1540,6 +1628,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       height: 54,
                       child: Image.asset(
                         imagePath,
+                        cacheWidth: 180,
+                        gaplessPlayback: true,
                         fit: BoxFit.cover,
                         alignment: focus,
                         errorBuilder: (_, __, ___) => Container(
@@ -1655,7 +1745,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildGreetingSection(BuildContext context, {required bool isAuthenticated}) {
     final greeting = _greetingForNow();
-    final firstName = _getUserFirstName(context);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1703,14 +1792,41 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 10),
 
           // Welcome, TATUKULA or Welcome to HomeCareX
-          Text(
-            isAuthenticated ? 'Welcome, $firstName' : 'Welcome to HomeCareX',
-            style: const TextStyle(
-              fontSize: 27,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF1E1B2E),
-              letterSpacing: -0.6,
-            ),
+          Builder(
+            builder: (nameCtx) {
+              if (!isAuthenticated) {
+                return const Text(
+                  'Welcome to HomeCareX',
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF1E1B2E),
+                    letterSpacing: -0.6,
+                  ),
+                );
+              }
+              String firstName = 'TATUKULA';
+              try {
+                final rawName = nameCtx.select<AuthProvider, String?>(
+                  (a) => a.user?.name,
+                );
+                final trimmed = rawName?.trim();
+                if (trimmed != null && trimmed.isNotEmpty) {
+                  firstName = trimmed.split(' ').first.toUpperCase();
+                }
+              } catch (_) {
+                firstName = _getUserFirstName(nameCtx);
+              }
+              return Text(
+                'Welcome, $firstName',
+                style: const TextStyle(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E1B2E),
+                  letterSpacing: -0.6,
+                ),
+              );
+            },
           ),
           const SizedBox(height: 4),
 
@@ -1730,143 +1846,160 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildCustomerHeroBanner(BuildContext context, CatalogProvider catalog) {
     final slides = _resolvedHeroSlides(catalog);
-    final activeIndex = _customerHeroIndex.clamp(0, slides.length - 1);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Carousel photo box
-          SizedBox(
-            height: 180,
-            child: PageView.builder(
-              controller: _customerHeroPageController,
-              itemCount: slides.length,
-              onPageChanged: (index) {
-                setState(() {
-                  _customerHeroIndex = index;
-                });
-              },
-              itemBuilder: (context, index) {
-                final slide = slides[index];
-                return GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ServicesScreen(initialCategory: slide.slug),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF1E1B2E).withValues(alpha: 0.10),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Carousel photo box
+            SizedBox(
+              height: 180,
+              child: PageView.builder(
+                controller: _customerHeroPageController,
+                itemCount: slides.length,
+                onPageChanged: (index) {
+                  _customerHeroIndexNotifier.value = index;
+                },
+                itemBuilder: (context, index) {
+                  final slide = slides[index];
+                  return GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ServicesScreen(initialCategory: slide.slug),
                         ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(26),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (slide.networkImageUrl != null)
-                            Image.network(
-                              slide.networkImageUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Image.asset(
-                                slide.imagePath,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          else
-                            Image.asset(
-                              slide.imagePath,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                color: const Color(0xFFEEECFB),
-                                child: const Center(
-                                  child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 48),
-                                ),
-                              ),
-                            ),
-                          // Subtle dark gradient overlay at bottom
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            height: 60,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.transparent,
-                                    Colors.black.withValues(alpha: 0.40),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Indicator dots at bottom right of photo matching web reference
-                          Positioned(
-                            bottom: 12,
-                            right: 14,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: List.generate(slides.length, (dotIdx) {
-                                final isActive = dotIdx == activeIndex;
-                                return AnimatedContainer(
-                                  duration: const Duration(milliseconds: 250),
-                                  margin: const EdgeInsets.only(left: 5),
-                                  width: isActive ? 22 : 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: isActive
-                                        ? Colors.white
-                                        : Colors.white.withValues(alpha: 0.55),
-                                    borderRadius: BorderRadius.circular(3),
-                                  ),
-                                );
-                              }),
-                            ),
+                      );
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF1E1B2E).withValues(alpha: 0.10),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
                           ),
                         ],
                       ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (slide.networkImageUrl != null)
+                              Image.network(
+                                slide.networkImageUrl!,
+                                cacheWidth: 720,
+                                gaplessPlayback: true,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Image.asset(
+                                  slide.imagePath,
+                                  cacheWidth: 720,
+                                  gaplessPlayback: true,
+                                  fit: BoxFit.cover,
+                                ),
+                              )
+                            else
+                              Image.asset(
+                                slide.imagePath,
+                                cacheWidth: 720,
+                                gaplessPlayback: true,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  color: const Color(0xFFEEECFB),
+                                  child: const Center(
+                                    child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 48),
+                                  ),
+                                ),
+                              ),
+                            // Subtle dark gradient overlay at bottom
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              height: 60,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.40),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Indicator dots at bottom right of photo matching web reference
+                            Positioned(
+                              bottom: 12,
+                              right: 14,
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: _customerHeroIndexNotifier,
+                                builder: (_, rawIdx, __) {
+                                  final activeIndex = rawIdx.clamp(0, slides.length - 1);
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: List.generate(slides.length, (dotIdx) {
+                                      final isActive = dotIdx == activeIndex;
+                                      return AnimatedContainer(
+                                        duration: const Duration(milliseconds: 250),
+                                        margin: const EdgeInsets.only(left: 5),
+                                        width: isActive ? 22 : 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: isActive
+                                              ? Colors.white
+                                              : Colors.white.withValues(alpha: 0.55),
+                                          borderRadius: BorderRadius.circular(3),
+                                        ),
+                                      );
+                                    }),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Category name below photo
+            ValueListenableBuilder<int>(
+              valueListenable: _customerHeroIndexNotifier,
+              builder: (_, rawIdx, __) {
+                final activeIndex = rawIdx.clamp(0, slides.length - 1);
+                return GestureDetector(
+                  onTap: () {
+                    final currentSlide = slides[activeIndex];
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ServicesScreen(initialCategory: currentSlide.slug),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    slides[activeIndex].title,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1E1B2E),
+                      letterSpacing: -0.5,
                     ),
                   ),
                 );
               },
             ),
-          ),
-          const SizedBox(height: 10),
-
-          // Category name below photo
-          GestureDetector(
-            onTap: () {
-              final currentSlide = slides[activeIndex];
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ServicesScreen(initialCategory: currentSlide.slug),
-                ),
-              );
-            },
-            child: Text(
-              slides[activeIndex].title,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF1E1B2E),
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1975,14 +2108,52 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.15,
-            children: categoryCards,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: AspectRatio(
+                      aspectRatio: 1.15,
+                      child: categoryCards.isNotEmpty
+                          ? categoryCards[0]
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AspectRatio(
+                      aspectRatio: 1.15,
+                      child: categoryCards.length > 1
+                          ? categoryCards[1]
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ),
+              if (categoryCards.length > 2) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1.15,
+                        child: categoryCards[2],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1.15,
+                        child: categoryCards.length > 3
+                            ? categoryCards[3]
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -1996,52 +2167,59 @@ class _HomeScreenState extends State<HomeScreen> {
     String? networkImageUrl,
     required String slug,
   }) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ServicesScreen(initialCategory: slug),
-          ),
-        );
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: 0.08),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ServicesScreen(initialCategory: slug),
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(19),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Photo
-              if (networkImageUrl != null)
-                Image.network(
-                  networkImageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Image.asset(
-                    imagePath,
+          );
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E1B2E).withValues(alpha: 0.08),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(19),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Photo
+                if (networkImageUrl != null)
+                  Image.network(
+                    networkImageUrl,
+                    cacheWidth: 400,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
-                  ),
-                )
-              else
-                Image.asset(
-                  imagePath,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: const Color(0xFFEEECFB),
-                    child: const Center(
-                      child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
+                    errorBuilder: (_, __, ___) => Image.asset(
+                      imagePath,
+                      cacheWidth: 400,
+                      gaplessPlayback: true,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                else
+                  Image.asset(
+                    imagePath,
+                    cacheWidth: 400,
+                    gaplessPlayback: true,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: const Color(0xFFEEECFB),
+                      child: const Center(
+                        child: Icon(Icons.home_repair_service_rounded, color: AppColors.brand, size: 36),
+                      ),
                     ),
                   ),
-                ),
 
               // Gradient Overlay (dark at bottom for high legibility)
               Container(
@@ -2124,6 +2302,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -2153,13 +2332,17 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: services
-                .map((s) => _buildCustomerServiceCard(context: context, service: s))
-                .toList(),
+        SizedBox(
+          height: 224,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: services.length,
+            itemBuilder: (itemCtx, idx) => _buildCustomerServiceCard(
+              context: itemCtx,
+              service: services[idx],
+            ),
           ),
         ),
       ],
@@ -2180,63 +2363,70 @@ class _HomeScreenState extends State<HomeScreen> {
     final durationLabel = _formatDurationText(service.durationMinutes);
     final priceLabel = service.price.round();
 
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ServiceDetailsScreen(service: service),
-          ),
-        );
-      },
-      child: Container(
-        width: 188,
-        margin: const EdgeInsets.only(right: 12),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1E1B2E).withValues(alpha: 0.07),
-              blurRadius: 20,
-              offset: const Offset(0, 6),
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ServiceDetailsScreen(service: service),
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                height: 110,
-                width: double.infinity,
-                child: networkImg != null
-                    ? Image.network(
-                        networkImg,
-                        fit: BoxFit.cover,
-                        alignment: focus,
-                        errorBuilder: (_, __, ___) => Image.asset(
-                          localImagePath,
+          );
+        },
+        child: Container(
+          width: 188,
+          margin: const EdgeInsets.only(right: 12),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFF1F5F9)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF1E1B2E).withValues(alpha: 0.07),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  height: 110,
+                  width: double.infinity,
+                  child: networkImg != null
+                      ? Image.network(
+                          networkImg,
+                          cacheWidth: 380,
+                          gaplessPlayback: true,
                           fit: BoxFit.cover,
                           alignment: focus,
-                        ),
-                      )
-                    : Image.asset(
-                        localImagePath,
-                        fit: BoxFit.cover,
-                        alignment: focus,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: const Color(0xFFEEECFB),
-                          child: const Center(
-                            child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 30),
+                          errorBuilder: (_, __, ___) => Image.asset(
+                            localImagePath,
+                            cacheWidth: 380,
+                            gaplessPlayback: true,
+                            fit: BoxFit.cover,
+                            alignment: focus,
+                          ),
+                        )
+                      : Image.asset(
+                          localImagePath,
+                          cacheWidth: 380,
+                          gaplessPlayback: true,
+                          fit: BoxFit.cover,
+                          alignment: focus,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: const Color(0xFFEEECFB),
+                            child: const Center(
+                              child: Icon(Icons.handyman_rounded, color: AppColors.brand, size: 30),
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
-            ),
             const SizedBox(height: 10),
             Text(
               service.name,
@@ -2325,14 +2515,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
-  Widget _buildCustomerOffersSection(BuildContext context, AuthProvider auth) {
-    final referralCode = (auth.user?.referralCode != null &&
-            auth.user!.referralCode!.trim().isNotEmpty)
-        ? auth.user!.referralCode!.trim()
-        : 'REFERRAL';
+  Widget _buildCustomerOffersSection(
+    BuildContext context, {
+    required String referralCode,
+  }) {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2641,32 +2831,54 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: TextField(
-                controller: _searchController,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (val) => _submitSearch(val),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF1E1B2E),
-                ),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  disabledBorder: InputBorder.none,
-                  errorBorder: InputBorder.none,
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: _searchController.text.isEmpty ? _animatedHint : null,
-                  hintStyle: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF9CA3AF),
-                    fontWeight: FontWeight.w400,
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _searchController,
+                    builder: (_, val, __) {
+                      if (val.text.isNotEmpty) return const SizedBox.shrink();
+                      return RepaintBoundary(
+                        child: IgnorePointer(
+                          child: ValueListenableBuilder<String>(
+                            valueListenable: _animatedHintNotifier,
+                            builder: (_, hint, __) => Text(
+                              hint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: Color(0xFF9CA3AF),
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                ),
+                  TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (val) => _submitSearch(val),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF1E1B2E),
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      filled: false,
+                      fillColor: Colors.transparent,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
               ),
             ),
             // Voice Mic button

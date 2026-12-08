@@ -5,6 +5,7 @@ import '../../core/models/booking_model.dart';
 import '../../core/utils/service_image_resolver.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import '../catalog/services_screen.dart';
 import '../auth/login_screen.dart';
 import '../main_navigation_screen.dart';
@@ -30,6 +31,7 @@ class _BookingsScreenState extends State<BookingsScreen> {
   late final TextEditingController _searchController;
   String _sortBy = 'newest'; // 'newest', 'soonest', 'latest', 'amount_desc', 'amount_asc'
   final Set<String> _paidBookingIds = {};
+  VoidCallback? _cancelRouteDeferred;
 
   final List<Map<String, String>> _tabs = const [
     {'id': 'upcoming', 'label': 'Upcoming'},
@@ -43,18 +45,22 @@ class _BookingsScreenState extends State<BookingsScreen> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+    _cancelRouteDeferred = runAfterRouteTransition(
+      context,
+      () {
         final auth = context.read<AuthProvider>();
         if (auth.isAuthenticated) {
-          context.read<BookingProvider>().fetchBookings();
+          final prov = context.read<BookingProvider>();
+          prov.fetchBookings(silent: prov.bookings.isNotEmpty);
         }
-      }
-    });
+      },
+      isMounted: () => mounted,
+    );
   }
 
   @override
   void dispose() {
+    _cancelRouteDeferred?.call();
     _searchController.dispose();
     super.dispose();
   }
@@ -350,11 +356,15 @@ class _BookingsScreenState extends State<BookingsScreen> {
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => context.read<BookingProvider>().fetchBookings(),
+                onRefresh: () =>
+                    context.read<BookingProvider>().fetchBookings(silent: true),
                 color: AppColors.brand,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: RepaintBoundary(
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -674,21 +684,22 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     ),
                   )
                 else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: filteredBookings.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) {
-                      final b = filteredBookings[index];
-                      return _buildBookingCard(b);
-                    },
+                  Column(
+                    children: [
+                      for (var i = 0; i < filteredBookings.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 14),
+                        RepaintBoundary(
+                          child: _buildBookingCard(filteredBookings[i]),
+                        ),
+                      ],
+                    ],
                   ),
 
                 const SizedBox(height: 24),
               ],
             ),
-          ),
+                  ),
+                ),
         ),
             ),
           ],
@@ -753,6 +764,8 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   height: 52,
                   child: Image.asset(
                     imagePath,
+                    cacheWidth: 180,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
                     alignment: focus,
                     errorBuilder: (_, __, ___) => Container(

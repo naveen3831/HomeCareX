@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../core/models/category_model.dart';
 import '../core/models/service_model.dart';
 import '../core/services/api_service.dart';
@@ -8,6 +8,7 @@ class CatalogProvider extends ChangeNotifier {
   List<CategoryModel> _categories = _fallbackCategories;
   List<ServiceModel> _services = _fallbackServices;
   bool _isLoading = false;
+  bool _isFetching = false;
   bool _hasRemoteCategories = false;
   bool _hasRemoteServices = false;
   String? _selectedCategorySlug;
@@ -33,33 +34,106 @@ class CatalogProvider extends ChangeNotifier {
   Future<void> loadCategories() => fetchCatalog();
   Future<void> loadFeaturedServices() => fetchCatalog();
 
-  Future<void> fetchCatalog() async {
-    _isLoading = true;
-    notifyListeners();
+  static bool _categoriesEqual(List<CategoryModel> a, List<CategoryModel> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.name != y.name ||
+          x.slug != y.slug ||
+          x.description != y.description ||
+          x.icon != y.icon ||
+          x.iconUrl != y.iconUrl ||
+          x.imageUrl != y.imageUrl ||
+          x.servicesCount != y.servicesCount) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _servicesEqual(List<ServiceModel> a, List<ServiceModel> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.id != y.id ||
+          x.name != y.name ||
+          x.slug != y.slug ||
+          x.description != y.description ||
+          x.price != y.price ||
+          x.originalPrice != y.originalPrice ||
+          x.categoryId != y.categoryId ||
+          x.durationMinutes != y.durationMinutes ||
+          x.rating != y.rating ||
+          x.reviewsCount != y.reviewsCount ||
+          x.imageUrl != y.imageUrl ||
+          x.availability != y.availability ||
+          !listEquals(x.inclusions, y.inclusions)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> fetchCatalog({bool silent = false}) async {
+    if (_isFetching) return;
+    _isFetching = true;
+    var changed = false;
+    if (!silent) {
+      _isLoading = true;
+      notifyListeners();
+    }
 
     try {
-      final catRes = await ApiService.get(ApiConstants.categories);
+      final results = await Future.wait([
+        ApiService.get(ApiConstants.categories),
+        ApiService.get('${ApiConstants.services}?limit=50'),
+      ]);
+      final catRes = results[0];
       if (catRes is List && catRes.isNotEmpty) {
-        _categories = catRes
+        final nextCategories = catRes
             .map((c) => CategoryModel.fromJson(Map<String, dynamic>.from(c)))
             .toList();
-        _hasRemoteCategories = true;
+        if (!_hasRemoteCategories || !_categoriesEqual(nextCategories, _categories)) {
+          _categories = nextCategories;
+          _hasRemoteCategories = true;
+          changed = true;
+        }
       }
 
-      final srvRes = await ApiService.get('${ApiConstants.services}?limit=50');
+      final srvRes = results[1];
       if (srvRes is List && srvRes.isNotEmpty) {
-        _services = srvRes
+        final nextServices = srvRes
             .map((s) => ServiceModel.fromJson(Map<String, dynamic>.from(s)))
             .toList();
-        _hasRemoteServices = true;
+        if (!_hasRemoteServices || !_servicesEqual(nextServices, _services)) {
+          _services = nextServices;
+          _hasRemoteServices = true;
+          changed = true;
+        }
       }
     } catch (e) {
       debugPrint('[CatalogProvider] Error fetching catalog (using offline seeds): $e');
-      if (_categories.isEmpty) _categories = _fallbackCategories;
-      if (_services.isEmpty) _services = _fallbackServices;
+      if (_categories.isEmpty) {
+        _categories = _fallbackCategories;
+        changed = true;
+      }
+      if (_services.isEmpty) {
+        _services = _fallbackServices;
+        changed = true;
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      _isFetching = false;
+      if (!silent) {
+        _isLoading = false;
+      }
+      if (!silent || changed) {
+        notifyListeners();
+      }
     }
   }
 

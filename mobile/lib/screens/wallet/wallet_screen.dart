@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
+import '../../providers/wallet_provider.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import '../referrals/referrals_screen.dart';
 
 class WalletScreen extends StatefulWidget {
@@ -20,13 +23,42 @@ class WalletScreen extends StatefulWidget {
 }
 
 class _WalletScreenState extends State<WalletScreen> {
-  double _balance = 0.0;
-  bool _isLoading = false;
-  String _selectedFilter = ''; // '' = All, 'credit', 'debit', 'refund_credit', 'referral_reward'
-  List<Map<String, dynamic>> _transactions = [];
+  double _localBalance = 0.0;
+  bool _localIsLoading = false;
+  String _localSelectedFilter = ''; // '' = All, 'credit', 'debit', 'refund_credit', 'referral_reward'
+  List<Map<String, dynamic>> _localTransactions = [];
   String? _successNotice;
 
   final ScrollController _scrollController = ScrollController();
+  VoidCallback? _cancelRouteDeferred;
+
+  bool get _hasOverride =>
+      widget.initialBalance != null || widget.initialTransactions != null;
+
+  WalletProvider? get _walletProv =>
+      _hasOverride ? null : context.maybeRead<WalletProvider>();
+
+  double get _balance {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null ? prov.balance : _localBalance;
+  }
+
+  bool get _isLoading {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null
+        ? (prov.isLoadingWallet && prov.transactions.isEmpty)
+        : _localIsLoading;
+  }
+
+  String get _selectedFilter {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null ? prov.selectedWalletFilter : _localSelectedFilter;
+  }
+
+  List<Map<String, dynamic>> get _transactions {
+    final prov = _hasOverride ? null : context.maybeWatch<WalletProvider>();
+    return prov != null ? prov.transactions : _localTransactions;
+  }
 
   static const List<Map<String, dynamic>> _filters = [
     {'value': '', 'label': 'All', 'icon': null},
@@ -40,28 +72,39 @@ class _WalletScreenState extends State<WalletScreen> {
   void initState() {
     super.initState();
     if (widget.initialBalance != null) {
-      _balance = widget.initialBalance!;
+      _localBalance = widget.initialBalance!;
     }
     if (widget.initialTransactions != null) {
-      _transactions = List.from(widget.initialTransactions!);
+      _localTransactions = List.from(widget.initialTransactions!);
     }
     if (widget.autoFetch) {
-      _fetchWallet();
+      _cancelRouteDeferred = runAfterRouteTransition(
+        context,
+        _fetchWallet,
+        isMounted: () => mounted,
+      );
     }
   }
 
   @override
   void dispose() {
+    _cancelRouteDeferred?.call();
     _scrollController.dispose();
     super.dispose();
   }
 
   Future<void> _fetchWallet() async {
-    setState(() => _isLoading = true);
+    final prov = _walletProv;
+    if (prov != null) {
+      await prov.fetchWallet(silent: prov.transactions.isNotEmpty);
+      return;
+    }
+
+    setState(() => _localIsLoading = true);
     try {
       String endpoint = ApiConstants.wallet;
-      if (_selectedFilter.isNotEmpty) {
-        endpoint += '?type=$_selectedFilter';
+      if (_localSelectedFilter.isNotEmpty) {
+        endpoint += '?type=$_localSelectedFilter';
       }
 
       final res = await ApiService.get(endpoint);
@@ -70,16 +113,16 @@ class _WalletScreenState extends State<WalletScreen> {
         if (data is Map) {
           final balanceNum = data['balance'];
           if (balanceNum is num) {
-            _balance = balanceNum.toDouble();
+            _localBalance = balanceNum.toDouble();
           }
 
           final ledger = data['ledger'];
           if (ledger is Map && ledger['items'] is List) {
-            _transactions = (ledger['items'] as List)
+            _localTransactions = (ledger['items'] as List)
                 .map((e) => Map<String, dynamic>.from(e is Map ? e : {}))
                 .toList();
           } else if (data['items'] is List) {
-            _transactions = (data['items'] as List)
+            _localTransactions = (data['items'] as List)
                 .map((e) => Map<String, dynamic>.from(e is Map ? e : {}))
                 .toList();
           }
@@ -88,13 +131,22 @@ class _WalletScreenState extends State<WalletScreen> {
     } catch (_) {
       // Offline fallback handling
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => _localIsLoading = false);
     }
   }
 
   void _onFilterSelected(String value) {
+    final prov = _walletProv;
+    if (prov != null) {
+      prov.setWalletFilter(value);
+      if (widget.autoFetch) {
+        prov.fetchWallet(filter: value, silent: prov.transactions.isNotEmpty);
+      }
+      return;
+    }
+
     setState(() {
-      _selectedFilter = value;
+      _localSelectedFilter = value;
     });
     if (widget.autoFetch) {
       _fetchWallet();
@@ -274,25 +326,33 @@ class _WalletScreenState extends State<WalletScreen> {
 
                         Navigator.of(modalCtx).pop();
 
-                        // Try top-up endpoint if network enabled
-                        if (widget.autoFetch) {
-                          try {
-                            await ApiService.post('/wallet/topup/order', {'amount': val});
-                          } catch (_) {
-                            // Offline simulation fallback
+                        final prov = _walletProv;
+                        if (prov != null) {
+                          await prov.topUpWallet(val, syncRemote: widget.autoFetch);
+                        } else {
+                          if (widget.autoFetch) {
+                            try {
+                              await ApiService.post('/wallet/topup/order', {'amount': val});
+                            } catch (_) {
+                              // Offline simulation fallback
+                            }
+                          }
+                          if (mounted) {
+                            setState(() {
+                              _localBalance += val;
+                              _localTransactions.insert(0, {
+                                'id': 'topup_${DateTime.now().millisecondsSinceEpoch}',
+                                'type': 'credit',
+                                'amount': val,
+                                'description': 'Wallet Top-up',
+                                'createdAt': DateTime.now().toIso8601String(),
+                              });
+                            });
                           }
                         }
 
                         if (mounted) {
                           setState(() {
-                            _balance += val;
-                            _transactions.insert(0, {
-                              'id': 'topup_${DateTime.now().millisecondsSinceEpoch}',
-                              'type': 'credit',
-                              'amount': val,
-                              'description': 'Wallet Top-up',
-                              'createdAt': DateTime.now().toIso8601String(),
-                            });
                             _successNotice = '₹${val.toStringAsFixed(0)} added to your wallet successfully!';
                           });
                         }
@@ -368,10 +428,13 @@ class _WalletScreenState extends State<WalletScreen> {
         child: RefreshIndicator(
           color: const Color(0xFF4338CA),
           onRefresh: _fetchWallet,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: RepaintBoundary(
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const ClampingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -445,6 +508,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 _buildTransactionsSection(displayedTransactions),
                 const SizedBox(height: 40),
               ],
+            ),
             ),
           ),
         ),
@@ -655,8 +719,7 @@ class _WalletScreenState extends State<WalletScreen> {
                   title: 'View Transactions',
                   subtitle: 'See all your transactions',
                   onTap: () {
-                    setState(() => _selectedFilter = '');
-                    if (widget.autoFetch) _fetchWallet();
+                    _onFilterSelected('');
                     _scrollController.animateTo(
                       300,
                       duration: const Duration(milliseconds: 350),

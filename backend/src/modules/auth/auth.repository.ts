@@ -34,7 +34,7 @@ export const authRepository = {
         { phone: raw },
         ...(cleanPhone ? [{ phone: cleanPhone }] : []),
       ],
-    }).select('+passwordHash');
+    }).select('+passwordHash +avatar');
   },
 
   findByIdWithPassword: (id: string) =>
@@ -44,7 +44,7 @@ export const authRepository = {
     UserModel.findOne({ email }),
 
   findById: (id: string) =>
-    UserModel.findById(id),
+    UserModel.findById(id).select('+avatar'),
 
   findByResetTokenHash: (tokenHash: string) =>
     UserModel.findOne({

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
+import '../core/services/socket_service.dart';
+import '../core/services/storage_service.dart';
+import '../core/utils/provider_lookup.dart';
 import '../providers/cart_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
@@ -14,6 +17,7 @@ import 'profile/profile_screen.dart';
 import 'cart/cart_screen.dart';
 import 'auth/login_screen.dart';
 import 'partner/partner_onboarding_screen.dart';
+import '../widgets/smooth_page_transitions.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
@@ -29,27 +33,56 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen>
     with WidgetsBindingObserver {
-  late int _currentIndex;
-  late final List<bool> _visited;
+  late final ValueNotifier<int> _currentIndexNotifier;
+  late final VoidCallback _goHomeCallback;
+  late final List<Widget> _tabPages;
   Timer? _pollTimer;
   String? _lastSeenNotificationId;
   bool _initializedNotificationTracker = false;
+  NotificationProvider? _notifProvider;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _currentIndex = widget.initialIndex;
-    _visited = List.generate(5, (i) => i == _currentIndex);
+    _currentIndexNotifier = ValueNotifier<int>(widget.initialIndex);
+    _goHomeCallback = () => _onTabSelected(2);
+    _tabPages = [
+      CategoriesScreen(onBackToHome: _goHomeCallback),
+      ServicesScreen(onBackToHome: _goHomeCallback),
+      const HomeScreen(),
+      _AuthAwareTab(
+        returnUrl: '/customer/bookings',
+        onBackToHome: _goHomeCallback,
+        authenticatedChild: BookingsScreen(onBackToHome: _goHomeCallback),
+      ),
+      _AuthAwareTab(
+        returnUrl: '/customer/profile',
+        onBackToHome: _goHomeCallback,
+        authenticatedChild: ProfileScreen(onBackToHome: _goHomeCallback),
+      ),
+    ];
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 10),
-      (_) => _refreshCustomerUpdates(),
+      const Duration(seconds: 30),
+      (_) {
+        if (!RealtimeSocketService.instance.isConnected) {
+          _refreshCustomerUpdates();
+        }
+      },
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _notifProvider = context.maybeRead<NotificationProvider>();
+      _notifProvider?.addListener(_checkLatestNotificationSnack);
+      _seedNotificationTracker();
+    });
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _notifProvider?.removeListener(_checkLatestNotificationSnack);
+    _currentIndexNotifier.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -57,22 +90,24 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(RealtimeSocketService.instance.connect());
       _refreshCustomerUpdates();
     }
   }
 
-  Future<void> _refreshCustomerUpdates() async {
+  void _seedNotificationTracker() {
+    final notifications = _notifProvider?.notifications ?? const [];
+    if (notifications.isNotEmpty) {
+      _lastSeenNotificationId = notifications.first.id;
+    }
+    _initializedNotificationTracker = true;
+  }
+
+  void _checkLatestNotificationSnack() {
     if (!mounted) return;
     final auth = context.read<AuthProvider>();
     if (!auth.isAuthenticated || auth.isPartner) return;
-    final bookingProvider = context.read<BookingProvider>();
-    final notifProvider = context.read<NotificationProvider>();
-    await Future.wait([
-      bookingProvider.fetchBookings(silent: true),
-      notifProvider.fetchNotifications(silent: true),
-    ]);
-    if (!mounted) return;
-    final notifications = notifProvider.notifications;
+    final notifications = _notifProvider?.notifications ?? const [];
     if (notifications.isEmpty) {
       _initializedNotificationTracker = true;
       return;
@@ -99,94 +134,61 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     }
   }
 
+  Future<void> _refreshCustomerUpdates() async {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (!auth.isAuthenticated || auth.isPartner) return;
+    final token = await StorageService.getToken();
+    if (token == null || token.trim().isEmpty || !mounted) return;
+
+    final bookingProvider = context.maybeRead<BookingProvider>();
+    final notifProvider = context.maybeRead<NotificationProvider>();
+    await Future.wait([
+      if (bookingProvider != null) bookingProvider.fetchBookings(silent: true),
+      if (notifProvider != null) notifProvider.fetchNotifications(silent: true),
+    ]);
+    _checkLatestNotificationSnack();
+  }
+
   void _onTabSelected(int index) {
-    if (_currentIndex != index) {
-      setState(() {
-        _currentIndex = index;
-        _visited[index] = true;
-      });
-      if (index == 3 && context.read<AuthProvider>().isAuthenticated) {
-        context.read<BookingProvider>().fetchBookings();
-      }
+    if (_currentIndexNotifier.value != index) {
+      _currentIndexNotifier.value = index;
     }
   }
 
-  Widget _buildScreen(int index) {
-    if (!_visited[index]) {
+  void _onTabSettled(int index) {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    if (index == 3 && auth.isAuthenticated && !auth.isPartner) {
+      context.read<BookingProvider>().fetchBookings(silent: true);
+    }
+  }
+
+  Widget _buildScreen(BuildContext context, int index) {
+    if (index < 0 || index >= _tabPages.length) {
       return const SizedBox.shrink();
     }
-    switch (index) {
-      case 0:
-        return CategoriesScreen(
-          onBackToHome: () => _onTabSelected(2),
-        );
-      case 1:
-        return ServicesScreen(
-          onBackToHome: () => _onTabSelected(2),
-        );
-      case 2:
-        return const HomeScreen();
-      case 3:
-        final authBookings = context.watch<AuthProvider>();
-        if (!authBookings.isAuthenticated) {
-          return LoginScreen(
-            returnUrl: '/customer/bookings',
-            onBackToHome: () {
-              setState(() {
-                _currentIndex = 2;
-                _visited[2] = true;
-              });
-            },
-            onLoginSuccess: () {
-              setState(() {
-                _currentIndex = 2;
-                _visited[2] = true;
-              });
-            },
-          );
-        }
-        return BookingsScreen(
-          onBackToHome: () => _onTabSelected(2),
-        );
-      case 4:
-        final auth = context.watch<AuthProvider>();
-        if (!auth.isAuthenticated) {
-          return LoginScreen(
-            returnUrl: '/customer/profile',
-            onBackToHome: () {
-              setState(() {
-                _currentIndex = 2;
-                _visited[2] = true;
-              });
-            },
-            onLoginSuccess: () {
-              setState(() {
-                _currentIndex = 2;
-                _visited[2] = true;
-              });
-            },
-          );
-        }
-        return ProfileScreen(
-          onBackToHome: () => _onTabSelected(2),
-        );
-      default:
-        return const SizedBox.shrink();
-    }
+    return _tabPages[index];
   }
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    if (auth.isPartner) {
+    final isPartner = context.select<AuthProvider, bool>((a) => a.isPartner);
+    if (isPartner) {
       return const PartnerOnboardingScreen();
     }
-    final cartCount = context.watch<CartProvider>().itemCount;
+    final cartCount = context.maybeRead<CartProvider>() != null
+        ? context.select<CartProvider, int>((c) => c.itemCount)
+        : 0;
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: List.generate(5, _buildScreen),
+      body: SwipeableTabView(
+        currentIndex: _currentIndexNotifier.value,
+        indexListenable: _currentIndexNotifier,
+        itemCount: _tabPages.length,
+        onIndexChanged: _onTabSelected,
+        onPageSettled: _onTabSettled,
+        itemBuilder: _buildScreen,
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -204,15 +206,20 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
           top: false,
           child: SizedBox(
             height: 64,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(0, 'Categories', Icons.grid_view_outlined, Icons.grid_view_rounded),
-                _buildNavItem(1, 'Services', Icons.handyman_outlined, Icons.handyman_rounded),
-                _buildNavItem(2, 'Home', Icons.home_outlined, Icons.home_rounded),
-                _buildNavItem(3, 'My Bookings', Icons.calendar_month_outlined, Icons.calendar_month_rounded),
-                _buildNavItem(4, 'Profile', Icons.person_outline_rounded, Icons.person_rounded),
-              ],
+            child: ValueListenableBuilder<int>(
+              valueListenable: _currentIndexNotifier,
+              builder: (context, activeIndex, _) {
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildNavItem(activeIndex, 0, 'Categories', Icons.grid_view_outlined, Icons.grid_view_rounded),
+                    _buildNavItem(activeIndex, 1, 'Services', Icons.handyman_outlined, Icons.handyman_rounded),
+                    _buildNavItem(activeIndex, 2, 'Home', Icons.home_outlined, Icons.home_rounded),
+                    _buildNavItem(activeIndex, 3, 'My Bookings', Icons.calendar_month_outlined, Icons.calendar_month_rounded),
+                    _buildNavItem(activeIndex, 4, 'Profile', Icons.person_outline_rounded, Icons.person_rounded),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -233,8 +240,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     );
   }
 
-  Widget _buildNavItem(int index, String label, IconData icon, IconData activeIcon) {
-    final isActive = _currentIndex == index;
+  Widget _buildNavItem(
+    int activeIndex,
+    int index,
+    String label,
+    IconData icon,
+    IconData activeIcon,
+  ) {
+    final isActive = activeIndex == index;
 
     return Expanded(
       child: GestureDetector(
@@ -244,7 +257,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
+              duration: const Duration(milliseconds: 180),
               width: isActive ? 48 : 36,
               height: 28,
               decoration: BoxDecoration(
@@ -272,5 +285,32 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         ),
       ),
     );
+  }
+}
+
+class _AuthAwareTab extends StatelessWidget {
+  final String returnUrl;
+  final VoidCallback onBackToHome;
+  final Widget authenticatedChild;
+
+  const _AuthAwareTab({
+    required this.returnUrl,
+    required this.onBackToHome,
+    required this.authenticatedChild,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isAuthenticated = context.select<AuthProvider, bool>(
+      (auth) => auth.isAuthenticated,
+    );
+    if (!isAuthenticated) {
+      return LoginScreen(
+        returnUrl: returnUrl,
+        onBackToHome: onBackToHome,
+        onLoginSuccess: onBackToHome,
+      );
+    }
+    return authenticatedChild;
   }
 }

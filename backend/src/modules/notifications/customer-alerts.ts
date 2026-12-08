@@ -1,5 +1,6 @@
 import { notify } from './notifications.service';
 import type { NotificationType } from './notifications.constants';
+import { safeEmitToUser } from '../../sockets';
 
 /**
  * Customer bell alerts, one helper per event. Same rule as admin-alerts.ts: fire-and-forget. A helper never
@@ -8,7 +9,11 @@ import type { NotificationType } from './notifications.constants';
  */
 const send = (customerId: unknown, type: NotificationType, payload: Record<string, unknown>): void => {
   if (!customerId) return;
-  void notify(String(customerId), type, payload).catch((err) => console.error(`[customer-alerts] ${type} failed`, err));
+  const userId = String(customerId);
+  void notify(userId, type, payload).catch((err) => console.error(`[customer-alerts] ${type} failed`, err));
+  if (typeof payload.bookingId === 'string' && payload.bookingId) {
+    safeEmitToUser(userId, 'booking:updated', { bookingId: payload.bookingId, type });
+  }
 };
 
 /** Booking was created (may still be waiting for payment). */

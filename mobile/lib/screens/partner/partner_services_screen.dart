@@ -125,12 +125,44 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
   late List<String> _skills;
   late Set<String> _savedServices;
   late Set<String> _enabledServices;
+  List<_ServiceCategory> _activeCategories = List<_ServiceCategory>.from(_categories);
   final Map<String, String> _serviceIdByName = {};
-  final Set<String> _expandedCategories = _categories.map((c) => c.name).toSet();
+  late Set<String> _expandedCategories = _categories.map((c) => c.name).toSet();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _filterTab = 'all'; // 'all', 'on', 'off'
   bool _saving = false;
+
+  static ({IconData icon, Color color}) _styleForCategory(String name) {
+    final lower = name.toLowerCase();
+    for (final c in _categories) {
+      if (c.name.toLowerCase() == lower) {
+        return (icon: c.icon, color: c.iconColor);
+      }
+    }
+    if (lower.contains('salon') || lower.contains('spa')) {
+      return (icon: Icons.spa_outlined, color: const Color(0xFFEC4899));
+    }
+    if (lower.contains('appliance')) {
+      return (icon: Icons.build_outlined, color: const Color(0xFF64748B));
+    }
+    if (lower.contains('clean')) {
+      return (icon: Icons.cleaning_services_outlined, color: const Color(0xFFEA580C));
+    }
+    if (lower.contains('electr') || lower.contains('plumb')) {
+      return (icon: Icons.bolt_outlined, color: const Color(0xFFEAB308));
+    }
+    if (lower.contains('paint')) {
+      return (icon: Icons.format_paint_outlined, color: const Color(0xFFE11D48));
+    }
+    if (lower.contains('pest')) {
+      return (icon: Icons.bug_report_outlined, color: const Color(0xFF334155));
+    }
+    if (lower.contains('carpen')) {
+      return (icon: Icons.carpenter_outlined, color: const Color(0xFFBE185D));
+    }
+    return (icon: Icons.home_repair_service_outlined, color: const Color(0xFF4F46E5));
+  }
 
   @override
   void initState() {
@@ -149,25 +181,51 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
     try {
       final results = await Future.wait([
         ApiService.get(ApiConstants.partnerServices),
-        ApiService.get('/partner/skills'),
+        ApiService.get(ApiConstants.partnerSkills),
+        ApiService.get(ApiConstants.categories),
       ]);
       if (!mounted) return;
       final svcRes = results[0];
       final skillsRes = results[1];
+      final catsRes = results[2];
+
+      final catNameById = <String, String>{};
+      final rawCats = catsRes is List
+          ? catsRes
+          : (catsRes is Map
+              ? (catsRes['items'] ?? catsRes['categories'] ?? catsRes['data'])
+              : null);
+      if (rawCats is List) {
+        for (final c in rawCats.whereType<Map>()) {
+          final cid = (c['id'] ?? c['_id'] ?? '').toString();
+          final cname = (c['name'] ?? '').toString().trim();
+          if (cid.isNotEmpty && cname.isNotEmpty) {
+            catNameById[cid] = cname;
+          }
+        }
+      }
 
       if (svcRes is Map) {
         final approved = svcRes['approved'];
         final selectedIds = svcRes['selectedIds'];
         final idByName = <String, String>{};
         final nameById = <String, String>{};
+        final grouped = <String, List<String>>{};
+
         if (approved is List) {
           for (final item in approved.whereType<Map>()) {
-            final id = item['id']?.toString() ?? '';
-            final name = item['name']?.toString() ?? '';
+            final id = (item['id'] ?? item['_id'] ?? '').toString();
+            final name = (item['name'] ?? '').toString().trim();
+            final catId = (item['categoryId'] ?? '').toString();
+            final catName = catNameById[catId] ??
+                (item['categoryName']?.toString().trim().isNotEmpty == true
+                    ? item['categoryName'].toString().trim()
+                    : 'Platform Services');
             if (id.isNotEmpty && name.isNotEmpty) {
               idByName[name] = id;
               idByName[name.toLowerCase()] = id;
               nameById[id] = name;
+              grouped.putIfAbsent(catName, () => []).add(name);
             }
           }
         }
@@ -182,7 +240,19 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
           _serviceIdByName
             ..clear()
             ..addAll(idByName);
-          if (selectedIds is List) {
+          if (grouped.isNotEmpty) {
+            _activeCategories = grouped.entries.map((entry) {
+              final style = _styleForCategory(entry.key);
+              return _ServiceCategory(
+                name: entry.key,
+                icon: style.icon,
+                iconColor: style.color,
+                services: entry.value,
+              );
+            }).toList();
+            _expandedCategories = _activeCategories.map((c) => c.name).toSet();
+          }
+          if (selectedIds is List && grouped.isNotEmpty) {
             _savedServices = Set<String>.from(selectedNames);
             _enabledServices = Set<String>.from(selectedNames);
           }
@@ -220,7 +290,7 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
   }
 
   int get _totalCount =>
-      _categories.fold<int>(0, (sum, cat) => sum + cat.services.length);
+      _activeCategories.fold<int>(0, (sum, cat) => sum + cat.services.length);
 
   int get _onCount => _enabledServices.length;
 
@@ -285,7 +355,16 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
     );
     controller.dispose();
     if (added != null && added.isNotEmpty && mounted) {
-      final res = await ApiService.post('/partner/skills', {'name': added});
+      if (added.length < 2 || added.length > 60) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Skill name must be between 2 and 60 characters.'),
+            backgroundColor: Color(0xFFDC2626),
+          ),
+        );
+        return;
+      }
+      final res = await ApiService.post(ApiConstants.partnerSkills, {'name': added});
       if (!mounted) return;
       if (res != null) {
         setState(() {
@@ -312,6 +391,16 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
 
   Future<void> _saveChanges() async {
     if (!_hasChanges || _saving) return;
+    if (_serviceIdByName.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not sync service catalog with server. Please refresh and try again.'),
+          backgroundColor: Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
 
     final serviceIds = <String>[];
@@ -643,7 +732,7 @@ class _PartnerServicesScreenState extends State<PartnerServicesScreen> {
                   ),
                   const SizedBox(height: 12),
                   // Category accordions
-                  ..._categories.map((cat) {
+                  ..._activeCategories.map((cat) {
                     final filtered = cat.services.where((srv) {
                       if (q.isNotEmpty &&
                           !srv.toLowerCase().contains(q) &&

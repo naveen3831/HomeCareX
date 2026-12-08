@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/partner_provider.dart';
 import '../auth/login_screen.dart';
 import 'partner_dashboard_screen.dart';
 
@@ -223,6 +225,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen> {
     final approved = status['approved'] == true;
     if (approved) {
       _approvalPollTimer?.cancel();
+      context.maybeRead<PartnerProvider>()?.setOnboardingApproved(true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         Navigator.of(context).pushReplacement(
@@ -813,6 +816,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen> {
                                     aspectRatio: 4 / 3,
                                     child: Image.asset(
                                       photo.asset,
+                                      cacheWidth: 480,
+                                      gaplessPlayback: true,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => const Center(
                                         child: Icon(Icons.image_outlined, color: Color(0xFF94A3B8)),

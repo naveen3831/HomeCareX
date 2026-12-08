@@ -77,8 +77,6 @@ class _ServerConnectionScreenState extends State<ServerConnectionScreen> {
     if (result.ok) {
       await StorageService.saveCustomBaseUrl(normalized);
       ApiConstants.setCustomBaseUrl(normalized);
-      ApiService.resetActiveBaseUrl();
-      await ApiService.testConnection(candidateUrl: normalized);
       await _refreshAppProviders();
       if (!mounted) return;
       setState(() {

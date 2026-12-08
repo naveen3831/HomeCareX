@@ -73,6 +73,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
     links: [
       { to: "/faq", label: "FAQ" },
       { to: ROUTES.REVIEWS, label: "Customer Reviews" },
+      { to: ROUTES.DELETE_ACCOUNT, label: "Delete Account" },
     ],
   },
 ];

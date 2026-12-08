@@ -960,6 +960,8 @@ class _BookServiceFlowScreenState extends State<BookServiceFlowScreen> {
                     imgAsset,
                     width: 52,
                     height: 52,
+                    cacheWidth: 180,
+                    gaplessPlayback: true,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
                       width: 52,

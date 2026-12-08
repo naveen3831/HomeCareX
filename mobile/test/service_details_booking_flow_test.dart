@@ -23,7 +23,7 @@ class FakeBookingProvider extends BookingProvider {
 
 class FakeCatalogProvider extends CatalogProvider {
   @override
-  Future<void> fetchCatalog() async {
+  Future<void> fetchCatalog({bool silent = false}) async {
     // Keep offline fallback catalog without network requests
   }
 }

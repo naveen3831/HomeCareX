@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/socket_service.dart';
+import '../../core/utils/provider_lookup.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/partner_provider.dart';
 import '../../widgets/booking_chat_sheet.dart';
+import '../../widgets/smooth_page_transitions.dart';
 import '../auth/login_screen.dart';
 import '../settings/server_connection_screen.dart';
 import 'partner_services_screen.dart';
@@ -24,31 +28,31 @@ class PartnerDashboardScreen extends StatefulWidget {
 
 class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     with WidgetsBindingObserver {
-  int _tabIndex = 0;
-  bool _isLoading = true;
-  bool _isRefreshing = false;
+  final ValueNotifier<int> _tabIndexNotifier = ValueNotifier<int>(0);
+  void _setTabIndex(int index) {
+    if (_tabIndexNotifier.value != index) {
+      _tabIndexNotifier.value = index;
+    }
+  }
+  bool _localIsLoading = true;
+  bool _localIsRefreshing = false;
   Timer? _pollTimer;
-  bool _isOnline = false;
+  bool _localIsOnline = false;
   bool _togglingOnline = false;
-  String? _gateMessage;
+  String? _localGateMessage;
 
-  Map<String, dynamic> _dashboard = {};
-  List<Map<String, dynamic>> _requests = [];
-  List<Map<String, dynamic>> _jobs = [];
-  List<Map<String, dynamic>> _completedJobs = [];
-  List<Map<String, dynamic>> _notifications = [];
-  Map<String, dynamic> _partnerProfile = {};
+  Map<String, dynamic> _localDashboard = {};
+  List<Map<String, dynamic>> _localRequests = [];
+  List<Map<String, dynamic>> _localJobs = [];
+  List<Map<String, dynamic>> _localCompletedJobs = [];
+  List<Map<String, dynamic>> _localNotifications = [];
+  Map<String, dynamic> _localPartnerProfile = {};
+  Map<String, dynamic> _localServiceArea = {};
 
-  final List<Map<String, dynamic>> _workingHours = [
-    {'day': 'monday', 'label': 'Monday', 'short': 'MO', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'tuesday', 'label': 'Tuesday', 'short': 'TU', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'wednesday', 'label': 'Wednesday', 'short': 'WE', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'thursday', 'label': 'Thursday', 'short': 'TH', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'friday', 'label': 'Friday', 'short': 'FR', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'saturday', 'label': 'Saturday', 'short': 'SA', 'enabled': true, 'start': '09:00', 'end': '18:00'},
-    {'day': 'sunday', 'label': 'Sunday', 'short': 'SU', 'enabled': false, 'start': '09:00', 'end': '18:00'},
-  ];
-  final Set<String> _blackoutDates = {};
+  final List<Map<String, dynamic>> _localWorkingHours =
+      PartnerProvider.defaultWorkingHours();
+  final Set<String> _localBlackoutDates = {};
+  List<Map<String, dynamic>> _localBlackoutItems = [];
 
   int _jobsFilterIndex = 1; // 0: Requests, 1: Upcoming, 2: Active, 3: Completed
   final TextEditingController _jobsSearchController = TextEditingController();
@@ -56,19 +60,107 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   String _jobsSortBy = 'newest';
   String? _mutatingJobId;
 
-  Map<String, dynamic> _earningsSummary = {};
-  List<Map<String, dynamic>> _earningsItems = [];
-  Map<String, dynamic> _earningsTotals = {};
-  double _walletBalance = 0;
+  Map<String, dynamic> _localEarningsSummary = {};
+  List<Map<String, dynamic>> _localEarningsItems = [];
+  Map<String, dynamic> _localEarningsTotals = {};
+  double _localWalletBalance = 0;
   String _earningsPeriod = 'month'; // 'today', 'week', 'month', 'all', 'custom'
   String _earningsStatus = 'all'; // 'all', 'pending', 'settled'
   DateTimeRange? _customEarningsRange;
+
+  PartnerProvider? get _partnerProv => context.maybeRead<PartnerProvider>();
+
+  bool get _isLoading {
+    final p = _partnerProv;
+    return p != null ? p.isLoading : _localIsLoading;
+  }
+
+  bool get _isOnline {
+    final p = _partnerProv;
+    return p != null ? p.isOnline : _localIsOnline;
+  }
+
+  String? get _gateMessage {
+    final p = _partnerProv;
+    return p != null ? p.gateMessage : _localGateMessage;
+  }
+
+  Map<String, dynamic> get _dashboard {
+    final p = _partnerProv;
+    return p != null ? p.dashboard : _localDashboard;
+  }
+
+  List<Map<String, dynamic>> get _requests {
+    final p = _partnerProv;
+    return p != null ? p.requests : _localRequests;
+  }
+
+  List<Map<String, dynamic>> get _jobs {
+    final p = _partnerProv;
+    return p != null ? p.jobs : _localJobs;
+  }
+
+  List<Map<String, dynamic>> get _completedJobs {
+    final p = _partnerProv;
+    return p != null ? p.completedJobs : _localCompletedJobs;
+  }
+
+  List<Map<String, dynamic>> get _notifications {
+    final p = _partnerProv;
+    return p != null ? p.notifications : _localNotifications;
+  }
+
+  Map<String, dynamic> get _partnerProfile {
+    final p = _partnerProv;
+    return p != null ? p.partnerProfile : _localPartnerProfile;
+  }
+
+  Map<String, dynamic> get _serviceArea {
+    final p = _partnerProv;
+    return p != null ? p.serviceArea : _localServiceArea;
+  }
+
+  List<Map<String, dynamic>> get _workingHours {
+    final p = _partnerProv;
+    return p != null ? p.workingHours : _localWorkingHours;
+  }
+
+  Set<String> get _blackoutDates {
+    final p = _partnerProv;
+    return p != null ? p.blackoutDates : _localBlackoutDates;
+  }
+
+  List<Map<String, dynamic>> get _blackoutItems {
+    final p = _partnerProv;
+    return p != null ? p.blackoutItems : _localBlackoutItems;
+  }
+
+  Map<String, dynamic> get _earningsSummary {
+    final p = _partnerProv;
+    return p != null ? p.earningsSummary : _localEarningsSummary;
+  }
+
+  List<Map<String, dynamic>> get _earningsItems {
+    final p = _partnerProv;
+    return p != null ? p.earningsItems : _localEarningsItems;
+  }
+
+  Map<String, dynamic> get _earningsTotals {
+    final p = _partnerProv;
+    return p != null ? p.earningsTotals : _localEarningsTotals;
+  }
+
+  double get _walletBalance {
+    final p = _partnerProv;
+    return p != null ? p.walletBalance : _localWalletBalance;
+  }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _jobsSearchController.dispose();
+    _tabIndexNotifier.dispose();
     super.dispose();
   }
 
@@ -77,12 +169,18 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.skipInitialFetch) {
-      _isLoading = false;
+      _localIsLoading = false;
     } else {
-      _loadDashboardData();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadDashboardData();
+      });
       _pollTimer = Timer.periodic(
-        const Duration(seconds: 10),
-        (_) => _loadDashboardData(silent: true),
+        const Duration(seconds: 30),
+        (_) {
+          if (!RealtimeSocketService.instance.isConnected) {
+            _loadDashboardData(silent: true);
+          }
+        },
       );
     }
   }
@@ -90,29 +188,39 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !widget.skipInitialFetch) {
+      unawaited(RealtimeSocketService.instance.connect());
       _loadDashboardData(silent: true);
     }
   }
 
   Future<void> _loadDashboardData({bool silent = false}) async {
     if (!mounted) return;
-    if (_isRefreshing) return;
     final auth = context.read<AuthProvider>();
+    final prov = _partnerProv;
+    if (prov != null) {
+      await prov.fetchDashboardData(
+        silent: silent || prov.dashboard.isNotEmpty,
+        isAuthenticated: auth.isAuthenticated,
+      );
+      return;
+    }
+
+    if (_localIsRefreshing) return;
     if (!auth.isAuthenticated) {
       if (!silent) {
         setState(() {
-          _isLoading = false;
-          _gateMessage = null;
+          _localIsLoading = false;
+          _localGateMessage = null;
         });
       }
       return;
     }
 
-    _isRefreshing = true;
+    _localIsRefreshing = true;
     if (!silent) {
       setState(() {
-        _isLoading = true;
-        _gateMessage = null;
+        _localIsLoading = true;
+        _localGateMessage = null;
       });
     }
 
@@ -126,8 +234,10 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         ApiService.get(ApiConstants.partnerAvailability),
         ApiService.get(ApiConstants.partnerEarningsSummary),
         ApiService.get('${ApiConstants.partnerEarnings}?page=1&limit=50'),
-        ApiService.get(ApiConstants.wallet),
+        ApiService.get(ApiConstants.partnerWallet),
         ApiService.get(ApiConstants.partnerNotifications),
+        ApiService.get(ApiConstants.partnerBlackoutDates),
+        ApiService.get(ApiConstants.partnerServiceArea),
       ]);
 
       if (!mounted) return;
@@ -142,6 +252,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
       final earnLedgerRes = results[7];
       final walletRes = results[8];
       final notifRes = results[9];
+      final blackoutRes = results[10];
+      final areaRes = results[11];
 
       String? gateMsg;
       if (dashRes == null && ApiService.lastError != null) {
@@ -149,66 +261,71 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
       }
 
       setState(() {
-        _dashboard = dashRes is Map ? Map<String, dynamic>.from(dashRes) : {};
-        _requests = _parseJobList(reqRes);
-        _jobs = _parseJobList(jobsRes);
-        _completedJobs = _parseJobList(completedRes);
+        _localDashboard = dashRes is Map ? Map<String, dynamic>.from(dashRes) : {};
+        _localRequests = _parseJobList(reqRes);
+        _localJobs = _parseJobList(jobsRes);
+        _localCompletedJobs = _parseJobList(completedRes);
         if (notifRes is List) {
-          _notifications = notifRes
+          _localNotifications = notifRes
               .whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
         }
-        _partnerProfile = profileRes is Map ? Map<String, dynamic>.from(profileRes) : {};
-        _earningsSummary = earnSummaryRes is Map ? Map<String, dynamic>.from(earnSummaryRes) : {};
+        _localPartnerProfile = profileRes is Map ? Map<String, dynamic>.from(profileRes) : {};
+        if (areaRes is Map) {
+          _localServiceArea = Map<String, dynamic>.from(areaRes);
+        }
+        _localEarningsSummary = earnSummaryRes is Map ? Map<String, dynamic>.from(earnSummaryRes) : {};
         if (earnLedgerRes is Map) {
-          _earningsItems = earnLedgerRes['items'] is List
+          _localEarningsItems = earnLedgerRes['items'] is List
               ? (earnLedgerRes['items'] as List)
                   .whereType<Map>()
                   .map((e) => Map<String, dynamic>.from(e))
                   .toList()
               : [];
-          _earningsTotals = earnLedgerRes['totals'] is Map
+          _localEarningsTotals = earnLedgerRes['totals'] is Map
               ? Map<String, dynamic>.from(earnLedgerRes['totals'])
               : {};
         }
         if (walletRes is Map) {
-          _walletBalance = _numVal(walletRes['balance'] ?? walletRes['availableBalance']).toDouble();
+          _localWalletBalance = PartnerProvider.extractWalletBalance(walletRes);
         }
         if (availRes is Map) {
-          _isOnline = availRes['isOnline'] == true ||
+          _localIsOnline = availRes['isOnline'] == true ||
               availRes['online'] == true ||
               availRes['available'] == true;
           if (availRes['workingHours'] is List && (availRes['workingHours'] as List).isNotEmpty) {
-            final serverHours = (availRes['workingHours'] as List).whereType<Map>().toList();
-            for (final item in _workingHours) {
-              final match = serverHours.cast<Map?>().firstWhere(
-                    (s) => s != null && s['day']?.toString().toLowerCase() == item['day'],
-                    orElse: () => null,
-                  );
-              if (match != null) {
-                item['enabled'] = match['isAvailable'] ?? match['enabled'] ?? item['enabled'];
-                if (match['startTime'] != null) item['start'] = match['startTime'].toString();
-                if (match['endTime'] != null) item['end'] = match['endTime'].toString();
-              }
+            final parsedHours = PartnerProvider.parseWorkingHours(
+              _localWorkingHours,
+              availRes['workingHours'],
+            );
+            for (var i = 0; i < _localWorkingHours.length; i++) {
+              _localWorkingHours[i] = parsedHours[i];
             }
           }
         }
+        if (blackoutRes != null) {
+          final parsedBlackouts = PartnerProvider.parseBlackouts(blackoutRes);
+          _localBlackoutDates
+            ..clear()
+            ..addAll(parsedBlackouts.dates);
+          _localBlackoutItems = parsedBlackouts.items;
+        }
         if (!silent) {
-          _gateMessage = gateMsg;
-          _isLoading = false;
+          _localGateMessage = gateMsg;
+          _localIsLoading = false;
         }
       });
     } catch (e) {
       if (!mounted) return;
       if (!silent) {
         setState(() {
-          _gateMessage = ApiService.lastError ?? 'Could not load partner dashboard.';
-          _isLoading = false;
+          _localGateMessage = ApiService.lastError ?? 'Could not load partner dashboard.';
+          _localIsLoading = false;
         });
       }
     } finally {
-      _isRefreshing = false;
+      _localIsRefreshing = false;
     }
   }
 
@@ -226,31 +343,76 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   }
 
   Future<void> _toggleOnline(bool value) async {
+    if (_togglingOnline) return;
     final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
-    if (!isAuthenticated) {
-      setState(() => _isOnline = value);
-      return;
+    final prov = _partnerProv;
+
+    setState(() => _togglingOnline = true);
+    String? err;
+    try {
+      if (prov != null) {
+        err = await prov.toggleOnline(
+          value,
+          isAuthenticated: isAuthenticated,
+        );
+      } else {
+        setState(() => _localIsOnline = value);
+        if (isAuthenticated) {
+          final res = await ApiService.patch(ApiConstants.partnerAvailability, {
+            'isOnline': value,
+          });
+          if (res == null) {
+            if (mounted) {
+              setState(() => _localIsOnline = !value);
+            }
+            err = ApiService.lastError ?? 'Could not update online status.';
+          } else if (res is Map) {
+            final serverOnline =
+                res['isOnline'] ?? res['online'] ?? res['available'];
+            if (serverOnline is bool && mounted && serverOnline != _localIsOnline) {
+              setState(() => _localIsOnline = serverOnline);
+            }
+          }
+        }
+      }
+    } catch (_) {
+      if (prov != null) {
+        prov.setOnlineLocally(!value);
+      } else if (mounted) {
+        setState(() => _localIsOnline = !value);
+      }
+      err = 'Could not update online status.';
+    } finally {
+      if (mounted) {
+        setState(() => _togglingOnline = false);
+      }
     }
 
-    setState(() {
-      _togglingOnline = true;
-      _isOnline = value;
-    });
-
-    final res = await ApiService.patch(ApiConstants.partnerAvailability, {
-      'isOnline': value,
-    });
-
     if (!mounted) return;
-    setState(() => _togglingOnline = false);
-    if (res == null && ApiService.lastError != null) {
-      setState(() => _isOnline = !value);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ApiService.lastError!),
-          backgroundColor: const Color(0xFFDC2626),
-        ),
-      );
+    if (err != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(err),
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+        );
+    } else if (isAuthenticated) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              _isOnline
+                  ? 'You are now online and visible to customers.'
+                  : 'You are now offline — new job requests paused.',
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor:
+                _isOnline ? const Color(0xFF059669) : const Color(0xFF475569),
+          ),
+        );
     }
   }
 
@@ -340,6 +502,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    // Watch PartnerProvider at the Scaffold build root so every tab and the top bar
+    // rebuild together without calling Provider.watch during PageView layout passes.
+    context.maybeWatch<PartnerProvider>();
     final firstName = (auth.user?.name.trim().isNotEmpty == true)
         ? auth.user!.name.trim().split(' ').first
         : 'Partner';
@@ -349,29 +514,47 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
       body: SafeArea(
         child: Column(
           children: [
-            _buildTopBar(),
+            ValueListenableBuilder<int>(
+              valueListenable: _tabIndexNotifier,
+              builder: (_, activeTab, __) => _buildTopBar(activeTab),
+            ),
             Expanded(
-              child: IndexedStack(
-                index: _tabIndex,
-                children: [
-                  _buildDashboardTab(firstName),
-                  _buildJobsTab(),
-                  _buildAvailabilityTab(),
-                  _buildEarningsTab(),
-                  _buildProfileTab(auth),
-                ],
+              child: SwipeableTabView(
+                currentIndex: _tabIndexNotifier.value,
+                indexListenable: _tabIndexNotifier,
+                itemCount: 5,
+                onIndexChanged: _setTabIndex,
+                itemBuilder: (context, index) {
+                  switch (index) {
+                    case 0:
+                      return _buildDashboardTab(firstName);
+                    case 1:
+                      return _buildJobsTab();
+                    case 2:
+                      return _buildAvailabilityTab();
+                    case 3:
+                      return _buildEarningsTab();
+                    case 4:
+                      return _buildProfileTab(auth);
+                    default:
+                      return const SizedBox.shrink();
+                  }
+                },
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: ValueListenableBuilder<int>(
+        valueListenable: _tabIndexNotifier,
+        builder: (_, activeTab, __) => _buildBottomNav(activeTab),
+      ),
     );
   }
 
-  Widget _buildTopBar() {
-    if (_tabIndex >= 1 && _tabIndex <= 4) {
-      final title = switch (_tabIndex) {
+  Widget _buildTopBar(int activeTab) {
+    if (activeTab >= 1 && activeTab <= 4) {
+      final title = switch (activeTab) {
         1 => 'My Jobs',
         2 => 'Availability',
         3 => 'Earnings',
@@ -386,7 +569,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         child: Row(
           children: [
             IconButton(
-              onPressed: () => setState(() => _tabIndex = 0),
+              onPressed: () => _setTabIndex(0),
               icon: const Icon(Icons.arrow_back_rounded, size: 22, color: Color(0xFF0F172A)),
               padding: const EdgeInsets.all(6),
               constraints: const BoxConstraints(),
@@ -400,7 +583,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                 color: Color(0xFF4338CA),
               ),
             ),
-            if (_tabIndex == 4) ...[
+            if (activeTab == 4) ...[
               const Spacer(),
               IconButton(
                 onPressed: () => _showProfileDetailSheet(
@@ -421,14 +604,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
       );
     }
 
-    final joined = _partnerProfile['joined'] is Map
-        ? Map<String, dynamic>.from(_partnerProfile['joined'])
-        : <String, dynamic>{};
-    final addr = joined['address'] is Map
-        ? Map<String, dynamic>.from(joined['address'])
-        : <String, dynamic>{};
-    final city = (addr['city'] ?? '').toString().trim();
-    final serviceAreaText = city.isNotEmpty ? city : 'Set your service area';
+    final areaSummary = PartnerProvider.extractServiceAreaSummary(
+      _serviceArea,
+      _partnerProfile,
+    );
+    final serviceAreaText =
+        areaSummary.isNotEmpty ? areaSummary : 'Set your service area';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -441,7 +622,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _tabIndex = 2),
+              onTap: () => _setTabIndex(2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -449,6 +630,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   Image.asset(
                     'assets/images/logo.png',
                     height: 24,
+                    cacheHeight: 72,
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -497,61 +679,93 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           const SizedBox(width: 8),
           Material(
             color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-                decoration: BoxDecoration(
-                  color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _isOnline ? 'Online' : 'Offline',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: _isOnline ? const Color(0xFF047857) : const Color(0xFF475569),
-                      ),
+            child: Semantics(
+              button: true,
+              toggled: _isOnline,
+              label: _isOnline
+                  ? 'Online. Tap to go offline'
+                  : 'Offline. Tap to go online',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: _togglingOnline ? null : () => _toggleOnline(!_isOnline),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+                  decoration: BoxDecoration(
+                    color: _isOnline
+                        ? const Color(0xFFECFDF5)
+                        : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _isOnline
+                          ? const Color(0xFFA7F3D0)
+                          : const Color(0xFFE2E8F0),
                     ),
-                    const SizedBox(width: 8),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 34,
-                      height: 20,
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_togglingOnline) ...[
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              _isOnline
+                                  ? const Color(0xFF047857)
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        _isOnline ? 'Online' : 'Offline',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: _isOnline
+                              ? const Color(0xFF047857)
+                              : const Color(0xFF475569),
+                        ),
                       ),
-                      child: AnimatedAlign(
+                      const SizedBox(width: 8),
+                      AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
-                        alignment: _isOnline ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Color(0x1F000000),
-                                blurRadius: 2,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
+                        width: 34,
+                        height: 20,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          color: _isOnline
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFCBD5E1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: AnimatedAlign(
+                          duration: const Duration(milliseconds: 200),
+                          alignment: _isOnline
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            width: 16,
+                            height: 16,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Color(0x1F000000),
+                                  blurRadius: 2,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -627,9 +841,10 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: RepaintBoundary(
+        child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -718,10 +933,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 12),
                     child: InkWell(
-                      onTap: () => setState(() {
-                        _tabIndex = 1;
-                        _jobsFilterIndex = 0;
-                      }),
+                      onTap: () {
+                        setState(() {
+                          _jobsFilterIndex = 0;
+                        });
+                        _setTabIndex(1);
+                      },
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         width: double.infinity,
@@ -750,10 +967,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               _buildSectionCard(
                 title: "Today's schedule",
                 actionLabel: 'All jobs',
-                onAction: () => setState(() {
-                  _tabIndex = 1;
-                  _jobsFilterIndex = 1;
-                }),
+                onAction: () {
+                  setState(() {
+                    _jobsFilterIndex = 1;
+                  });
+                  _setTabIndex(1);
+                },
                 child: _jobs.isEmpty
                     ? Container(
                         width: double.infinity,
@@ -782,7 +1001,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               _buildSectionCard(
                 title: 'Earnings',
                 actionLabel: 'Details',
-                onAction: () => setState(() => _tabIndex = 3),
+                onAction: () => _setTabIndex(3),
                 child: Column(
                   children: [
                     Row(
@@ -892,16 +1111,24 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
             ],
           ],
         ),
+        ),
       ),
     );
   }
 
   Widget _buildRequestCard(Map<String, dynamic> job) {
     final id = (job['id'] ?? job['_id'] ?? '').toString();
-    final service = (job['service'] ?? job['serviceName'] ?? 'Service Request').toString();
-    final customer = (job['customer'] ?? job['customerName'] ?? 'Customer').toString();
-    final location = (job['location'] ?? job['address'] ?? 'Hyderabad').toString();
-    final amount = _numVal(job['amount'] ?? job['partnerEarning']);
+    final service = _extractJobServiceName(job);
+    final customer = _extractJobCustomerName(job);
+    final location = _extractJobLocation(job);
+    final amount = _numVal(job['price'] ?? job['amount'] ?? job['partnerEarning']);
+    final scheduleText = _formatJobSchedule(job);
+    final assignedByAdmin = job['assignedByAdmin'] == true;
+    final subtitleParts = <String>[
+      if (customer != 'Customer' || location.isEmpty) customer,
+      if (location.isNotEmpty) location,
+      if (scheduleText.isNotEmpty && scheduleText != 'Scheduled') scheduleText,
+    ];
     final busy = _mutatingJobId == id;
 
     return Container(
@@ -927,15 +1154,19 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7ED),
+                  color: assignedByAdmin
+                      ? const Color(0xFFEEF2FF)
+                      : const Color(0xFFFFF7ED),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
-                  'NEW JOB REQUEST',
+                child: Text(
+                  assignedByAdmin ? 'ASSIGNED TO YOU' : 'NEW JOB REQUEST',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFFEA580C),
+                    color: assignedByAdmin
+                        ? const Color(0xFF4338CA)
+                        : const Color(0xFFEA580C),
                     letterSpacing: 0.4,
                   ),
                 ),
@@ -962,7 +1193,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            '$customer • $location',
+            subtitleParts.join(' • '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
@@ -1016,9 +1247,41 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     return (s ?? job['serviceName'] ?? 'Service').toString();
   }
 
+  String _extractJobCustomerName(Map<String, dynamic> job) {
+    final c = job['customer'];
+    if (c is Map && c['name'] != null) {
+      return c['name'].toString();
+    }
+    return (c ?? job['customerName'] ?? 'Customer').toString();
+  }
+
+  String _extractJobLocation(Map<String, dynamic> job) {
+    final loc = job['location'];
+    if (loc is Map) {
+      return [loc['line1'], loc['area'], loc['city'], loc['pincode']]
+          .where((e) => e != null && e.toString().trim().isNotEmpty)
+          .map((e) => e.toString().trim())
+          .join(', ');
+    }
+    return (loc ?? job['address'] ?? job['area'] ?? '').toString();
+  }
+
+  num _extractJobAmount(Map<String, dynamic> job) {
+    final p = job['price'];
+    if (p is Map) {
+      return _numVal(p['partnerEarning'] ?? p['total']);
+    }
+    return _numVal(job['amount'] ?? job['partnerEarning'] ?? job['price']);
+  }
+
   String _formatJobSchedule(Map<String, dynamic> job) {
-    final raw = (job['scheduledAt'] ?? job['date'] ?? '').toString();
-    final slot = (job['slot'] ?? '').toString();
+    final sched = job['schedule'];
+    final raw = sched is Map
+        ? (sched['scheduledAt'] ?? sched['date'] ?? '').toString()
+        : (job['scheduledAt'] ?? job['date'] ?? '').toString();
+    final slot = sched is Map
+        ? (sched['slot'] ?? '').toString()
+        : (job['slot'] ?? '').toString();
     if (raw.isEmpty) return slot.isNotEmpty ? slot : 'Scheduled';
     final dt = DateTime.tryParse(raw)?.toLocal();
     if (dt == null) return slot.isNotEmpty ? '$raw, $slot' : raw;
@@ -1106,9 +1369,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
   Widget _buildJobListTile(Map<String, dynamic> job) {
     final service = _extractJobServiceName(job);
-    final customer = (job['customer'] ?? job['customerName'] ?? 'Customer').toString();
-    final location = (job['location'] ?? job['address'] ?? '').toString();
-    final amount = _numVal(job['amount'] ?? job['partnerEarning']);
+    final customer = _extractJobCustomerName(job);
+    final location = _extractJobLocation(job);
+    final amount = _extractJobAmount(job);
     final status = (job['status'] ?? '').toString();
     final scheduleText = _formatJobSchedule(job);
     final imageUrl = _resolveJobImageUrl(job);
@@ -1131,6 +1394,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               child: imageUrl != null
                   ? Image.network(
                       imageUrl,
+                      cacheWidth: 180,
+                      gaplessPlayback: true,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const Icon(
                         Icons.work_outline_rounded,
@@ -1279,329 +1544,26 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     final jobId = (initialJob['id'] ?? initialJob['_id'] ?? '').toString();
     if (jobId.isEmpty) return;
 
-    Map<String, dynamic> currentJob = Map<String, dynamic>.from(initialJob);
-    final otpController = TextEditingController();
-    bool submitting = false;
-    String? actionError;
-
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final status = (currentJob['status'] ?? '').toString().toLowerCase();
-            final service = _extractJobServiceName(currentJob);
-            final customer =
-                (currentJob['customer'] ?? currentJob['customerName'] ?? 'Customer')
-                    .toString();
-            final location =
-                (currentJob['location'] ?? currentJob['address'] ?? '').toString();
-            final amount = _numVal(currentJob['amount'] ?? currentJob['partnerEarning']);
-            final scheduleText = _formatJobSchedule(currentJob);
-            final badge = _jobStatusStyle(status);
-
-            Future<void> runStatusAction({
-              required String method,
-              required String endpoint,
-              required Map<String, dynamic> body,
-              required String successMessage,
-            }) async {
-              setSheetState(() {
-                submitting = true;
-                actionError = null;
-              });
-
-              final dynamic res = method == 'PATCH'
-                  ? await ApiService.patch(endpoint, body)
-                  : await ApiService.post(endpoint, body);
-
-              if (!mounted || !ctx.mounted) return;
-
-              if (res != null) {
-                if (res is Map) {
-                  currentJob = Map<String, dynamic>.from(res);
-                }
-                setSheetState(() => submitting = false);
-                await _loadDashboardData(silent: true);
-                if (!mounted || !ctx.mounted) return;
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(successMessage),
-                    backgroundColor: const Color(0xFF15803D),
-                  ),
-                );
-              } else {
-                setSheetState(() {
-                  submitting = false;
-                  actionError = ApiService.lastError ?? 'Could not update job status.';
-                });
-              }
-            }
-
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                16,
-                20,
-                MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          service,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: badge.bg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          badge.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: badge.fg,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFF64748B)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          customer,
-                          style: const TextStyle(fontSize: 13.5, color: Color(0xFF334155)),
-                        ),
-                      ),
-                      if (amount > 0)
-                        Text(
-                          _formatInr(amount),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF4338CA),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFF64748B)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          scheduleText,
-                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (location.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF64748B)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            location,
-                            style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  if (actionError != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFFECACA)),
-                      ),
-                      child: Text(
-                        actionError!,
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFFDC2626)),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 18),
-                  if (status == 'assigned' || status == 'confirmed')
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: submitting
-                            ? null
-                            : () => runStatusAction(
-                                  method: 'PATCH',
-                                  endpoint: '/bookings/$jobId/status',
-                                  body: {'status': 'en_route'},
-                                  successMessage: 'Status updated: On the way to customer.',
-                                ),
-                        icon: const Icon(Icons.directions_car_outlined),
-                        label: Text(submitting ? 'Updating...' : 'On the way to customer'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4338CA),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (status == 'en_route')
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: submitting
-                            ? null
-                            : () => runStatusAction(
-                                  method: 'PATCH',
-                                  endpoint: '/bookings/$jobId/status',
-                                  body: {'status': 'arrived'},
-                                  successMessage: 'Status updated: Arrived at customer location.',
-                                ),
-                        icon: const Icon(Icons.where_to_vote_outlined),
-                        label: Text(submitting ? 'Updating...' : 'Mark as Arrived'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4338CA),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (status == 'arrived') ...[
-                    TextField(
-                      controller: otpController,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      decoration: InputDecoration(
-                        labelText: 'Customer Start Code (OTP)',
-                        hintText: 'Enter code from customer',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: submitting
-                            ? null
-                            : () {
-                                final otp = otpController.text.trim();
-                                if (otp.isEmpty) {
-                                  setSheetState(() {
-                                    actionError = 'Please enter the customer start code.';
-                                  });
-                                  return;
-                                }
-                                runStatusAction(
-                                  method: 'POST',
-                                  endpoint: '${ApiConstants.partnerJobs}/$jobId/verify-start',
-                                  body: {'otp': otp},
-                                  successMessage: 'Service started.',
-                                );
-                              },
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(submitting ? 'Starting...' : 'Verify OTP & Start Job'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF4338CA),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ] else if (status == 'in_progress' || status == 'started')
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: submitting
-                            ? null
-                            : () => runStatusAction(
-                                  method: 'POST',
-                                  endpoint: '${ApiConstants.partnerJobs}/$jobId/complete',
-                                  body: {},
-                                  successMessage: 'Job marked as completed.',
-                                ),
-                        icon: const Icon(Icons.check_circle_outline_rounded),
-                        label: Text(submitting ? 'Completing...' : 'Complete Job'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF059669),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        BookingChatSheet.show(
-                          ctx,
-                          bookingId: jobId,
-                          peerName: customer,
-                          serviceName: service,
-                        );
-                      },
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                      label: const Text('Chat with customer'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF4338CA),
-                        side: const BorderSide(color: Color(0xFFC7D2FE)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (ctx) => _PartnerJobDetailsSheet(
+        jobId: jobId,
+        initialJob: initialJob,
+        onJobChanged: () => _loadDashboardData(silent: true),
+        formatInr: _formatInr,
+        extractServiceName: _extractJobServiceName,
+        extractCustomerName: _extractJobCustomerName,
+        extractLocation: _extractJobLocation,
+        extractAmount: _extractJobAmount,
+        formatSchedule: _formatJobSchedule,
+        jobStatusStyle: _jobStatusStyle,
+        numVal: _numVal,
+      ),
     );
-
-    otpController.dispose();
   }
 
   Widget _buildJobsTab() {
@@ -1644,8 +1606,10 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: RepaintBoundary(
+        child: ListView(
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           // Search input + Filter icon button
           Row(
@@ -1797,6 +1761,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               );
             }),
         ],
+        ),
       ),
     );
   }
@@ -2037,8 +2002,10 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: RepaintBoundary(
+        child: ListView(
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
           // Hero Total earned card
           Container(
@@ -2556,6 +2523,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           else
             ...filteredItems.map(_buildEarningTransactionCard),
         ],
+        ),
       ),
     );
   }
@@ -2782,6 +2750,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     );
     String? nameError;
     String? phoneError;
+    String? saveError;
     bool isSaving = false;
 
     await showModalBottomSheet<void>(
@@ -2916,6 +2885,17 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                       ],
                     ),
                   ),
+                  if (saveError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      saveError!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFDC2626),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -2943,22 +2923,30 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                               ? null
                               : () async {
                                   final trimmedName = nameController.text.trim();
-                                  final trimmedPhone = phoneController.text.trim();
+                                  final cleanPhone = phoneController.text
+                                      .trim()
+                                      .replaceAll(RegExp(r'\D'), '');
+                                  final normalizedPhone =
+                                      cleanPhone.startsWith('91') &&
+                                              cleanPhone.length == 12
+                                          ? cleanPhone.substring(2)
+                                          : cleanPhone;
                                   String? nextNameErr;
                                   String? nextPhoneErr;
                                   if (trimmedName.length < 2) {
                                     nextNameErr = 'Enter your full name (at least 2 characters).';
-                                  } else if (trimmedName.length > 60) {
-                                    nextNameErr = 'Name is too long (max 60 characters).';
+                                  } else if (trimmedName.length > 80) {
+                                    nextNameErr = 'Name is too long (max 80 characters).';
                                   }
-                                  if (trimmedPhone.isNotEmpty &&
-                                      !RegExp(r'^[6-9]\d{9}$').hasMatch(trimmedPhone)) {
+                                  if (!RegExp(r'^\d{10}$')
+                                      .hasMatch(normalizedPhone)) {
                                     nextPhoneErr = 'Enter a valid 10-digit mobile number.';
                                   }
                                   if (nextNameErr != null || nextPhoneErr != null) {
                                     setSheetState(() {
                                       nameError = nextNameErr;
                                       phoneError = nextPhoneErr;
+                                      saveError = null;
                                     });
                                     return;
                                   }
@@ -2966,27 +2954,61 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                                   setSheetState(() {
                                     nameError = null;
                                     phoneError = null;
+                                    saveError = null;
                                     isSaving = true;
                                   });
 
-                                  if (auth.isAuthenticated) {
-                                    await ApiService.patch(
-                                      ApiConstants.partnerProfile,
-                                      {
-                                        'name': trimmedName,
-                                        'phone': trimmedPhone,
-                                      },
+                                  String? err;
+                                  final prov = _partnerProv;
+                                  if (prov != null) {
+                                    err = await prov.updateProfile(
+                                      name: trimmedName,
+                                      phone: normalizedPhone,
+                                      isAuthenticated: auth.isAuthenticated,
                                     );
+                                  } else {
+                                    if (auth.isAuthenticated) {
+                                      final res = await ApiService.patch(
+                                        ApiConstants.partnerProfile,
+                                        {
+                                          'name': trimmedName,
+                                          'phone': normalizedPhone,
+                                        },
+                                      );
+                                      if (res == null) {
+                                        err = ApiService.lastError ??
+                                            'Could not update profile.';
+                                      }
+                                    }
+                                    if (err == null && mounted) {
+                                      setState(() {
+                                        _localPartnerProfile['name'] = trimmedName;
+                                        _localPartnerProfile['phone'] =
+                                            normalizedPhone;
+                                      });
+                                    }
                                   }
 
                                   if (!mounted) return;
-                                  setState(() {
-                                    _partnerProfile['name'] = trimmedName;
-                                    _partnerProfile['phone'] = trimmedPhone;
-                                  });
+                                  if (err != null) {
+                                    if (ctx.mounted) {
+                                      setSheetState(() {
+                                        isSaving = false;
+                                        saveError = err;
+                                      });
+                                    }
+                                    return;
+                                  }
+
+                                  await auth.syncPartnerContact(
+                                    name: trimmedName,
+                                    phone: normalizedPhone,
+                                  );
+
                                   if (ctx.mounted) {
                                     Navigator.of(ctx).pop();
                                   }
+                                  if (!mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text('Profile updated.'),
@@ -3124,11 +3146,16 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
             .map((e) => e.toString().trim())
             .join(', ')
         : '';
-    final address = (_partnerProfile['serviceArea']?.toString().isNotEmpty == true)
-        ? _partnerProfile['serviceArea'].toString()
+    final serviceAreaSummary = PartnerProvider.extractServiceAreaSummary(
+      _serviceArea,
+      _partnerProfile,
+    );
+    final address = serviceAreaSummary.isNotEmpty
+        ? serviceAreaSummary
         : (_partnerProfile['address']?.toString().isNotEmpty == true
             ? _partnerProfile['address'].toString()
             : (joinedAddr.isNotEmpty ? joinedAddr : 'Set your service area'));
+    final docCount = (_partnerProfile['kycDocumentsCount'] as num?)?.toInt() ?? 2;
     final servicesText = skills.isNotEmpty
         ? skills.join(', ')
         : (categories.isNotEmpty ? categories.join(', ') : 'General Service');
@@ -3147,8 +3174,10 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+      child: RepaintBoundary(
+        child: ListView(
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         children: [
           // Profile Summary Card
           Container(
@@ -3374,8 +3403,8 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                               const SizedBox(height: 2),
                               Text(
                                 isVerified
-                                    ? '2 documents · verified'
-                                    : '2 documents · pending review',
+                                    ? '$docCount documents · verified'
+                                    : '$docCount documents · pending review',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -3430,9 +3459,14 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   ),
                 );
                 if (updated != null && updated.isNotEmpty && mounted) {
-                  setState(() {
-                    _partnerProfile['serviceArea'] = updated;
-                  });
+                  final prov = _partnerProv;
+                  if (prov != null) {
+                    prov.setServiceAreaSummary(updated);
+                  } else {
+                    setState(() {
+                      _localPartnerProfile['serviceArea'] = updated;
+                    });
+                  }
                 }
               },
             ),
@@ -3454,7 +3488,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
               icon: Icons.work_outline,
               title: 'My jobs',
               subtitle: 'Requests, upcoming and past jobs',
-              onTap: () => setState(() => _tabIndex = 1),
+              onTap: () => _setTabIndex(1),
             ),
             _ProfileMenuItem(
               icon: Icons.trending_up,
@@ -3554,6 +3588,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -3947,14 +3982,25 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              await ApiService.post('/partner/safety/sos', {});
+              final res = await ApiService.post(ApiConstants.partnerSafetySos, {});
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('SOS alert sent to HomeCareX Safety Team.'),
-                  backgroundColor: Color(0xFFDC2626),
-                ),
-              );
+              if (res != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('SOS alert sent to HomeCareX Safety Team.'),
+                    backgroundColor: Color(0xFFDC2626),
+                  ),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ApiService.lastError ?? 'Could not send SOS alert. Call 112 immediately.',
+                    ),
+                    backgroundColor: const Color(0xFFDC2626),
+                  ),
+                );
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
@@ -4041,9 +4087,14 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   }
 
   Future<void> _markNotificationRead(String id) async {
+    final prov = _partnerProv;
+    if (prov != null) {
+      await prov.markNotificationRead(id);
+      return;
+    }
     final nowIso = DateTime.now().toIso8601String();
     setState(() {
-      for (final n in _notifications) {
+      for (final n in _localNotifications) {
         if ((n['id'] ?? n['_id']).toString() == id) {
           n['readAt'] = nowIso;
         }
@@ -4053,9 +4104,14 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   }
 
   Future<void> _markAllNotificationsRead() async {
+    final prov = _partnerProv;
+    if (prov != null) {
+      await prov.markAllNotificationsRead();
+      return;
+    }
     final nowIso = DateTime.now().toIso8601String();
     setState(() {
-      for (final n in _notifications) {
+      for (final n in _localNotifications) {
         n['readAt'] ??= nowIso;
       }
     });
@@ -4142,9 +4198,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   _markNotificationRead(id);
                 }
                 setState(() {
-                  _tabIndex = 1;
                   _jobsFilterIndex = 1;
                 });
+                _setTabIndex(1);
               },
               borderRadius: BorderRadius.circular(8),
               child: Container(
@@ -4213,9 +4269,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
             child: ElevatedButton(
               onPressed: () {
                 setState(() {
-                  _tabIndex = 1;
                   _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
                 });
+                _setTabIndex(1);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF4338CA),
@@ -4333,9 +4389,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                           }
                           Navigator.pop(ctx);
                           setState(() {
-                            _tabIndex = 1;
                             _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
                           });
+                          _setTabIndex(1);
                         },
                       );
                     },
@@ -4348,9 +4404,9 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   onPressed: () {
                     Navigator.pop(ctx);
                     setState(() {
-                      _tabIndex = 1;
                       _jobsFilterIndex = _requests.isNotEmpty ? 0 : 1;
                     });
+                    _setTabIndex(1);
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF4338CA),
@@ -4377,30 +4433,75 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
     return '${h12.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} $suffix';
   }
 
-  int _hoursBetween(String start, String end) {
-    final sParts = start.split(':');
-    final eParts = end.split(':');
-    final sh = int.tryParse(sParts.isNotEmpty ? sParts[0] : '9') ?? 9;
-    final eh = int.tryParse(eParts.isNotEmpty ? eParts[0] : '18') ?? 18;
-    return (eh - sh).clamp(0, 24);
+  int _toMinutes(String hhmm) {
+    final parts = hhmm.split(':');
+    final h = int.tryParse(parts.isNotEmpty ? parts[0] : '0') ?? 0;
+    final m = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
+    return h * 60 + m;
   }
 
-  Future<void> _toggleWorkingDay(int index) async {
+  int _minutesBetween(String start, String end) {
+    final diff = _toMinutes(end) - _toMinutes(start);
+    return diff.clamp(0, 24 * 60);
+  }
+
+  String _formatDuration(int minutes) {
+    if (minutes <= 0) return '0h';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (m == 0) return '${h}h';
+    if (h == 0) return '${m}m';
+    return '${h}h ${m}m';
+  }
+
+  Future<String?> _saveWorkingHours(List<Map<String, dynamic>> nextHours) async {
+    final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
+    final prov = _partnerProv;
+    if (prov != null) {
+      return prov.saveWorkingHours(
+        nextHours,
+        isAuthenticated: isAuthenticated,
+      );
+    }
+
+    final validationError = PartnerProvider.validateWorkingHours(nextHours);
+    if (validationError != null) return validationError;
+
+    final snapshot =
+        _localWorkingHours.map((e) => Map<String, dynamic>.from(e)).toList();
     setState(() {
-      _workingHours[index]['enabled'] = !(_workingHours[index]['enabled'] == true);
+      for (var i = 0; i < _localWorkingHours.length && i < nextHours.length; i++) {
+        _localWorkingHours[i] = Map<String, dynamic>.from(nextHours[i]);
+      }
     });
-    if (context.read<AuthProvider>().isAuthenticated) {
-      await ApiService.patch(ApiConstants.partnerAvailability, {
-        'workingHours': _workingHours
-            .map((w) => {
-                  'day': w['day'],
-                  'isAvailable': w['enabled'] == true,
-                  'startTime': w['start'],
-                  'endTime': w['end'],
-                })
-            .toList(),
+
+    if (!isAuthenticated) return null;
+
+    final res = await ApiService.patch(ApiConstants.partnerAvailability, {
+      'workingHours': PartnerProvider.serializeWorkingHours(_localWorkingHours),
+    });
+    if (res == null) {
+      if (mounted) {
+        setState(() {
+          for (var i = 0; i < _localWorkingHours.length && i < snapshot.length; i++) {
+            _localWorkingHours[i] = snapshot[i];
+          }
+        });
+      }
+      return ApiService.lastError ?? 'Could not update working hours.';
+    }
+    if (res is Map && res['workingHours'] is List && mounted) {
+      final parsed = PartnerProvider.parseWorkingHours(
+        _localWorkingHours,
+        res['workingHours'],
+      );
+      setState(() {
+        for (var i = 0; i < _localWorkingHours.length && i < parsed.length; i++) {
+          _localWorkingHours[i] = parsed[i];
+        }
       });
     }
+    return null;
   }
 
   Widget _buildAvailabilityTab() {
@@ -4411,17 +4512,23 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
         ? '${_format12h(todaySlot['start'].toString())} – ${_format12h(todaySlot['end'].toString())}'
         : 'Day off';
 
-    int totalWeeklyHours = 0;
+    int totalWeeklyMinutes = 0;
     for (final w in _workingHours) {
       if (w['enabled'] == true) {
-        totalWeeklyHours += _hoursBetween(w['start'].toString(), w['end'].toString());
+        totalWeeklyMinutes +=
+            _minutesBetween(w['start'].toString(), w['end'].toString());
       }
     }
+    final weeklyHoursLabel = totalWeeklyMinutes % 60 == 0
+        ? '${totalWeeklyMinutes ~/ 60} hrs / week'
+        : '${(totalWeeklyMinutes / 60).toStringAsFixed(1)} hrs / week';
 
     return RefreshIndicator(
       onRefresh: _loadDashboardData,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      child: RepaintBoundary(
+        child: ListView(
+          physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           // 1. Your status card
           Container(
@@ -4494,10 +4601,39 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                             : BorderSide.none,
                       ),
                     ),
-                    child: Text(
-                      _isOnline ? 'Go Offline' : 'Go Online',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                    ),
+                    child: _togglingOnline
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    _isOnline
+                                        ? const Color(0xFFDC2626)
+                                        : Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _isOnline ? 'Going Offline...' : 'Going Online...',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            _isOnline ? 'Go Offline' : 'Go Online',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -4590,7 +4726,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Text(
-                        '$totalWeeklyHours hrs / week',
+                        weeklyHoursLabel,
                         style: const TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -4605,15 +4741,15 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   final w = _workingHours[i];
                   final enabled = w['enabled'] == true;
                   final isTodayRow = i == weekdayIndex;
-                  final hrs = enabled
-                      ? _hoursBetween(w['start'].toString(), w['end'].toString())
+                  final mins = enabled
+                      ? _minutesBetween(w['start'].toString(), w['end'].toString())
                       : 0;
                   final rangeText = enabled
                       ? '${_format12h(w['start'].toString())} – ${_format12h(w['end'].toString())}'
                       : 'Day off';
 
                   return InkWell(
-                    onTap: () => _toggleWorkingDay(i),
+                    onTap: () => _showEditWorkingHoursSheet(focusDayIndex: i),
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
@@ -4694,12 +4830,20 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                             ),
                           ),
                           Text(
-                            enabled ? '${hrs}h' : 'Off',
+                            enabled ? _formatDuration(mins) : 'Off',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: enabled ? const Color(0xFF4338CA) : const Color(0xFF94A3B8),
                             ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.edit_outlined,
+                            size: 14,
+                            color: enabled
+                                ? const Color(0xFF6366F1)
+                                : const Color(0xFF94A3B8),
                           ),
                         ],
                       ),
@@ -4711,7 +4855,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   width: double.infinity,
                   height: 44,
                   child: ElevatedButton.icon(
-                    onPressed: _showEditWorkingHoursSheet,
+                    onPressed: () => _showEditWorkingHoursSheet(),
                     icon: const Icon(Icons.access_time_rounded, size: 17),
                     label: const Text(
                       'Change working hours',
@@ -4796,10 +4940,12 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => setState(() {
-                      _tabIndex = 1;
-                      _jobsFilterIndex = 1;
-                    }),
+                    onTap: () {
+                      setState(() {
+                        _jobsFilterIndex = 1;
+                      });
+                      _setTabIndex(1);
+                    },
                     child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -4858,6 +5004,7 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
           // 5. Next 30 days card
           _buildNext30DaysCard(),
         ],
+        ),
       ),
     );
   }
@@ -5000,6 +5147,167 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
   }
 
   Future<void> _pickBlackoutDate() async {
+    if (_blackoutItems.isNotEmpty || _blackoutDates.isNotEmpty) {
+      await _showBlackoutDatesSheet();
+      return;
+    }
+    await _pickAndAddBlackoutDate();
+  }
+
+  Future<void> _showBlackoutDatesSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      "Days I can't work",
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _pickAndAddBlackoutDate();
+                    },
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Add day off'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4F46E5),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (_blackoutDates.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    'No blackout dates scheduled.',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _blackoutItems.isNotEmpty
+                        ? _blackoutItems.length
+                        : _blackoutDates.length,
+                    separatorBuilder: (_, __) =>
+                        const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, idx) {
+                      final item = _blackoutItems.isNotEmpty
+                          ? _blackoutItems[idx]
+                          : <String, dynamic>{
+                              'id': '',
+                              'date': _blackoutDates.elementAt(idx),
+                              'reason': 'Day off',
+                            };
+                      final date = item['date'].toString();
+                      final id = (item['id'] ?? '').toString();
+                      final reason = (item['reason'] ?? '').toString();
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.event_busy_rounded,
+                          color: Color(0xFFEA580C),
+                        ),
+                        title: Text(
+                          date,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: reason.isNotEmpty
+                            ? Text(
+                                reason,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
+                              )
+                            : null,
+                        trailing: IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Color(0xFFDC2626),
+                          ),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _removeBlackoutDate(date, id: id);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _removeBlackoutDate(String date, {String? id}) async {
+    final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
+    final prov = _partnerProv;
+    String? err;
+    if (prov != null) {
+      err = await prov.removeBlackoutDate(
+        date,
+        id: id,
+        isAuthenticated: isAuthenticated,
+      );
+    } else {
+      if (isAuthenticated && id != null && id.isNotEmpty) {
+        final res = await ApiService.delete(
+          '${ApiConstants.partnerBlackoutDates}/$id',
+        );
+        if (res == null) {
+          err = ApiService.lastError ?? 'Could not remove day off.';
+        }
+      }
+      if (err == null && mounted) {
+        setState(() {
+          _localBlackoutDates.remove(date);
+          _localBlackoutItems.removeWhere((b) => b['date'] == date);
+        });
+      }
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(err ?? 'Removed $date from days off.'),
+        backgroundColor:
+            err != null ? const Color(0xFFDC2626) : const Color(0xFF4338CA),
+      ),
+    );
+  }
+
+  Future<void> _pickAndAddBlackoutDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
@@ -5011,97 +5319,126 @@ class _PartnerDashboardScreenState extends State<PartnerDashboardScreen>
 
     final key =
         '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-    setState(() => _blackoutDates.add(key));
 
-    if (context.read<AuthProvider>().isAuthenticated) {
-      await ApiService.post('/partner/blackout-dates', {'date': key});
+    final reasonController = TextEditingController(text: 'Personal leave');
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Add day off ($key)'),
+        content: TextField(
+          controller: reasonController,
+          maxLength: 200,
+          decoration: const InputDecoration(
+            labelText: 'Reason',
+            hintText: 'e.g. Personal leave, Family event',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = reasonController.text.trim();
+              if (text.isNotEmpty) Navigator.pop(ctx, text);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF4F46E5),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    reasonController.dispose();
+    if (reason == null || reason.trim().isEmpty || !mounted) return;
+
+    final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
+    final prov = _partnerProv;
+    String? err;
+
+    if (prov != null) {
+      err = await prov.addBlackoutDate(
+        key,
+        reason,
+        isAuthenticated: isAuthenticated,
+      );
+    } else {
+      if (isAuthenticated) {
+        final res = await ApiService.post(ApiConstants.partnerBlackoutDates, {
+          'date': key,
+          'reason': reason,
+        });
+        if (res is Map) {
+          _localBlackoutDates.add(key);
+          _localBlackoutItems.add({
+            'id': (res['id'] ?? res['_id'] ?? '').toString(),
+            'date': key,
+            'reason': reason,
+          });
+          if (mounted) setState(() {});
+        } else {
+          err = ApiService.lastError ?? 'Could not add day off.';
+        }
+      } else {
+        setState(() {
+          _localBlackoutDates.add(key);
+          _localBlackoutItems.add({'id': '', 'date': key, 'reason': reason});
+        });
+      }
     }
+
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Added $key as a day off.'),
-        backgroundColor: const Color(0xFF4338CA),
+        content: Text(err ?? 'Added $key as a day off.'),
+        backgroundColor:
+            err != null ? const Color(0xFFDC2626) : const Color(0xFF4338CA),
       ),
     );
   }
 
-  void _showEditWorkingHoursSheet() {
-    showModalBottomSheet(
+  void _showEditWorkingHoursSheet({int? focusDayIndex}) {
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Change working hours',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+      builder: (_) => _EditWorkingHoursSheet(
+        initialHours: _workingHours,
+        focusDayIndex: focusDayIndex,
+        format12h: _format12h,
+        minutesBetween: _minutesBetween,
+        formatDuration: _formatDuration,
+        onSave: _saveWorkingHours,
+        onSavedSuccess: () {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Working hours updated.'),
+                backgroundColor: Color(0xFF059669),
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Tap any day to toggle whether you work that day.',
-                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 12),
-              ...List.generate(_workingHours.length, (i) {
-                final w = _workingHours[i];
-                final enabled = w['enabled'] == true;
-                return SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    w['label'].toString(),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    enabled
-                        ? '${_format12h(w['start'].toString())} – ${_format12h(w['end'].toString())}'
-                        : 'Day off',
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                  ),
-                  value: enabled,
-                  activeTrackColor: const Color(0xFF4F46E5),
-                  onChanged: (_) async {
-                    await _toggleWorkingDay(i);
-                    setSheetState(() {});
-                  },
-                );
-              }),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4F46E5),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ],
-          ),
-        ),
+            );
+        },
       ),
     );
   }
 
-  Widget _buildBottomNav() {
+  Widget _buildBottomNav(int activeTab) {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
       ),
       child: BottomNavigationBar(
-        currentIndex: _tabIndex,
-        onTap: (i) => setState(() => _tabIndex = i),
+        currentIndex: activeTab,
+        onTap: _setTabIndex,
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
         selectedItemColor: const Color(0xFF4338CA),
@@ -5149,4 +5486,1311 @@ class _ProfileMenuItem {
     required this.subtitle,
     required this.onTap,
   });
+}
+
+class _PartnerJobDetailsSheet extends StatefulWidget {
+  final String jobId;
+  final Map<String, dynamic> initialJob;
+  final Future<void> Function() onJobChanged;
+  final String Function(num?) formatInr;
+  final String Function(Map<String, dynamic>) extractServiceName;
+  final String Function(Map<String, dynamic>) extractCustomerName;
+  final String Function(Map<String, dynamic>) extractLocation;
+  final num Function(Map<String, dynamic>) extractAmount;
+  final String Function(Map<String, dynamic>) formatSchedule;
+  final ({String label, Color bg, Color fg}) Function(String) jobStatusStyle;
+  final num Function(dynamic, [num]) numVal;
+
+  const _PartnerJobDetailsSheet({
+    required this.jobId,
+    required this.initialJob,
+    required this.onJobChanged,
+    required this.formatInr,
+    required this.extractServiceName,
+    required this.extractCustomerName,
+    required this.extractLocation,
+    required this.extractAmount,
+    required this.formatSchedule,
+    required this.jobStatusStyle,
+    required this.numVal,
+  });
+
+  @override
+  State<_PartnerJobDetailsSheet> createState() => _PartnerJobDetailsSheetState();
+}
+
+class _PartnerJobDetailsSheetState extends State<_PartnerJobDetailsSheet> {
+  late Map<String, dynamic> _currentJob;
+  List<Map<String, dynamic>> _extraCharges = [];
+  final TextEditingController _otpController = TextEditingController();
+  bool _submitting = false;
+  bool _loadingDetail = false;
+  String? _actionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentJob = Map<String, dynamic>.from(widget.initialJob);
+    _loadJobDetail();
+  }
+
+  @override
+  void dispose() {
+    _otpController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadJobDetail() async {
+    if (widget.jobId.startsWith('BK-')) return;
+    setState(() => _loadingDetail = true);
+    final results = await Future.wait([
+      ApiService.get('${ApiConstants.partnerJobs}/${widget.jobId}'),
+      ApiService.get('${ApiConstants.partnerJobs}/${widget.jobId}/extra-charges'),
+    ]);
+    if (!mounted) return;
+    final detail = results[0];
+    final charges = results[1];
+    setState(() {
+      _loadingDetail = false;
+      if (detail is Map) {
+        _currentJob = Map<String, dynamic>.from(detail);
+      }
+      if (charges is List) {
+        _extraCharges = charges
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    });
+  }
+
+  Future<void> _runAction({
+    required String method,
+    required String endpoint,
+    required Map<String, dynamic> body,
+    required String successMessage,
+    bool closeOnSuccess = true,
+  }) async {
+    setState(() {
+      _submitting = true;
+      _actionError = null;
+    });
+
+    final dynamic res = method == 'PATCH'
+        ? await ApiService.patch(endpoint, body)
+        : await ApiService.post(endpoint, body);
+
+    if (!mounted) return;
+
+    if (res != null) {
+      if (res is Map && res['status'] != null) {
+        _currentJob = Map<String, dynamic>.from(res);
+      }
+      setState(() => _submitting = false);
+      await widget.onJobChanged();
+      if (!mounted) return;
+      if (closeOnSuccess) {
+        Navigator.pop(context);
+      } else {
+        await _loadJobDetail();
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(successMessage),
+          backgroundColor: const Color(0xFF15803D),
+        ),
+      );
+    } else {
+      setState(() {
+        _submitting = false;
+        _actionError = ApiService.lastError ?? 'Could not update job.';
+      });
+    }
+  }
+
+  Future<void> _toggleChecklistItem(String itemId, bool done) async {
+    final res = await ApiService.patch(
+      '${ApiConstants.partnerJobs}/${widget.jobId}/checklist/$itemId',
+      {'done': done},
+    );
+    if (!mounted) return;
+    if (res is Map && res['checklist'] is List) {
+      setState(() {
+        _currentJob['checklist'] = res['checklist'];
+        _actionError = null;
+      });
+    } else {
+      setState(() {
+        _actionError = ApiService.lastError ?? 'Could not update checklist.';
+      });
+    }
+  }
+
+  Future<void> _showAddExtraChargeDialog() async {
+    final titleCtrl = TextEditingController();
+    final amountCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+
+    final submitted = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Extra Charge'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Item / Work description',
+                hintText: 'e.g. Copper pipe replacement',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: amountCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Amount (INR)',
+                hintText: 'e.g. 350',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Reason (optional)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final title = titleCtrl.text.trim();
+              final amount = double.tryParse(amountCtrl.text.trim());
+              final reason = reasonCtrl.text.trim();
+              if (title.length >= 2 && amount != null && amount > 0) {
+                Navigator.pop(ctx, {
+                  'title': title,
+                  'amount': amount,
+                  if (reason.isNotEmpty) 'reason': reason,
+                });
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF4338CA),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Request Approval'),
+          ),
+        ],
+      ),
+    );
+    titleCtrl.dispose();
+    amountCtrl.dispose();
+    reasonCtrl.dispose();
+
+    if (submitted == null || !mounted) return;
+    await _runAction(
+      method: 'POST',
+      endpoint: '${ApiConstants.partnerJobs}/${widget.jobId}/extra-charges',
+      body: submitted,
+      successMessage: 'Extra charge sent to customer for approval.',
+      closeOnSuccess: false,
+    );
+  }
+
+  Future<void> _showRateCustomerDialog() async {
+    int selectedRating = 5;
+    final commentCtrl = TextEditingController();
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Rate Customer'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(5, (i) {
+                  final star = i + 1;
+                  return IconButton(
+                    onPressed: () => setDlgState(() => selectedRating = star),
+                    icon: Icon(
+                      star <= selectedRating
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      color: const Color(0xFFF59E0B),
+                      size: 30,
+                    ),
+                  );
+                }),
+              ),
+              TextField(
+                controller: commentCtrl,
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'Feedback (optional)',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final comment = commentCtrl.text.trim();
+                Navigator.pop(ctx, {
+                  'rating': selectedRating,
+                  if (comment.isNotEmpty) 'comment': comment,
+                });
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4338CA),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+    commentCtrl.dispose();
+
+    if (result == null || !mounted) return;
+    await _runAction(
+      method: 'POST',
+      endpoint: '${ApiConstants.partnerJobs}/${widget.jobId}/rate-customer',
+      body: result,
+      successMessage: 'Customer rating saved.',
+      closeOnSuccess: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = (_currentJob['status'] ?? '').toString().toLowerCase();
+    final service = widget.extractServiceName(_currentJob);
+    final customer = widget.extractCustomerName(_currentJob);
+    final customerPhone = _currentJob['customer'] is Map
+        ? (_currentJob['customer']['phone'] ?? '').toString()
+        : '';
+    final location = widget.extractLocation(_currentJob);
+    final amount = widget.extractAmount(_currentJob);
+    final scheduleText = widget.formatSchedule(_currentJob);
+    final badge = widget.jobStatusStyle(status);
+
+    final checklist = _currentJob['checklist'] is List
+        ? (_currentJob['checklist'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+    final payment = _currentJob['payment'] is Map
+        ? Map<String, dynamic>.from(_currentJob['payment'])
+        : <String, dynamic>{};
+    final paymentStatus = (payment['status'] ?? '').toString().toUpperCase();
+    final amountDue = widget.numVal(payment['amountDue']);
+    final customerRating = _currentJob['customerRating'];
+    final notYetAccepted = _currentJob['accepted'] == false;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    service,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: badge.bg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badge.label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: badge.fg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFF64748B)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    customerPhone.isNotEmpty ? '$customer ($customerPhone)' : customer,
+                    style: const TextStyle(fontSize: 13.5, color: Color(0xFF334155)),
+                  ),
+                ),
+                if (amount > 0)
+                  Text(
+                    widget.formatInr(amount),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF4338CA),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.calendar_today_outlined, size: 15, color: Color(0xFF64748B)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    scheduleText,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  ),
+                ),
+              ],
+            ),
+            if (location.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF64748B)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      location,
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_loadingDetail) ...[
+              const SizedBox(height: 10),
+              const LinearProgressIndicator(minHeight: 2),
+            ],
+            if (checklist.isNotEmpty &&
+                (status == 'in_progress' || status == 'started')) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'Service Checklist',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              ...checklist.map((item) {
+                final itemId = (item['id'] ?? '').toString();
+                final label = (item['label'] ?? '').toString();
+                final done = item['done'] == true;
+                return CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: done,
+                  title: Text(label, style: const TextStyle(fontSize: 13)),
+                  activeColor: const Color(0xFF4338CA),
+                  onChanged: itemId.isEmpty
+                      ? null
+                      : (v) => _toggleChecklistItem(itemId, v == true),
+                );
+              }),
+            ],
+            if (_extraCharges.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Extra Charges',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 4),
+              ..._extraCharges.map((c) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${c['title'] ?? c['description'] ?? 'Extra'} (${c['status'] ?? 'pending'})',
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
+                          ),
+                        ),
+                        Text(
+                          widget.formatInr(widget.numVal(c['amount'])),
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+            if (_actionError != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Text(
+                  _actionError!,
+                  style: const TextStyle(fontSize: 12.5, color: Color(0xFFDC2626)),
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            if (status == 'assigned' || status == 'confirmed') ...[
+              if (notYetAccepted && status == 'assigned') ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _submitting
+                        ? null
+                        : () => _runAction(
+                              method: 'POST',
+                              endpoint: '${ApiConstants.partnerJobs}/${widget.jobId}/accept',
+                              body: {},
+                              successMessage: 'Job accepted.',
+                              closeOnSuccess: false,
+                            ),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(_submitting ? 'Accepting...' : 'Confirm Assignment'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF059669),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting
+                      ? null
+                      : () => _runAction(
+                            method: 'PATCH',
+                            endpoint: '/bookings/${widget.jobId}/status',
+                            body: {'status': 'en_route'},
+                            successMessage: 'Status updated: On the way to customer.',
+                          ),
+                  icon: const Icon(Icons.directions_car_outlined),
+                  label: Text(_submitting ? 'Updating...' : 'On the way to customer'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4338CA),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (status == 'en_route')
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting
+                      ? null
+                      : () => _runAction(
+                            method: 'PATCH',
+                            endpoint: '/bookings/${widget.jobId}/status',
+                            body: {'status': 'arrived'},
+                            successMessage: 'Status updated: Arrived at customer location.',
+                          ),
+                  icon: const Icon(Icons.where_to_vote_outlined),
+                  label: Text(_submitting ? 'Updating...' : 'Mark as Arrived'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4338CA),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              )
+            else if (status == 'arrived') ...[
+              TextField(
+                controller: _otpController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                decoration: InputDecoration(
+                  labelText: 'Customer Start Code (OTP)',
+                  hintText: 'Enter code from customer',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting
+                      ? null
+                      : () {
+                          final otp = _otpController.text.trim();
+                          if (!RegExp(r'^\d{4,6}$').hasMatch(otp)) {
+                            setState(() {
+                              _actionError = 'Please enter the 4-6 digit customer start code.';
+                            });
+                            return;
+                          }
+                          _runAction(
+                            method: 'POST',
+                            endpoint: '${ApiConstants.partnerJobs}/${widget.jobId}/verify-start',
+                            body: {'otp': otp},
+                            successMessage: 'Service started.',
+                          );
+                        },
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: Text(_submitting ? 'Starting...' : 'Verify OTP & Start Job'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4338CA),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (status == 'in_progress' || status == 'started') ...[
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _submitting ? null : _showAddExtraChargeDialog,
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                  label: const Text('Add Extra Charge'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF4338CA),
+                    side: const BorderSide(color: Color(0xFFC7D2FE)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _submitting
+                      ? null
+                      : () => _runAction(
+                            method: 'POST',
+                            endpoint: '${ApiConstants.partnerJobs}/${widget.jobId}/complete',
+                            body: {},
+                            successMessage: 'Job marked as completed.',
+                            closeOnSuccess: false,
+                          ),
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  label: Text(_submitting ? 'Completing...' : 'Complete Job'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (status == 'completed' || status == 'rated') ...[
+              if (payment.isNotEmpty && paymentStatus != 'PAID') ...[
+                Text(
+                  'Payment Due: ${widget.formatInr(amountDue > 0 ? amountDue : amount)}',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _submitting
+                            ? null
+                            : () => _runAction(
+                                  method: 'POST',
+                                  endpoint:
+                                      '${ApiConstants.partnerJobs}/${widget.jobId}/collect-payment',
+                                  body: {'method': 'cash'},
+                                  successMessage: 'Cash payment collected.',
+                                  closeOnSuccess: false,
+                                ),
+                        icon: const Icon(Icons.payments_outlined, size: 17),
+                        label: const Text('Collect Cash'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF059669),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _submitting
+                            ? null
+                            : () => _runAction(
+                                  method: 'POST',
+                                  endpoint:
+                                      '${ApiConstants.partnerJobs}/${widget.jobId}/collect-payment',
+                                  body: {'method': 'upi'},
+                                  successMessage: 'UPI payment recorded.',
+                                  closeOnSuccess: false,
+                                ),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                        label: const Text('Collect UPI'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4338CA),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ] else if (paymentStatus == 'PAID' && customerRating == null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _submitting ? null : _showRateCustomerDialog,
+                    icon: const Icon(Icons.star_outline_rounded),
+                    label: const Text('Rate Customer'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF59E0B),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  BookingChatSheet.show(
+                    context,
+                    bookingId: widget.jobId,
+                    peerName: customer,
+                    serviceName: service,
+                  );
+                },
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                label: const Text('Chat with customer'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF4338CA),
+                  side: const BorderSide(color: Color(0xFFC7D2FE)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditWorkingHoursSheet extends StatefulWidget {
+  final List<Map<String, dynamic>> initialHours;
+  final int? focusDayIndex;
+  final String Function(String hhmm) format12h;
+  final int Function(String start, String end) minutesBetween;
+  final String Function(int minutes) formatDuration;
+  final Future<String?> Function(List<Map<String, dynamic>> nextHours) onSave;
+  final VoidCallback onSavedSuccess;
+
+  const _EditWorkingHoursSheet({
+    required this.initialHours,
+    this.focusDayIndex,
+    required this.format12h,
+    required this.minutesBetween,
+    required this.formatDuration,
+    required this.onSave,
+    required this.onSavedSuccess,
+  });
+
+  @override
+  State<_EditWorkingHoursSheet> createState() => _EditWorkingHoursSheetState();
+}
+
+class _EditWorkingHoursSheetState extends State<_EditWorkingHoursSheet> {
+  late final List<Map<String, dynamic>> _draft;
+  final GlobalKey _focusKey = GlobalKey();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = widget.initialHours
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (widget.focusDayIndex != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _focusKey.currentContext;
+        if (ctx != null && mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.25,
+            duration: const Duration(milliseconds: 220),
+          );
+        }
+      });
+    }
+  }
+
+  TimeOfDay _parseTimeOfDay(String hhmm) {
+    final parts = hhmm.split(':');
+    final h = (int.tryParse(parts.isNotEmpty ? parts[0] : '9') ?? 9).clamp(0, 23);
+    final m = (int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0).clamp(0, 59);
+    return TimeOfDay(hour: h, minute: m);
+  }
+
+  String _formatHHmm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  int _toMinutes(String hhmm) {
+    final t = _parseTimeOfDay(hhmm);
+    return t.hour * 60 + t.minute;
+  }
+
+  String? _dayError(Map<String, dynamic> day) {
+    if (day['enabled'] != true) return null;
+    final start = (day['start'] ?? '09:00').toString();
+    final end = (day['end'] ?? '18:00').toString();
+    if (_toMinutes(end) <= _toMinutes(start)) {
+      return 'End time must be after start time';
+    }
+    return null;
+  }
+
+  Future<void> _pickTime(int index, {required bool isStart}) async {
+    final key = isStart ? 'start' : 'end';
+    final current = (_draft[index][key] ?? (isStart ? '09:00' : '18:00')).toString();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _parseTimeOfDay(current),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _draft[index][key] = _formatHHmm(picked);
+      _error = null;
+    });
+  }
+
+  void _copyMondayToAll() {
+    if (_draft.isEmpty) return;
+    final monday = _draft.first;
+    if (monday['enabled'] != true || _dayError(monday) != null) return;
+    final start = monday['start'].toString();
+    final end = monday['end'].toString();
+    setState(() {
+      for (var i = 1; i < _draft.length; i++) {
+        if (_draft[i]['enabled'] == true) {
+          _draft[i]['start'] = start;
+          _draft[i]['end'] = end;
+        }
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    final validationErr = PartnerProvider.validateWorkingHours(_draft);
+    if (validationErr != null) {
+      setState(() => _error = validationErr);
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final err = await widget.onSave(_draft);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _saving = false;
+        _error = err;
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+    widget.onSavedSuccess();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final monday = _draft.isNotEmpty ? _draft.first : null;
+    final canCopyMonday = monday != null &&
+        monday['enabled'] == true &&
+        _dayError(monday) == null;
+    final hasErrors = _draft.any((d) => _dayError(d) != null);
+    final workingDaysCount = _draft.where((d) => d['enabled'] == true).length;
+    var totalMinutes = 0;
+    for (final d in _draft) {
+      if (d['enabled'] == true && _dayError(d) == null) {
+        totalMinutes +=
+            widget.minutesBetween(d['start'].toString(), d['end'].toString());
+      }
+    }
+    final weeklyText = totalMinutes % 60 == 0
+        ? '${totalMinutes ~/ 60} hrs / week'
+        : '${(totalMinutes / 60).toStringAsFixed(1)} hrs / week';
+    final todayIndex = (DateTime.now().weekday - 1).clamp(0, 6);
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            MediaQuery.of(context).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Change working hours',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Choose your working days and start/end times.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Text(
+                        '$workingDaysCount days · $weeklyText',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF4338CA),
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: canCopyMonday && !_saving ? _copyMondayToAll : null,
+                      icon: const Icon(Icons.copy_all_rounded, size: 15),
+                      label: const Text(
+                        'Copy Monday to all',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(_draft.length, (i) {
+                      final d = _draft[i];
+                      final enabled = d['enabled'] == true;
+                      final err = _dayError(d);
+                      final isFocused = widget.focusDayIndex == i;
+                      final isToday = i == todayIndex;
+                      final mins = enabled && err == null
+                          ? widget.minutesBetween(
+                              d['start'].toString(),
+                              d['end'].toString(),
+                            )
+                          : 0;
+
+                      return Container(
+                        key: isFocused ? _focusKey : null,
+                        margin: EdgeInsets.only(
+                          bottom: i < _draft.length - 1 ? 10 : 0,
+                        ),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: enabled
+                              ? (isFocused
+                                  ? const Color(0xFFEEF2FF).withValues(alpha: 0.65)
+                                  : const Color(0xFFF8FAFC))
+                              : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: err != null
+                                ? const Color(0xFFFCA5A5)
+                                : (isFocused
+                                    ? const Color(0xFF818CF8)
+                                    : const Color(0xFFE2E8F0)),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          d['label'].toString(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: enabled
+                                                ? const Color(0xFF0F172A)
+                                                : const Color(0xFF64748B),
+                                          ),
+                                        ),
+                                      ),
+                                      if (isToday) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFC7D2FE),
+                                            borderRadius: BorderRadius.circular(6),
+                                          ),
+                                          child: const Text(
+                                            'TODAY',
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF3730A3),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  enabled
+                                      ? (err == null
+                                          ? widget.formatDuration(mins)
+                                          : 'Check times')
+                                      : 'Day off',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: err != null
+                                        ? const Color(0xFFDC2626)
+                                        : (enabled
+                                            ? const Color(0xFF4338CA)
+                                            : const Color(0xFF94A3B8)),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Switch(
+                                  value: enabled,
+                                  activeTrackColor: const Color(0xFF4F46E5),
+                                  onChanged: _saving
+                                      ? null
+                                      : (val) {
+                                          setState(() {
+                                            _draft[i]['enabled'] = val;
+                                            _error = null;
+                                          });
+                                        },
+                                ),
+                              ],
+                            ),
+                            if (enabled) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _TimePickerField(
+                                      label: 'From',
+                                      valueText: widget.format12h(
+                                        d['start'].toString(),
+                                      ),
+                                      onTap: _saving
+                                          ? null
+                                          : () => _pickTime(i, isStart: true),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 8),
+                                    child: Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 16,
+                                      color: Color(0xFF94A3B8),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _TimePickerField(
+                                      label: 'To',
+                                      valueText: widget.format12h(
+                                        d['end'].toString(),
+                                      ),
+                                      hasError: err != null,
+                                      onTap: _saving
+                                          ? null
+                                          : () => _pickTime(i, isStart: false),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (err != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  err,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFFDC2626),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed:
+                          _saving ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: (_saving || hasErrors) ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        backgroundColor: const Color(0xFF4F46E5),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        _saving ? 'Saving...' : 'Save working hours',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimePickerField extends StatelessWidget {
+  final String label;
+  final String valueText;
+  final bool hasError;
+  final VoidCallback? onTap;
+
+  const _TimePickerField({
+    required this.label,
+    required this.valueText,
+    this.hasError = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: hasError ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    valueText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.access_time_rounded,
+              size: 16,
+              color: Color(0xFF4338CA),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

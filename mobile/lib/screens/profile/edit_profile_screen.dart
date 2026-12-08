@@ -1,6 +1,10 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../core/services/profile_photo_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/user_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final String? initialName;
@@ -8,6 +12,7 @@ class EditProfileScreen extends StatefulWidget {
   final String? initialPhone;
   final String? initialAvatarUrl;
   final bool autoSubmit;
+  final AvatarSourcePicker? onPickPhoto;
 
   const EditProfileScreen({
     super.key,
@@ -16,6 +21,7 @@ class EditProfileScreen extends StatefulWidget {
     this.initialPhone,
     this.initialAvatarUrl,
     this.autoSubmit = true,
+    this.onPickPhoto,
   });
 
   @override
@@ -33,6 +39,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   String? _currentBaseAvatarUrl;
 
   String? _avatarUrl;
+  Uint8List? _pendingAvatarBytes;
+  bool _isUploadingPhoto = false;
   bool _isSaving = false;
   String? _errorMessage;
   String? _successMessage;
@@ -95,91 +103,131 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     });
   }
 
-  void _showAddPhotoSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Change Profile Photo',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1E1B2E)),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.camera_alt_outlined, color: Color(0xFF3B82F6)),
-                ),
-                title: const Text('Take Photo', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Use your device camera'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _successMessage = 'Photo capture ready.';
-                  });
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0EEFF),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.photo_library_outlined, color: Color(0xFF6366F1)),
-                ),
-                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Pick from your photos (JPG, PNG, WebP)'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _successMessage = 'Photo selected.';
-                  });
-                },
-              ),
-              if (_avatarUrl != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626)),
-                  ),
-                  title: const Text('Remove Photo', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFFDC2626))),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _avatarUrl = null;
-                      _successMessage = 'Photo removed.';
-                    });
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _showAddPhotoSheet() async {
+    final hasPhoto =
+        (_avatarUrl != null && _avatarUrl!.isNotEmpty) ||
+        _pendingAvatarBytes != null;
+    final action = await ProfilePhotoService.showPhotoSourceSheet(
+      context,
+      hasPhoto: hasPhoto,
     );
+    if (!mounted || action == null) return;
+
+    switch (action) {
+      case ProfilePhotoAction.camera:
+        await _pickAndUploadPhoto(ImageSource.camera);
+        break;
+      case ProfilePhotoAction.gallery:
+        await _pickAndUploadPhoto(ImageSource.gallery);
+        break;
+      case ProfilePhotoAction.remove:
+        await _removePhoto();
+        break;
+    }
+  }
+
+  Future<void> _pickAndUploadPhoto(ImageSource source) async {
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    PickedAvatarFile? picked;
+    try {
+      picked = await (widget.onPickPhoto != null
+          ? widget.onPickPhoto!(source)
+          : ProfilePhotoService.pickAvatar(source));
+    } on AvatarPickException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
+      return;
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.toString().replaceAll('Exception: ', ''));
+      }
+      return;
+    }
+
+    if (!mounted || picked == null) return;
+
+    if (!widget.autoSubmit) {
+      setState(() {
+        _pendingAvatarBytes = picked!.bytes;
+        _successMessage = 'Photo selected.';
+      });
+      return;
+    }
+
+    final previousUrl = _avatarUrl;
+    setState(() {
+      _pendingAvatarBytes = picked!.bytes;
+      _isUploadingPhoto = true;
+    });
+
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.uploadAvatar(
+      picked.bytes,
+      mimeType: picked.mimeType,
+    );
+    if (!mounted) return;
+
+    if (ok) {
+      final uploadedUrl = auth.user?.avatarUrl;
+      if (previousUrl != null && previousUrl == uploadedUrl) {
+        await NetworkImage(uploadedUrl!).evict();
+        if (!mounted) return;
+      }
+      setState(() {
+        _pendingAvatarBytes = null;
+        _isUploadingPhoto = false;
+        _avatarUrl = uploadedUrl;
+        _currentBaseAvatarUrl = uploadedUrl;
+        _successMessage = 'Profile photo updated.';
+      });
+    } else {
+      setState(() {
+        _pendingAvatarBytes = null;
+        _isUploadingPhoto = false;
+        _errorMessage =
+            auth.errorMessage ?? 'Could not upload profile photo. Please try again.';
+      });
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    setState(() {
+      _errorMessage = null;
+      _successMessage = null;
+    });
+
+    if (!widget.autoSubmit) {
+      setState(() {
+        _avatarUrl = null;
+        _pendingAvatarBytes = null;
+        _successMessage = 'Photo removed.';
+      });
+      return;
+    }
+
+    setState(() => _isUploadingPhoto = true);
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.removeAvatar();
+    if (!mounted) return;
+
+    if (ok) {
+      setState(() {
+        _isUploadingPhoto = false;
+        _avatarUrl = null;
+        _currentBaseAvatarUrl = null;
+        _pendingAvatarBytes = null;
+        _successMessage = 'Profile photo removed.';
+      });
+    } else {
+      setState(() {
+        _isUploadingPhoto = false;
+        _errorMessage =
+            auth.errorMessage ?? 'Could not remove profile photo. Please try again.';
+      });
+    }
   }
 
   Future<void> _handleSave() async {
@@ -395,48 +443,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     Row(
                       children: [
                         // Avatar Circle
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF3B49DF),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF3B49DF).withValues(alpha: 0.25),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: _avatarUrl != null && _avatarUrl!.isNotEmpty
-                                ? ClipOval(
-                                    child: Image.network(
-                                      _avatarUrl!,
-                                      width: 56,
-                                      height: 56,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Text(
-                                        initials,
-                                        style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    initials,
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                          ),
+                        UserAvatarCircle(
+                          size: 56,
+                          initials: initials,
+                          pendingBytes: _pendingAvatarBytes,
+                          avatarUrl: _avatarUrl,
+                          backgroundColor: const Color(0xFF3B49DF),
+                          fontSize: 20,
+                          isLoading: _isUploadingPhoto,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF3B49DF).withValues(alpha: 0.25),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
                         ),
                         const SizedBox(width: 16),
                         // Photo Details & Add Photo Button
@@ -471,11 +492,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   ),
                                   minimumSize: const Size(0, 34),
                                 ),
-                                onPressed: _showAddPhotoSheet,
+                                onPressed: (_isUploadingPhoto || _isSaving)
+                                    ? null
+                                    : _showAddPhotoSheet,
                                 icon: const Icon(Icons.camera_alt_outlined, size: 15, color: Color(0xFF64748B)),
-                                label: const Text(
-                                  'Add photo',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                label: Text(
+                                  _isUploadingPhoto
+                                      ? 'Uploading...'
+                                      : ((_avatarUrl != null && _avatarUrl!.isNotEmpty) ||
+                                              _pendingAvatarBytes != null)
+                                          ? 'Change photo'
+                                          : 'Add photo',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                 ),
                               ),
                             ],
@@ -535,7 +563,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        onPressed: _isSaving ? null : _handleSave,
+                        onPressed: (_isSaving || _isUploadingPhoto) ? null : _handleSave,
                         icon: _isSaving
                             ? const SizedBox(
                                 width: 16,

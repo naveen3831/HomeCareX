@@ -5,6 +5,7 @@ export interface AuthUserDto {
   name: string;
   email: string;
   phone?: string;
+  avatarUrl?: string;
   role: UserRole;
   permissions: string[];
   /** Landing route for this role (/customer, /partner, /admin). */
