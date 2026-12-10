@@ -6,6 +6,7 @@ import app from './app';
 import { initSockets } from './sockets';
 import { registerEarningsListeners } from './modules/earnings/earnings.listener';
 import { initFirebase } from './integrations/firebase';
+import { mailService } from './services/mail.service';
 import { seedDefaultSettings } from './modules/settings/settings.service';
 import { seedDefaultDesignations } from './modules/designations/designations.service';
 import { seedDefaultCategories } from './modules/categories/categories.service';
@@ -144,6 +145,7 @@ const startServer = async (): Promise<void> => {
 
     registerEarningsListeners();
     initFirebase();
+    void mailService.warmUp();
     stopSlaSweep = startSlaSweep();
 
     // Seeding is non-critical and can complete after the server starts.
@@ -185,6 +187,7 @@ const shutdown = async (): Promise<void> => {
 
   stopReferralWorker?.();
   stopSlaSweep?.();
+  mailService.close();
 
   try {
     if (server.listening) {

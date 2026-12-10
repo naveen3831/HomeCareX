@@ -1,8 +1,20 @@
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
+  /// Toggle between local development (`false`) and production (`true`).
+  static const bool isProduction = bool.fromEnvironment(
+    'IS_PRODUCTION',
+    defaultValue: true,
+  );
+
+  /// Production backend API base URL (used when [isProduction] is `true`).
+  static const String productionBaseUrl = String.fromEnvironment(
+    'PROD_API_BASE_URL',
+    defaultValue: 'https://api.homecarex.com/api/v1',
+  );
+
   // Machine Wi-Fi LAN IP for physical device connection on the local network.
-  static const String lanHost = '192.168.1.38';
+  static const String lanHost = '192.168.1.68';
   static const int port = 5000;
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
@@ -78,6 +90,9 @@ class ApiConstants {
 
   // Active or default backend API base URL.
   static String get baseUrl {
+    if (isProduction) {
+      return tryNormalizeBaseUrl(productionBaseUrl) ?? productionBaseUrl;
+    }
     if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
       return _customBaseUrl!;
     }
@@ -90,7 +105,8 @@ class ApiConstants {
     return _isMobileDevice ? defaultLanBaseUrl : localBaseUrl;
   }
 
-  static String get fallbackBaseUrl => defaultLanBaseUrl;
+  static String get fallbackBaseUrl =>
+      isProduction ? productionBaseUrl : defaultLanBaseUrl;
 
   /// Socket.IO origin derived from the active backend REST base URL.
   static String get socketBaseUrl {
@@ -118,6 +134,11 @@ class ApiConstants {
       addUnique(tryNormalizeBaseUrl(_envBaseUrl) ?? _envBaseUrl.trim());
     }
 
+    if (isProduction) {
+      addUnique(tryNormalizeBaseUrl(productionBaseUrl) ?? productionBaseUrl);
+      return candidates;
+    }
+
     // 127.0.0.1 works immediately for web, desktop, and USB adb reverse,
     // and fails fast (<10ms) with Connection Refused on Wi-Fi devices.
     addUnique(localBaseUrl);
@@ -130,6 +151,9 @@ class ApiConstants {
 
   /// Ordered, deduplicated list of backend base URLs to try for API calls.
   static List<String> get candidateBaseUrls {
+    if (isProduction) {
+      return [tryNormalizeBaseUrl(productionBaseUrl) ?? productionBaseUrl];
+    }
     if (_customBaseUrl != null && _customBaseUrl!.isNotEmpty) {
       return [_customBaseUrl!];
     }

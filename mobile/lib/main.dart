@@ -20,7 +20,6 @@ import 'providers/review_provider.dart';
 import 'providers/support_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'screens/auth/login_screen.dart';
-import 'screens/offline/offline_sync_screens.dart';
 import 'screens/splash/splash_screen.dart';
 import 'core/services/push_notification_service.dart';
 import 'widgets/smooth_page_transitions.dart';
@@ -129,18 +128,28 @@ class HomeCareXApp extends StatelessWidget {
 
   const HomeCareXApp({super.key});
 
+  static DateTime? _lastNetworkToastAt;
+
   static void _handleNetworkError() {
-    if (isShowingNoNetwork) return;
-    final nav = navigatorKey.currentState;
-    if (nav == null) return;
-    isShowingNoNetwork = true;
-    nav.push(
-      MaterialPageRoute(
-        builder: (_) => const NoInternetConnectionScreen(),
-      ),
-    ).whenComplete(() {
-      isShowingNoNetwork = false;
-    });
+    final now = DateTime.now();
+    if (_lastNetworkToastAt != null &&
+        now.difference(_lastNetworkToastAt!) < const Duration(seconds: 6)) {
+      return;
+    }
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(ctx);
+    if (messenger == null) return;
+    _lastNetworkToastAt = now;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Connection issue. Please check your network and try again.'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 3),
+        ),
+      );
   }
 
   static Future<void> _handleUnauthorized() async {

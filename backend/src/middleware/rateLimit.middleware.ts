@@ -13,6 +13,11 @@ export const rateLimit = ({ windowMs, max, keyGenerator }: RateLimitOptions) => 
   return (req: Request, res: Response, next: NextFunction) => {
     const key = keyGenerator?.(req) ?? `${req.ip}:${req.baseUrl}${req.path}`;
     const now = Date.now();
+    if (hits.size > 5000) {
+      for (const [k, v] of hits.entries()) {
+        if (v.resetAt <= now) hits.delete(k);
+      }
+    }
     const entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {
       hits.set(key, { count: 1, resetAt: now + windowMs });
@@ -32,4 +37,6 @@ export const rateLimit = ({ windowMs, max, keyGenerator }: RateLimitOptions) => 
 
 /** Login / register: 5 requests per minute per IP. */
 export const authRateLimit = rateLimit({ windowMs: 60_000, max: 5 });
+/** General API protection: 120 requests per minute per IP. */
+export const apiRateLimit = rateLimit({ windowMs: 60_000, max: 120 });
 export const rateLimitMiddleware = rateLimit;

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants/api_constants.dart';
 import '../../providers/auth_provider.dart';
 import '../main_navigation_screen.dart';
 import '../partner/partner_onboarding_screen.dart';
 import '../profile/legal_document_screen.dart';
-import '../settings/server_connection_screen.dart';
 import 'forgot_password_screen.dart';
 import 'partner_register_screen.dart';
 import 'register_screen.dart';
@@ -772,33 +770,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 14),
-              Center(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ServerConnectionScreen(),
-                      ),
-                    ).then((_) {
-                      if (mounted) setState(() {});
-                    });
-                  },
-                  icon: const Icon(Icons.dns_outlined, size: 16),
-                  label: Text(
-                    'Backend Server (${ApiConstants.customBaseUrl != null ? 'Custom' : ApiConstants.lanHost})',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF4338CA),
-                    side: const BorderSide(color: Color(0xFFE2E8F0)),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
               ),
               const SizedBox(height: 8),
               const Spacer(),
