@@ -4,7 +4,7 @@ class ApiConstants {
   /// Toggle between local development (`false`) and production (`true`).
   static const bool isProduction = bool.fromEnvironment(
     'IS_PRODUCTION',
-    defaultValue: true,
+    defaultValue: false,
   );
 
   /// Production backend API base URL (used when [isProduction] is `true`).
