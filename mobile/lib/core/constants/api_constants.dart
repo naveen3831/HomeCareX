@@ -4,13 +4,13 @@ class ApiConstants {
   /// Toggle between local development (`false`) and production (`true`).
   static const bool isProduction = bool.fromEnvironment(
     'IS_PRODUCTION',
-    defaultValue: false,
+    defaultValue: true,
   );
 
   /// Production backend API base URL (used when [isProduction] is `true`).
   static const String productionBaseUrl = String.fromEnvironment(
     'PROD_API_BASE_URL',
-    defaultValue: 'https://api.homecarex.com/api/v1',
+    defaultValue: 'https://homecarex.speshway.site/api/v1',
   );
 
   // Machine Wi-Fi LAN IP for physical device connection on the local network.
