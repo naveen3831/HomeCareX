@@ -1,4 +1,5 @@
 import http, { refreshAccessToken, type ApiResponse, type SessionPayload } from "@/lib/http";
+import { getStoredWebPushToken } from "@/services/pushNotificationApi";
 import type {
   AuthUser,
   ChangePasswordInput,
@@ -23,7 +24,12 @@ export const authApi = {
     }
     return session;
   },
-  logout: () => http.post<ApiResponse<null>>("/auth/logout").then(() => undefined),
+  logout: () => {
+    const fcmToken = getStoredWebPushToken();
+    return http
+      .post<ApiResponse<null>>("/auth/logout", fcmToken ? { fcmToken } : undefined)
+      .then(() => undefined);
+  },
   me: () => http.get<ApiResponse<AuthUser>>("/auth/me").then((r) => r.data.data),
   forgotPassword: (email: string) =>
     http.post<ApiResponse<{ message: string }>>("/auth/forgot-password", { email }).then((r) => r.data),

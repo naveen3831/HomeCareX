@@ -197,6 +197,8 @@ class ApiConstants {
   static const String changePassword = '/auth/change-password';
   static const String customerPreferences = '/customer/preferences';
   static const String customerNotifications = '/customer/notifications';
+  static const String pushToken = '/notifications/push-token';
+  static const String pushStatus = '/notifications/push-status';
   static const String sessions = '/auth/sessions';
   static const String logoutAll = '/auth/logout-all';
   static const String addresses = '/addresses';

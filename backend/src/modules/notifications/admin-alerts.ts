@@ -11,10 +11,10 @@ const send = (type: NotificationType, payload: Record<string, unknown>): void =>
 };
 
 /** A partner (or customer) pressed SOS. Always delivered: it can't be switched off in Settings. */
-export const alertSos = (i: { bookingId: string; partnerId?: string; partnerName?: string; coordinates?: { lat: number; lng: number } | null }): void =>
+export const alertSos = (i: { bookingId?: string | null; partnerId?: string; partnerName?: string; coordinates?: { lat: number; lng: number } | null }): void =>
   send('sos.alert', {
-    message: `SOS pressed${i.partnerName ? ` by ${i.partnerName}` : ' by a partner'} on an active job`,
-    bookingId: i.bookingId,
+    message: `SOS pressed${i.partnerName ? ` by ${i.partnerName}` : ' by a partner'}${i.bookingId ? ' on an active job' : ''}`,
+    ...(i.bookingId ? { bookingId: i.bookingId } : {}),
     partnerId: i.partnerId,
     coordinates: i.coordinates ?? null,
   });

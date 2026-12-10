@@ -1,9 +1,11 @@
+import mongoose from 'mongoose';
 import PartnerModel from '../../models/Partner';
 import { ERROR_CODES } from '../../constants/errorCodes';
 import { Errors } from '../../utils/errors';
 import { auditService } from '../audit/audit.service';
 import { UserModel } from '../../models/User';
 import { mailService } from '../../services/mail.service';
+import { notify } from '../notifications/notifications.service';
 import { notifyAdminsTrainingCompleted } from '../partners/partner-kyc.notify';
 
 /** Must match DEMO_STEPS in the frontend (pages/partner/Onboarding/onboarding.content.ts). */
@@ -71,8 +73,14 @@ function notifyTrainingCompleted(userId: string): void {
   })().catch((err) => console.error('[onboarding] training-completed alert failed', err));
 }
 
-/** Fire-and-forget: email the partner that they can now log in and go online. */
+/** Fire-and-forget: email and notify the partner that they can now log in and go online. */
 function notifyPartnerTrainingApproved(userId: string): void {
+  if (mongoose.connection.readyState === 1) {
+    void notify(userId, 'partner.approved', {
+      title: 'Training approved',
+      message: 'Your partner training is approved. You can now go online and accept jobs.',
+    }).catch(() => undefined);
+  }
   void (async () => {
     const user = await UserModel.findById(userId).select('name email').lean();
     if (!user?.email) return;

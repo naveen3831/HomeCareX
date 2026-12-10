@@ -1,6 +1,8 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/services/api_service.dart';
+import '../../core/services/push_notification_service.dart';
 
 class NotificationsSettingsScreen extends StatefulWidget {
   final bool autoFetch;
@@ -20,6 +22,8 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
   bool _isSaving = false;
   String? _statusBanner;
   bool _isErrorBanner = false;
+  AuthorizationStatus _pushStatus = AuthorizationStatus.notDetermined;
+  bool _isUpdatingPush = false;
 
   final Map<String, String> _languages = {
     'en': 'English',
@@ -59,6 +63,108 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
     if (widget.autoFetch) {
       _fetchPreferences();
     }
+    if (PushNotificationService.instance.enablePush &&
+        PushNotificationService.instance.isFirebaseReady) {
+      _refreshPushStatus();
+    }
+  }
+
+  Future<void> _refreshPushStatus() async {
+    final status = await PushNotificationService.instance.getAuthorizationStatus();
+    if (mounted) {
+      setState(() => _pushStatus = status);
+    }
+  }
+
+  Future<void> _enableDevicePush() async {
+    setState(() => _isUpdatingPush = true);
+    final granted = await PushNotificationService.instance.requestPermission();
+    final status = await PushNotificationService.instance.getAuthorizationStatus();
+    if (!mounted) return;
+    setState(() {
+      _pushStatus = status;
+      _isUpdatingPush = false;
+      _isErrorBanner = !granted;
+      _statusBanner = granted
+          ? 'Device push notifications enabled and synced.'
+          : 'Notification permission was denied in device settings.';
+    });
+  }
+
+  Widget _buildDevicePushCard() {
+    final firebaseReady = PushNotificationService.instance.isFirebaseReady;
+    if (!firebaseReady && !widget.autoFetch) {
+      return const SizedBox.shrink();
+    }
+    final isGranted = _pushStatus == AuthorizationStatus.authorized ||
+        _pushStatus == AuthorizationStatus.provisional;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isGranted ? const Color(0xFFECFDF5) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isGranted ? const Color(0xFFA7F3D0) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isGranted
+                ? Icons.notifications_active_rounded
+                : firebaseReady
+                    ? Icons.notifications_off_outlined
+                    : Icons.cloud_off_outlined,
+            color: isGranted ? const Color(0xFF047857) : const Color(0xFF475569),
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isGranted
+                      ? 'Firebase Push Active'
+                      : firebaseReady
+                          ? 'Enable Device Push Alerts'
+                          : 'Firebase Push Not Configured',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isGranted
+                      ? 'This device receives real-time booking & safety alerts.'
+                      : firebaseReady
+                          ? 'Allow notifications so alerts arrive even when closed.'
+                          : 'Add android/app/google-services.json to enable mobile push.',
+                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                ),
+              ],
+            ),
+          ),
+          if (firebaseReady && !isGranted) ...[
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: _isUpdatingPush ? null : _enableDevicePush,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4338CA),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(0, 34),
+              ),
+              child: Text(_isUpdatingPush ? '...' : 'Enable'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _fetchPreferences() async {
@@ -313,6 +419,8 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
                       ),
                     ),
                     const SizedBox(height: 20),
+
+                    _buildDevicePushCard(),
 
                     // 2. LANGUAGE SECTION
                     _buildSectionHeader('LANGUAGE'),

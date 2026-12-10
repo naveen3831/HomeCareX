@@ -6,6 +6,15 @@ interface ImportMetaEnv {
   readonly VITE_MOCK_PRICING?: string;
   /** Google Maps key (Maps JavaScript, Geocoding and Places API (New) enabled). */
   readonly VITE_GOOGLE_MAPS_API_KEY?: string;
+  /** Firebase Web App & Cloud Messaging (VAPID) configuration. */
+  readonly VITE_FIREBASE_API_KEY?: string;
+  readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
+  readonly VITE_FIREBASE_PROJECT_ID?: string;
+  readonly VITE_FIREBASE_STORAGE_BUCKET?: string;
+  readonly VITE_FIREBASE_MESSAGING_SENDER_ID?: string;
+  readonly VITE_FIREBASE_APP_ID?: string;
+  readonly VITE_FIREBASE_MEASUREMENT_ID?: string;
+  readonly VITE_FIREBASE_VAPID_KEY?: string;
 }
 
 declare module 'jspdf' {

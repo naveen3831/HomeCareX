@@ -22,6 +22,7 @@ import 'providers/wallet_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/offline/offline_sync_screens.dart';
 import 'screens/splash/splash_screen.dart';
+import 'core/services/push_notification_service.dart';
 import 'widgets/smooth_page_transitions.dart';
 
 void main() async {
@@ -31,6 +32,10 @@ void main() async {
   if (savedBaseUrl != null && savedBaseUrl.isNotEmpty) {
     ApiConstants.setCustomBaseUrl(savedBaseUrl);
   }
+
+  await PushNotificationService.instance.initialize(
+    navigatorKey: HomeCareXApp.navigatorKey,
+  );
 
   // 1. Catch all synchronous Flutter framework widget / render errors
   FlutterError.onError = (FlutterErrorDetails details) {

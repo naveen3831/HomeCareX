@@ -14,6 +14,7 @@ class StorageService {
   static const String _keyAddresses = 'cached_addresses';
   static const String _keySelectedAddressId = 'selected_address_id';
   static const String _keyCustomBaseUrl = 'custom_api_base_url';
+  static const String _keyFcmToken = 'fcm_push_token';
 
   static final Map<String, dynamic> _memoryCache = {};
 
@@ -262,6 +263,31 @@ class StorageService {
     final val = prefs?.getString(_keyCustomBaseUrl);
     if (val != null && val.trim().isNotEmpty) {
       _memoryCache[_keyCustomBaseUrl] = val.trim();
+      return val.trim();
+    }
+    return null;
+  }
+
+  static Future<void> saveFcmToken(String? token) async {
+    final trimmed = token?.trim();
+    final prefs = await _getPrefs();
+    if (trimmed == null || trimmed.isEmpty) {
+      _memoryCache.remove(_keyFcmToken);
+      await prefs?.remove(_keyFcmToken);
+      return;
+    }
+    _memoryCache[_keyFcmToken] = trimmed;
+    await prefs?.setString(_keyFcmToken, trimmed);
+  }
+
+  static Future<String?> getFcmToken() async {
+    if (_memoryCache.containsKey(_keyFcmToken)) {
+      return _memoryCache[_keyFcmToken] as String?;
+    }
+    final prefs = await _getPrefs();
+    final val = prefs?.getString(_keyFcmToken);
+    if (val != null && val.trim().isNotEmpty) {
+      _memoryCache[_keyFcmToken] = val.trim();
       return val.trim();
     }
     return null;

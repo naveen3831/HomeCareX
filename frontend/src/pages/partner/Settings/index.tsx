@@ -4,6 +4,7 @@ import axios from 'axios';
 import { ChevronRight } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { isAppLanguage, useLanguage } from '@/i18n/LanguageContext';
+import PushPermissionBanner from '@/components/common/PushPermissionBanner';
 import {
   settingsApi,
   settingsErrorMessage,
@@ -259,6 +260,7 @@ export default function PartnerSettingsPage() {
       case 'notifications':
         return (
           <>
+            <PushPermissionBanner className="mb-4" />
             <Group title="Channels">
               <ToggleRow label="Push notifications" checked={notifications.push} disabled={busy('notifications.push')} onChange={(v) => void save('notifications', 'push', v)} />
               <ToggleRow label="SMS" checked={notifications.sms} disabled={busy('notifications.sms')} onChange={(v) => void save('notifications', 'sms', v)} />

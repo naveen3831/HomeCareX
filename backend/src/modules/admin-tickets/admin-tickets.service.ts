@@ -1,9 +1,10 @@
-import { Types, type FilterQuery } from 'mongoose';
+import mongoose, { Types, type FilterQuery } from 'mongoose';
 import { ERROR_CODES } from '../../constants/errorCodes';
 import type { Ticket } from '../../models/Ticket';
 import { Errors } from '../../utils/errors';
 import { bookingRefOf } from '../admin-payments/admin-payments.service';
 import { auditService } from '../audit/audit.service';
+import { notify } from '../notifications/notifications.service';
 import { emitTicketMessage, emitTicketUpdated, type LiveTicketMessage } from '../../sockets/ticket.socket';
 import { TICKET_PRIORITIES, type TicketPriority, type TicketStatus } from '../tickets/tickets.constants';
 import {
@@ -428,6 +429,14 @@ export const adminTicketsService = {
       createdAt: dto.createdAt,
     };
     emitTicketMessage(String(ticket.createdBy), live);
+    if (!input.internal && mongoose.connection.readyState === 1) {
+      void notify(String(ticket.createdBy), 'ticket.reply', {
+        ticketId: id,
+        ticketRef: ticketRefOf(ticket._id),
+        subject: ticket.subject,
+        message: `Support replied on ${ticketRefOf(ticket._id)}: ${input.body.slice(0, 120)}`,
+      }).catch(() => undefined);
+    }
     return dto;
   },
 };

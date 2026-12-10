@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Bell, Inbox } from "lucide-react";
 import { usePreferences } from "@/features/customer";
 import { customerPath } from "@/routes/customerPath";
+import PushPermissionBanner from "@/components/common/PushPermissionBanner";
 import PreferencesCard from "./PreferencesCard";
 import QueryState from "./QueryState";
 import SettingsPageShell from "./SettingsPageShell";
@@ -30,6 +31,8 @@ export default function NotificationsPage() {
           Open Inbox &rarr;
         </Link>
       </div>
+
+      <PushPermissionBanner className="mb-6" />
 
       {preferences.data ? (
         <PreferencesCard preferences={preferences.data} onSaved={() => navigate(customerPath("/profile"), { state: { flash: "Preferences saved." } })} />

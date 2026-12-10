@@ -16,6 +16,7 @@ import {
   type NotificationGroup,
   type NotificationType,
 } from './notifications.constants';
+import { dispatchPushNotification } from './push.service';
 
 export interface NotificationDto {
   id: string;
@@ -117,6 +118,15 @@ export async function notify(
   } catch {
     // Sockets may not be initialized in scripts or tests.
   }
+
+  void dispatchPushNotification({
+    id: dto.id,
+    userId,
+    type,
+    payload,
+  }).catch((err) => {
+    console.warn('[notifications] FCM push dispatch failed:', err);
+  });
 
   return dto;
 }

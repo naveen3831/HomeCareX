@@ -6,6 +6,7 @@ import type {
 } from 'express';
 
 import { authService } from './auth.service';
+import { unregisterDeviceTokenValue } from '../notifications/push.service';
 import {
   acceptInviteSchema,
   changePasswordSchema,
@@ -211,6 +212,15 @@ export const authController = {
    */
   logout: wrap(async (req, res) => {
     await authService.logout(extractRefreshToken(req));
+    const body = req.body as { fcmToken?: unknown; pushToken?: unknown } | undefined;
+    const pushToken = typeof body?.fcmToken === 'string'
+      ? body.fcmToken
+      : typeof body?.pushToken === 'string'
+        ? body.pushToken
+        : undefined;
+    if (pushToken) {
+      await unregisterDeviceTokenValue(pushToken).catch(() => undefined);
+    }
 
     clearRefreshCookies(res);
 

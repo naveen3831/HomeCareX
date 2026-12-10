@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSocket } from '@/services/bookingSocket';
+import { PUSH_NOTIFICATION_EVENT } from '@/hooks/usePushNotifications';
 import {
   fetchRecent,
   markAllRead,
@@ -51,13 +52,16 @@ export function useAdminNotifications(limit = 10) {
     // Safety net when the socket is down: poll, and refresh when the tab regains focus.
     const poll = window.setInterval(() => void refresh(), 60_000);
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const onPush = () => void refresh();
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(PUSH_NOTIFICATION_EVENT, onPush);
     return () => {
       socket.off(NOTIFICATION_SOCKET_EVENT, onNew);
       socket.off('connect', refresh);
       socket.off('connect_error', onConnectError);
       window.clearInterval(poll);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(PUSH_NOTIFICATION_EVENT, onPush);
     };
   }, [refresh, limit]);
 

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Bell, BellRing, CheckCheck, ChevronRight, RefreshCw } from 'lucide-react';
 import { useAdminNotifications } from '@/hooks/useAdminNotifications';
+import PushPermissionBanner from '@/components/common/PushPermissionBanner';
 import { isSos, type AdminNotification } from '@/services/adminNotificationApi';
 import { notificationMeta, notificationTarget } from '@/lib/adminNotificationMeta';
 
@@ -83,6 +84,8 @@ export const AdminNotificationsPage: React.FC = () => {
           <CheckCheck size={16} aria-hidden="true" /> Mark all read
         </button>
       </div>
+
+      <PushPermissionBanner />
 
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
   {stats.map(({ label, value, Icon, tone }) => (

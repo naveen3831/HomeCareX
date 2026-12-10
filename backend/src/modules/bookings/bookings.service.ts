@@ -3,6 +3,12 @@ import mongoose, { Types } from "mongoose";
 import { ReferralModel } from "../referrals/referrals.model";
 import { notifyAdmins } from "../notifications";
 import { alertRefundRequested } from "../notifications/admin-alerts";
+import {
+  alertCustomerBookingCancelled,
+  alertCustomerBookingConfirmed,
+  alertCustomerBookingCreated,
+  alertCustomerBookingRescheduled,
+} from "../notifications/customer-alerts";
 import { AppError } from "../../utils/AppError";
 import { safeEmitToUser } from "../../sockets";
 import { addressesService, type ResolvedAddress } from "../addresses/addresses.service";
@@ -832,6 +838,20 @@ export const BookingService = {
         bookingId: createdBookingId,
         serviceId: input.serviceId,
       }).catch(() => undefined);
+      if (mongoose.connection.readyState === 1) {
+        if (initialStatus === BOOKING_STATUS.CONFIRMED) {
+          alertCustomerBookingConfirmed({
+            customerId,
+            bookingId: createdBookingId,
+            amountDue: payable > 0 && !isMobileClient ? payable : undefined,
+          });
+        } else {
+          alertCustomerBookingCreated({
+            customerId,
+            bookingId: createdBookingId,
+          });
+        }
+      }
       safeEmitToUser(customerId, "booking:updated", { bookingId: createdBookingId });
       if (walletUsed > 0) {
         safeEmitToUser(customerId, "wallet:updated", { bookingId: createdBookingId });
@@ -1184,6 +1204,13 @@ export const BookingService = {
       customerId,
       bookingId,
     );
+    if (mongoose.connection.readyState === 1) {
+      alertCustomerBookingCancelled({
+        customerId,
+        bookingId,
+        refundAmount: quote.refundAmount,
+      });
+    }
     safeEmitToUser(customerId, "booking:updated", { bookingId, status: "cancelled_by_customer" });
     if (Number(booking.walletUsed ?? booking.wallet_used ?? 0) > 0) {
       safeEmitToUser(customerId, "wallet:updated", { bookingId });
@@ -1332,6 +1359,14 @@ export const BookingService = {
           }
 
           const rescheduled = await BookingService.getBooking(customerId, bookingId);
+          if (mongoose.connection.readyState === 1) {
+            alertCustomerBookingRescheduled({
+              customerId,
+              bookingId,
+              date: input.date,
+              slot: input.slot,
+            });
+          }
           safeEmitToUser(customerId, "booking:updated", { bookingId });
           return rescheduled;
         },

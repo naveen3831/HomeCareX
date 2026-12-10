@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../core/models/user_model.dart';
 import '../core/services/api_service.dart';
+import '../core/services/push_notification_service.dart';
 import '../core/services/storage_service.dart';
 import '../core/constants/api_constants.dart';
 
@@ -572,12 +573,23 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout({bool revokeOnServer = true}) async {
     _userMutationEpoch++;
     final refreshToken = await StorageService.getRefreshToken();
+    final fcmToken = await StorageService.getFcmToken();
+    if (revokeOnServer) {
+      await PushNotificationService.instance.unregisterTokenFromBackend();
+    } else {
+      await StorageService.saveFcmToken(null);
+    }
     await StorageService.clearAuth();
     await StorageService.setLoggedOut(true);
     _user = null;
     notifyListeners();
-    if (revokeOnServer && refreshToken != null && refreshToken.isNotEmpty) {
-      await ApiService.revokeSessionOnServer(refreshToken);
+    if (revokeOnServer &&
+        ((refreshToken != null && refreshToken.isNotEmpty) ||
+            (fcmToken != null && fcmToken.isNotEmpty))) {
+      await ApiService.revokeSessionOnServer(
+        refreshToken ?? '',
+        fcmToken: fcmToken,
+      );
     }
   }
 }

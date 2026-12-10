@@ -17,6 +17,7 @@ import type {
   ProfilePatch,
 } from "../types/auth";
 import { authApi } from "@/services/authApi";
+import { unregisterWebPushToken } from "@/services/pushNotificationApi";
 import { refreshAccessToken } from "@/lib/http";
 import { SESSION_EXPIRED_EVENT, tokenStore } from "@/lib/tokenStore";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -169,6 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const logout = useCallback(async () => {
     try {
+      await unregisterWebPushToken().catch(() => undefined);
       await authApi.logout();
     } finally {
       applySession(null, null, "unauthenticated");

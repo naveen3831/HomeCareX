@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 
 import BookingModel from '../../models/Booking';
 import CategoryModel from '../../models/Category';
@@ -20,6 +20,7 @@ import { mailService } from '../../services/mail.service';
 import { auditService } from '../audit/audit.service';
 import { readKycDocument } from './kyc-storage';
 import { ONBOARDING_TOTAL_STEPS } from '../partner-onboarding/partner-onboarding.service';
+import { notify } from '../notifications/notifications.service';
 
 /** The set-password link in the approval email works this long. */
 const APPROVAL_LINK_HOURS = 72;
@@ -1048,6 +1049,13 @@ export class PartnersService {
         after: { kycStatus: 'approved', emailSent },
       });
 
+      if (mongoose.connection.readyState === 1) {
+        void notify(String(user._id), 'partner.approved', {
+          title: 'KYC approved',
+          message: 'Your KYC verification was approved. Complete onboarding to start receiving jobs.',
+        }).catch(() => undefined);
+      }
+
       return { ...(await this.detailLegacy(id)), emailSent };
     }
 
@@ -1079,6 +1087,13 @@ export class PartnersService {
       before,
       after: { kycStatus: 'rejected', reason },
     });
+
+    if (mongoose.connection.readyState === 1) {
+      void notify(String(user._id), 'partner.rejected', {
+        title: 'KYC needs attention',
+        message: `Your KYC verification was rejected: ${reason}`,
+      }).catch(() => undefined);
+    }
 
     return { ...(await this.detailLegacy(id)), emailSent: false };
   }

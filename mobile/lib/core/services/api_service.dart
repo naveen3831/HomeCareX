@@ -688,10 +688,15 @@ class ApiService {
   static Future<dynamic> delete(String endpoint) =>
       _sendRequest('DELETE', endpoint);
 
-  /// Best-effort server logout to revoke a mobile refresh token without
-  /// triggering global offline or unauthorized side-effects.
-  static Future<void> revokeSessionOnServer(String refreshToken) async {
-    if (refreshToken.trim().isEmpty) return;
+  /// Best-effort server logout to revoke a mobile refresh token and/or FCM device token
+  /// without triggering global offline or unauthorized side-effects.
+  static Future<void> revokeSessionOnServer(
+    String refreshToken, {
+    String? fcmToken,
+  }) async {
+    final cleanRefresh = refreshToken.trim();
+    final cleanFcm = fcmToken?.trim() ?? '';
+    if (cleanRefresh.isEmpty && cleanFcm.isEmpty) return;
     try {
       final base = _activeBaseUrl ?? ApiConstants.baseUrl;
       final uri = Uri.parse('$base${ApiConstants.logout}');
@@ -704,7 +709,10 @@ class ApiService {
         'POST',
         uri,
         headers: headers,
-        rawBody: jsonEncode({'refreshToken': refreshToken}),
+        rawBody: jsonEncode({
+          if (cleanRefresh.isNotEmpty) 'refreshToken': cleanRefresh,
+          if (cleanFcm.isNotEmpty) 'fcmToken': cleanFcm,
+        }),
         timeout: const Duration(seconds: 2),
       );
     } catch (e) {

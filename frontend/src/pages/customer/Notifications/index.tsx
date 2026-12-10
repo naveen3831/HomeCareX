@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { BellOff, CheckCheck, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { EmptyState, ErrorState, OfflineState } from "@/components/customer";
+import PushPermissionBanner from "@/components/common/PushPermissionBanner";
 import { FOCUS_RING } from "@/components/customer/focusRing";
 import { NOTIFICATIONS_LIMIT, useDeleteAllNotifications, useDeleteNotification, useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "@/hooks/useNotifications";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -188,6 +189,8 @@ export default function Notifications() {
       )}
 
       {actionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{actionError}</p>}
+
+      <PushPermissionBanner hideWhenUnconfigured />
 
       {/* Group tabs scroll sideways inside this strip on phones; the page itself never does. */}
       <div className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

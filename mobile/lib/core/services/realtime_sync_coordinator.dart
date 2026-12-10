@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../../providers/address_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/booking_provider.dart';
@@ -9,7 +9,11 @@ import '../../providers/referral_provider.dart';
 import '../../providers/review_provider.dart';
 import '../../providers/support_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../screens/bookings/active_bookings_screen.dart';
+import '../../screens/notifications/notifications_screen.dart';
+import '../../screens/support/my_tickets_screen.dart';
 import 'api_service.dart';
+import 'push_notification_service.dart';
 import 'socket_service.dart';
 import 'storage_service.dart';
 
@@ -26,6 +30,7 @@ class RealtimeSyncCoordinator {
   final ReferralProvider referrals;
   final PartnerProvider partner;
   final RealtimeSocketService socketService;
+  final PushNotificationService pushService;
 
   StreamSubscription<RealtimeEvent>? _subscription;
   late bool _wasAuthenticated;
@@ -45,12 +50,19 @@ class RealtimeSyncCoordinator {
     required this.referrals,
     required this.partner,
     RealtimeSocketService? socketService,
-  }) : socketService = socketService ?? RealtimeSocketService.instance {
+    PushNotificationService? pushService,
+  })  : socketService = socketService ?? RealtimeSocketService.instance,
+        pushService = pushService ?? PushNotificationService.instance {
     _wasAuthenticated = auth.isAuthenticated;
     _wasPartner = auth.isPartner;
     _lastUserId = auth.user?.id;
     auth.addListener(_onAuthChanged);
     _subscription = this.socketService.events.listen(_onRealtimeEvent);
+    this.pushService.onForegroundMessage = handlePushForegroundMessage;
+    this.pushService.onNotificationTap = handlePushNotificationTap;
+    if (auth.isAuthenticated) {
+      this.pushService.flushPendingTap();
+    }
     unawaited(_syncInitialSession());
   }
 
@@ -96,7 +108,11 @@ class RealtimeSyncCoordinator {
         }
         await socketService.connect(token: token);
         if (!_disposed && auth.isAuthenticated) {
+          unawaited(pushService.syncTokenWithBackend());
           await hydrateForCurrentRole();
+          if (!_disposed && auth.isAuthenticated) {
+            pushService.flushPendingTap();
+          }
         }
       } finally {
         _syncFuture = null;
@@ -205,6 +221,79 @@ class RealtimeSyncCoordinator {
     }
   }
 
+  /// Applies an incoming FCM push payload to notification/partner/domain providers.
+  Future<void> handlePushForegroundMessage(Map<String, dynamic> payload) async {
+    if (_disposed || !auth.isAuthenticated) return;
+
+    if (auth.isPartner) {
+      partner.applyRealtimeNotification(payload);
+    } else {
+      await notifications.applyRealtimeNotification(payload);
+    }
+
+    final destination = PushNotificationService.resolveDestinationFromPayload(
+      payload,
+      isPartner: auth.isPartner,
+    );
+    if (destination == 'booking') {
+      if (auth.isPartner) {
+        unawaited(partner.fetchDashboardData(silent: true));
+      } else {
+        unawaited(bookings.fetchBookings(silent: true));
+      }
+    } else if (destination == 'tickets' && !auth.isPartner) {
+      unawaited(support.fetchTickets(silent: true));
+    }
+  }
+
+  /// Refreshes notifications and opens the matching screen when a user taps a push banner.
+  Future<void> handlePushNotificationTap(Map<String, dynamic> payload) async {
+    if (_disposed || !auth.isAuthenticated) return;
+    await handlePushForegroundMessage(payload);
+
+    final nav = pushService.navigatorKey?.currentState;
+    if (nav == null) return;
+
+    final destination = PushNotificationService.resolveDestinationFromPayload(
+      payload,
+      isPartner: auth.isPartner,
+    );
+
+    switch (destination) {
+      case 'partner_dashboard':
+        nav.popUntil((route) => route.isFirst);
+        break;
+      case 'tickets':
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const MyTicketsScreen(initialTab: 1),
+            ),
+          ),
+        );
+        break;
+      case 'booking':
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ActiveBookingsScreen(autoFetch: true),
+            ),
+          ),
+        );
+        break;
+      case 'notifications':
+      default:
+        unawaited(
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const NotificationsScreen(),
+            ),
+          ),
+        );
+        break;
+    }
+  }
+
   void resetUserProviders() {
     bookings.reset();
     notifications.reset();
@@ -220,5 +309,11 @@ class RealtimeSyncCoordinator {
     _disposed = true;
     auth.removeListener(_onAuthChanged);
     _subscription?.cancel();
+    if (pushService.onForegroundMessage == handlePushForegroundMessage) {
+      pushService.onForegroundMessage = null;
+    }
+    if (pushService.onNotificationTap == handlePushNotificationTap) {
+      pushService.onNotificationTap = null;
+    }
   }
 }
