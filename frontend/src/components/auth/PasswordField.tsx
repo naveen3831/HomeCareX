@@ -29,6 +29,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
   containerClassName = '',
   labelClassName,
   className = '',
+  maxLength = 64,
   ...rest
 }) => {
   const [showPassword, setShowPassword] = useState(false);
@@ -52,11 +53,21 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
 
         <input
           {...rest}
+          maxLength={maxLength}
           id={id}
           name={name}
           type={showPassword ? 'text' : 'password'}
           value={value}
-          onChange={onChange}
+          onKeyDown={(e) => {
+            if (e.key === ' ') e.preventDefault();
+            rest.onKeyDown?.(e);
+          }}
+          onChange={(e) => {
+            if (/\s/.test(e.target.value)) {
+              e.target.value = e.target.value.replace(/\s+/g, '');
+            }
+            onChange?.(e);
+          }}
           disabled={disabled}
           placeholder={placeholder}
           autoComplete={autoComplete}

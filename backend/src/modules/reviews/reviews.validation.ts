@@ -154,9 +154,9 @@ export const serviceReviewsQuerySchema = z
 
 /** Public site-wide reviews query schema */
 export const publicReviewsQuerySchema = z.object({
-  category: z.preprocess(blankToUndefined, z.string().trim().optional()),
+  category: z.preprocess(blankToUndefined, z.string().trim().max(100).optional()),
   rating: z.preprocess(blankToUndefined, z.coerce.number().min(1).max(5).optional()),
-  search: z.preprocess(blankToUndefined, z.string().trim().optional()),
+  search: z.preprocess(blankToUndefined, z.string().trim().max(120).optional()),
   page: z.preprocess(
     blankToUndefined,
     z.coerce.number().int().min(1).default(1),

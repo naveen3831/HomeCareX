@@ -1193,6 +1193,12 @@ export class PartnersService {
       }
     }
 
+    if (input.password) {
+      user.passwordHash = await bcrypt.hash(input.password, 12);
+      user.passwordSetupRequired = false;
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+    }
+
     await user.save();
 
     await recordPartnerAudit({

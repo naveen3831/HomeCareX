@@ -111,16 +111,31 @@ const CATEGORY_SKILLS_MAP: Record<string, string[]> = {
 
 const DEFAULT_WORKING_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const PARTNER_REG_DRAFT_KEY = 'hcx_partner_register_draft';
+
+function loadPartnerRegDraft(): { step?: number; form?: Record<string, unknown> } {
+  try {
+    const raw = sessionStorage.getItem(PARTNER_REG_DRAFT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as { step?: number; form?: Record<string, unknown> };
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 export const PartnerRegisterPage: React.FC = () => {
   const { register, user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
-  // Current active step (1 to 5)
-  const [currentStep, setCurrentStep] = useState(1);
+  // Current active step (1 to 5), restored across page refresh
+  const [currentStep, setCurrentStep] = useState(() => {
+    const step = loadPartnerRegDraft().step;
+    return typeof step === 'number' && step >= 1 && step <= 5 ? step : 1;
+  });
 
   // Form State
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => ({
     // Section A: Personal Information
     name: '',
     gender: '',
@@ -162,7 +177,8 @@ export const PartnerRegisterPage: React.FC = () => {
     accountNumber: '',
     ifsc: '',
     upiId: '',
-  });
+    ...(loadPartnerRegDraft().form ?? {}),
+  }));
 
   const [categories, setCategories] = useState<Array<{ id: string; name: string; slug: string }>>(DEFAULT_CATEGORIES);
   const [showAccountNumber, setShowAccountNumber] = useState(false);
@@ -173,6 +189,14 @@ export const PartnerRegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const idDocInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(PARTNER_REG_DRAFT_KEY, JSON.stringify({ step: currentStep, form }));
+    } catch {
+      // Ignore storage quota errors (e.g., large base64 uploads)
+    }
+  }, [currentStep, form]);
   const addressDocInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -615,6 +639,11 @@ export const PartnerRegisterPage: React.FC = () => {
 
       // The backend does not sign partners in: an admin verifies the documents first, then emails a
       // link to set a new password. Send them to the login page with that explanation.
+      try {
+        sessionStorage.removeItem(PARTNER_REG_DRAFT_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       navigate('/login?registered=partner', {
         replace: true,
         state: {
@@ -784,6 +813,7 @@ export const PartnerRegisterPage: React.FC = () => {
                   id="partner-name"
                   type="text"
                   name="name"
+                  maxLength={100}
                   autoComplete="name"
                   value={form.name}
                   onChange={(e) => handleChange('name', e.target.value)}
@@ -919,6 +949,7 @@ export const PartnerRegisterPage: React.FC = () => {
                     id="partner-email"
                     type="email"
                     name="email"
+                    maxLength={120}
                     autoComplete="email"
                     value={form.email}
                     onChange={(e) => handleChange('email', e.target.value)}
@@ -1019,6 +1050,13 @@ export const PartnerRegisterPage: React.FC = () => {
                 id="partner-id-number"
                 type="text"
                 name="idProofNumber"
+                maxLength={
+                  form.idProofType === 'aadhaar'
+                    ? 12
+                    : form.idProofType === 'pan'
+                    ? 10
+                    : 20
+                }
                 value={form.idProofNumber}
                 onChange={(e) => handleChange('idProofNumber', e.target.value.toUpperCase())}
                 placeholder={
@@ -1579,6 +1617,7 @@ export const PartnerRegisterPage: React.FC = () => {
                   id="partner-holder-name"
                   type="text"
                   name="accountHolder"
+                  maxLength={100}
                   value={form.accountHolder}
                   onChange={(e) => handleChange('accountHolder', e.target.value)}
                   placeholder="As written in passbook or cheque"
@@ -1608,6 +1647,7 @@ export const PartnerRegisterPage: React.FC = () => {
                   id="partner-account-number"
                   type={showAccountNumber ? 'text' : 'password'}
                   name="accountNumber"
+                  maxLength={18}
                   value={form.accountNumber}
                   onChange={(e) => handleChange('accountNumber', e.target.value.replace(/\D/g, ''))}
                   placeholder="9 to 18 digits"
@@ -1673,6 +1713,7 @@ export const PartnerRegisterPage: React.FC = () => {
                   id="partner-upi"
                   type="text"
                   name="upiId"
+                  maxLength={100}
                   value={form.upiId}
                   onChange={(e) => handleChange('upiId', e.target.value.toLowerCase())}
                   placeholder="name@okhdfcbank"
