@@ -305,11 +305,12 @@ export const LoginPage: React.FC = () => {
                 id="login-identifier"
                 type="text"
                 name="identifier"
+                maxLength={120}
                 autoComplete="username"
                 autoFocus
                 value={identifier}
                 onChange={(e) => {
-                  setIdentifier(e.target.value);
+                  setIdentifier(e.target.value.replace(/[^a-zA-Z0-9@._+-]/g, '').slice(0, 120));
                   if (fieldErrors.identifier) setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
                 }}
                 placeholder="Enter your email or phone number"

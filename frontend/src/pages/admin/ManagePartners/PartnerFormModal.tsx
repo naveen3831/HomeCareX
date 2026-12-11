@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
+import { digitsOnly, lettersAndSpacesOnly, noWhitespace } from '@/utils/inputSanitizers';
 import { Modal } from '@/components/admin/Modal';
 import { adminApi, type CreatePartnerInput, type Designation, type PartnerMember, type UpdatePartnerInput } from '../Services/adminApi';
 import type { ApiError } from '@/lib/http';
@@ -59,8 +60,14 @@ export const PartnerFormModal: React.FC<Props> = ({ open, suspended, partner, de
     }
   }, [open, partner]);
 
-  const set = (key: keyof CreatePartnerInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: keyof CreatePartnerInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    let val = e.target.value;
+    if (key === 'name') val = lettersAndSpacesOnly(val, 100);
+    else if (key === 'email') val = noWhitespace(val, 120);
+    else if (key === 'phone') val = digitsOnly(val, 10);
+    else if (key === 'password') val = noWhitespace(val, 64);
+    setForm((f) => ({ ...f, [key]: val }));
+  };
 
   // A partner whose designation was since removed still needs to show it in the select.
   const options = [...designations.map((d) => d.name)];

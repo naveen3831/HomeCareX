@@ -29,7 +29,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
   containerClassName = '',
   labelClassName,
   className = '',
-  maxLength = 64,
+  maxLength = 20,
   ...rest
 }) => {
   const [showPassword, setShowPassword] = useState(false);

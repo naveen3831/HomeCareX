@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { User, Mail, Phone, Lock, Eye, EyeOff, Tag, ArrowRight, ArrowLeft, AlertCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import {
+  alphanumericUpper,
+  digitsOnly,
+  lettersAndSpacesOnly,
+  noWhitespace,
+} from '@/utils/inputSanitizers';
 import { classifyApiError } from '@/lib/apiError';
 import { ROUTES } from '@/constants/routes';
 import PasswordStrength from '@/components/auth/PasswordStrength';
@@ -120,7 +126,15 @@ export const RegisterPage: React.FC = () => {
   }
 
   function handleChange(field: string, value: string | boolean) {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    let nextValue = value;
+    if (typeof value === 'string') {
+      if (field === 'name') nextValue = lettersAndSpacesOnly(value, 100);
+      else if (field === 'email') nextValue = value.replace(/[^a-zA-Z0-9@._+-]/g, '').slice(0, 120);
+      else if (field === 'phone') nextValue = digitsOnly(value, 10);
+      else if (field === 'password' || field === 'confirmPassword') nextValue = noWhitespace(value, 20);
+      else if (field === 'referralCode') nextValue = alphanumericUpper(value, 20);
+    }
+    setForm((prev) => ({ ...prev, [field]: nextValue }));
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const copy = { ...prev };
@@ -255,6 +269,7 @@ export const RegisterPage: React.FC = () => {
                 id="register-name"
                 type="text"
                 name="name"
+                maxLength={100}
                 autoComplete="name"
                 value={form.name}
                 onChange={(e) => handleChange('name', e.target.value)}
@@ -288,6 +303,7 @@ export const RegisterPage: React.FC = () => {
                   id="register-email"
                   type="email"
                   name="email"
+                  maxLength={120}
                   autoComplete="email"
                   value={form.email}
                   onChange={(e) => handleChange('email', e.target.value)}

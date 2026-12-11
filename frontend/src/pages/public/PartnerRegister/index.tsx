@@ -26,6 +26,13 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { classifyApiError } from '@/lib/apiError';
 import { ROUTES } from '@/constants/routes';
+import {
+  alphanumericUpper,
+  digitsOnly,
+  lettersAndSpacesOnly,
+  noWhitespace,
+  sanitizeText,
+} from '@/utils/inputSanitizers';
 import PasswordField from '@/components/auth/PasswordField';
 import PasswordStrength from '@/components/auth/PasswordStrength';
 import AuthFormHeader from '@/components/auth/AuthFormHeader';
@@ -278,7 +285,34 @@ export const PartnerRegisterPage: React.FC = () => {
   }
 
   function handleChange(field: string, value: unknown) {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    let nextValue = value;
+    if (typeof value === 'string') {
+      if (field === 'name' || field === 'city' || field === 'state' || field === 'accountHolder') {
+        nextValue = lettersAndSpacesOnly(value, 100);
+      } else if (field === 'email') {
+        nextValue = value.replace(/[^a-zA-Z0-9@._+-]/g, '').slice(0, 120);
+      } else if (field === 'upiId') {
+        nextValue = noWhitespace(value, 100);
+      } else if (field === 'password' || field === 'confirmPassword') {
+        nextValue = noWhitespace(value, 20);
+      } else if (field === 'phone') {
+        nextValue = digitsOnly(value, 10);
+      } else if (field === 'pincode') {
+        nextValue = digitsOnly(value, 6);
+      } else if (field === 'accountNumber') {
+        nextValue = digitsOnly(value, 18);
+      } else if (field === 'ifsc') {
+        nextValue = alphanumericUpper(value, 11);
+      } else if (field === 'idProofNumber') {
+        nextValue =
+          form.idProofType === 'aadhaar'
+            ? digitsOnly(value, 12)
+            : alphanumericUpper(value, form.idProofType === 'pan' ? 10 : 20);
+      } else if (field === 'address' || field === 'landmark') {
+        nextValue = sanitizeText(value, 250);
+      }
+    }
+    setForm((prev) => ({ ...prev, [field]: nextValue }));
     if (fieldErrors[field]) {
       setFieldErrors((prev) => {
         const copy = { ...prev };

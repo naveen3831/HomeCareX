@@ -114,9 +114,10 @@ export const ForgotPasswordPage: React.FC = () => {
               <input
                 id="forgot-email"
                 type="email"
+                maxLength={120}
                 value={email}
                 onChange={(e) => {
-                  setEmail(e.target.value);
+                  setEmail(e.target.value.replace(/[^a-zA-Z0-9@._+-]/g, '').slice(0, 120));
                   if (error) setError('');
                 }}
                 placeholder="you@example.com"
