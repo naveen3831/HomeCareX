@@ -251,16 +251,27 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Title: Welcome Back 👋
-              const Text(
-                'Welcome Back 👋',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                  letterSpacing: -0.4,
-                ),
+              // Title: Welcome Back
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Welcome Back',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0F172A),
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  SizedBox(width: 6),
+                  Icon(
+                    Icons.waving_hand_rounded,
+                    size: 20,
+                    color: Color(0xFFF59E0B),
+                  ),
+                ],
               ),
               const SizedBox(height: 4),
 
