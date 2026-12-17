@@ -1,6 +1,5 @@
 import { HttpError } from '../auth/auth.types';
 import { LeadModel } from './leads.model';
-import { verifyLeadCaptcha } from './recaptcha.service';
 import { publicLeadSchema } from './leads.validation';
 
 export type PublicLeadInput = {
@@ -12,7 +11,6 @@ export type PublicLeadInput = {
   skills?: string;
   source: 'contact' | 'partner';
   honeypot?: string;
-  recaptchaToken?: string;
 };
 
 export class LeadsService {
@@ -30,7 +28,6 @@ export class LeadsService {
       throw new HttpError(400, 'Please check the highlighted fields.', 'VALIDATION_ERROR');
     }
 
-    await verifyLeadCaptcha(parsed.data.recaptchaToken, remoteIp);
 
     const leadData = {
       name: parsed.data.name,

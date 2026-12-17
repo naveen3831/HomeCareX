@@ -1,11 +1,9 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import RecaptchaNotice from '@/components/public/RecaptchaNotice';
-import { isRecaptchaConfigured } from '@/features/public/recaptcha';
 import { useCreateLead } from '@/features/public/leads';
 
 const inputClassName =
@@ -42,10 +40,6 @@ export type ContactLeadFormValues = z.infer<typeof contactLeadSchema>;
 const ContactForm: React.FC = () => {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const mutation = useCreateLead();
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
-  const handleCaptchaToken = useCallback((token: string | null) => setCaptchaToken(token), []);
-  const captchaMissing = isRecaptchaConfigured ? !captchaToken : import.meta.env.PROD;
 
   const defaultValues = useMemo<ContactLeadFormValues>(() => ({
     name: '',
@@ -84,14 +78,6 @@ const ContactForm: React.FC = () => {
       return;
     }
 
-    if (isRecaptchaConfigured && !captchaToken) {
-      setFeedback({ type: 'error', text: 'Please complete the security check before submitting.' });
-      return;
-    }
-    if (!isRecaptchaConfigured && import.meta.env.PROD) {
-      setFeedback({ type: 'error', text: 'Security check is not configured. Please contact support.' });
-      return;
-    }
 
     try {
       await mutation.mutateAsync({
@@ -101,7 +87,6 @@ const ContactForm: React.FC = () => {
         city: values.city,
         message: values.message,
         source: 'contact',
-        recaptchaToken: captchaToken || undefined,
       });
 
       setFeedback({
@@ -109,9 +94,7 @@ const ContactForm: React.FC = () => {
         text: 'Thanks! Your message has been submitted successfully.',
       });
       reset(defaultValues);
-      setCaptchaResetKey((key) => key + 1);
     } catch (error) {
-      setCaptchaResetKey((key) => key + 1);
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       const message = isOffline
         ? "You're offline. Please check your internet connection and try again."
@@ -275,11 +258,9 @@ const ContactForm: React.FC = () => {
           <input id="contact-honeypot" tabIndex={-1} autoComplete="off" {...register('honeypot')} />
         </div>
 
-        <RecaptchaNotice onTokenChange={handleCaptchaToken} resetKey={captchaResetKey} />
-
         <button
           type="submit"
-          disabled={isSubmitting || mutation.isPending || !isValid || captchaMissing}
+          disabled={isSubmitting || mutation.isPending || !isValid}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-400"
         >
           {mutation.isPending || isSubmitting ? 'Sending...' : <>Send message <ArrowRight aria-hidden="true" size={17} /></>}
