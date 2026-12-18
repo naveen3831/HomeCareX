@@ -29,6 +29,7 @@ export interface CreatePartnerInput {
 export type UpdatePartnerInput = Partial<Omit<CreatePartnerInput, 'password' | 'gender'>> & {
   gender?: 'male' | 'female' | 'other';
   status?: 'active' | 'blocked';
+  password?: string;
 };
 
 export interface Designation {

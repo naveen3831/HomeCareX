@@ -43,7 +43,7 @@ export const serviceReorderSchema = z.object({
 });
 
 export const serviceQuerySchema = z.object({
-  category: z.string().trim().optional(), // category id or slug
+  category: z.string().trim().max(100).optional(), // category id or slug
   q: z.string().trim().max(60).optional(),
   active: z.enum(['true', 'false']).optional(), // admin list only
 });

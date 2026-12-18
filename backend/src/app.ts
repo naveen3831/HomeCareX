@@ -4,15 +4,33 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rootRouter from './routes';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { apiRateLimit } from './middleware/rateLimit.middleware';
+import { sanitizeRequest } from './middleware/sanitize.middleware';
 
 export const app = express();
+
+app.set('trust proxy', 1);
 
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:5173').split(',');
 
 app.use(
   helmet({
     crossOriginOpenerPolicy: false,
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        connectSrc: ["'self'", 'https:', 'wss:'],
+        fontSrc: ["'self'", 'data:', 'https:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
   }),
 );
 
@@ -65,7 +83,7 @@ app.get(['/api/stats', '/api/v1/stats'], (_req, res) => {
   ]);
 });
 
-app.use('/api/v1', rootRouter);
+app.use('/api/v1', apiRateLimit, sanitizeRequest, rootRouter);
 app.use('/api', rootRouter);
 
 // Error Handling Pipeline (registered exactly once, in order)

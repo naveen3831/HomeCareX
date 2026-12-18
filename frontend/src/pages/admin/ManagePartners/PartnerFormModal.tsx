@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
+import { digitsOnly, lettersAndSpacesOnly, noWhitespace } from '@/utils/inputSanitizers';
 import { Modal } from '@/components/admin/Modal';
 import { adminApi, type CreatePartnerInput, type Designation, type PartnerMember, type UpdatePartnerInput } from '../Services/adminApi';
 import type { ApiError } from '@/lib/http';
@@ -59,8 +60,14 @@ export const PartnerFormModal: React.FC<Props> = ({ open, suspended, partner, de
     }
   }, [open, partner]);
 
-  const set = (key: keyof CreatePartnerInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: keyof CreatePartnerInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    let val = e.target.value;
+    if (key === 'name') val = lettersAndSpacesOnly(val, 100);
+    else if (key === 'email') val = noWhitespace(val, 120);
+    else if (key === 'phone') val = digitsOnly(val, 10);
+    else if (key === 'password') val = noWhitespace(val, 64);
+    setForm((f) => ({ ...f, [key]: val }));
+  };
 
   // A partner whose designation was since removed still needs to show it in the select.
   const options = [...designations.map((d) => d.name)];
@@ -85,6 +92,7 @@ export const PartnerFormModal: React.FC<Props> = ({ open, suspended, partner, de
         if (form.phone.trim() !== (partner.phone ?? '')) changes.phone = form.phone.trim();
         if (form.gender && form.gender !== partner.gender) changes.gender = form.gender as 'male' | 'female' | 'other';
         if (status !== (partner.status === 'blocked' ? 'blocked' : 'active')) changes.status = status;
+        if (form.password.trim()) changes.password = form.password.trim();
         if (Object.keys(changes).length === 0) return onClose();
         await adminApi.updatePartner(partner.id, changes);
         onSaved(`${form.name.trim()} was updated.`, 'success');
@@ -171,7 +179,7 @@ export const PartnerFormModal: React.FC<Props> = ({ open, suspended, partner, de
           </label>
         </div>
 
-        {editing ? (
+        {editing && (
           <label className="block text-sm font-medium">
             Status
             <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as 'active' | 'blocked')}>
@@ -179,20 +187,19 @@ export const PartnerFormModal: React.FC<Props> = ({ open, suspended, partner, de
               <option value="blocked">Blocked (cannot sign in)</option>
             </select>
           </label>
-        ) : (
-          <label className="block text-sm font-medium">
-            Password
-            <input
-              className={inputClass}
-              type="text"
-              autoComplete="off"
-              placeholder="Min 8 chars, 1 uppercase, 1 number"
-              value={form.password}
-              onChange={set('password')}
-              required
-            />
-          </label>
         )}
+        <label className="block text-sm font-medium">
+          {editing ? 'New password (optional)' : 'Password'}
+          <input
+            className={inputClass}
+            type="text"
+            autoComplete="off"
+            placeholder={editing ? 'Leave blank to keep current password' : 'Min 8 chars, 1 uppercase, 1 number'}
+            value={form.password}
+            onChange={set('password')}
+            required={!editing}
+          />
+        </label>
       </form>
     </Modal>
   );

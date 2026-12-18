@@ -127,7 +127,7 @@ function loadServiceAccountFromEnv(): ServiceAccount | null {
       } catch (err) {
         console.warn(`[firebase] Failed reading service account file ${resolved}:`, err);
       }
-    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_PATH?.trim()) {
+    } else if (process.env.FIREBASE_SERVICE_ACCOUNT_PATH?.trim() && !warnedUnconfigured && process.env.NODE_ENV !== 'test') {
       console.warn(`[firebase] Service account file not found at ${path.resolve(process.cwd(), filePath)}`);
     }
   }
@@ -145,7 +145,6 @@ function loadServiceAccountFromEnv(): ServiceAccount | null {
 
 export function initFirebase(): App | null {
   if (cachedApp) return cachedApp;
-  if (initAttempted) return null;
 
   const existing = getApps().find((a) => a.name === '[DEFAULT]');
   if (existing) {
@@ -153,7 +152,8 @@ export function initFirebase(): App | null {
     return cachedApp;
   }
 
-  initAttempted = true;
+  if (initAttempted) return null;
+
   const serviceAccount = loadServiceAccountFromEnv();
   if (!serviceAccount) {
     if (!warnedUnconfigured && process.env.NODE_ENV !== 'test') {
@@ -165,6 +165,7 @@ export function initFirebase(): App | null {
     return null;
   }
 
+  initAttempted = true;
   try {
     cachedApp = initializeApp({
       credential: cert(serviceAccount),

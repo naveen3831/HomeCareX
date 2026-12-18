@@ -13,11 +13,9 @@ import '../main_navigation_screen.dart';
 import '../bookings/active_bookings_screen.dart';
 import '../bookings/bookings_screen.dart';
 import '../onboarding/onboarding_screen.dart';
-import '../offline/offline_sync_screens.dart';
 import '../payments/payments_screen.dart';
 import '../referrals/referrals_screen.dart';
 import '../reviews/reviews_screen.dart';
-import '../settings/server_connection_screen.dart';
 import '../support/my_tickets_screen.dart';
 import '../wallet/wallet_screen.dart';
 import 'account_security_screen.dart';
@@ -333,36 +331,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     );
                   },
                 ),
-                _buildDivider(),
-                _buildMenuItem(
-                  icon: Icons.cloud_done_outlined,
-                  tintBg: const Color(0xFFECFDF5),
-                  tintFg: const Color(0xFF059669),
-                  title: 'Offline & Sync',
-                  subtitle: 'Offline dashboard, sync status & local storage',
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const OfflineDashboardScreen(),
-                      ),
-                    );
-                  },
-                ),
-                _buildDivider(),
-                _buildMenuItem(
-                  icon: Icons.dns_outlined,
-                  tintBg: const Color(0xFFEEF2FF),
-                  tintFg: const Color(0xFF4338CA),
-                  title: 'Backend Server',
-                  subtitle: 'Configure server IP & test connection',
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ServerConnectionScreen(),
-                      ),
-                    );
-                  },
-                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -406,55 +374,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
             // 7. SIGN OUT / SIGN IN CARD
             if (isAuthenticated) ...[
-              _buildCardGroup(
-                children: [
-                  InkWell(
-                    onTap: () => _handleLogout(context, context.read<AuthProvider>()),
-                    borderRadius: BorderRadius.circular(22),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEE2E2),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.logout_rounded,
-                                size: 20,
-                                color: Color(0xFFDC2626),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Text(
-                              'Log out',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFFDC2626),
-                              ),
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                            color: Color(0xFFDC2626),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // 8. DELETE ACCOUNT CARD
+              // 7. DELETE ACCOUNT CARD
               _buildCardGroup(
                 children: [
                   InkWell(
@@ -503,6 +423,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // 8. LOG OUT CARD
+              _buildCardGroup(
+                children: [
+                  InkWell(
+                    onTap: () => _handleLogout(context, context.read<AuthProvider>()),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEE2E2),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Center(
+                              child: Icon(
+                                Icons.logout_rounded,
+                                size: 20,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          const Expanded(
+                            child: Text(
+                              'Log out',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: Color(0xFFDC2626),
                           ),
                         ],
                       ),
@@ -1007,19 +976,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            // Tinted Icon Container (44x44, rounded 14)
+            // Uniform single-color Icon Container (44x44, rounded 14)
             Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: tintBg,
+                color: const Color(0xFFEEF2FF),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Center(
                 child: Icon(
                   icon,
                   size: 20,
-                  color: tintFg,
+                  color: const Color(0xFF4338CA),
                 ),
               ),
             ),

@@ -391,7 +391,7 @@ test('forgotPassword: sends 6-digit OTP email, stores hashed OTP with 10m expiry
 
   const res = await authService.forgotPassword({ email: 'resetuser@example.com' });
   assert.equal(res.success, true);
-  assert.equal(res.message, 'If an account exists, a verification code has been sent.');
+  assert.equal(res.message, 'A verification code has been sent to your email.');
 
   // Previous OTPs were invalidated
   assert.equal(invalidatedPurpose, 'PASSWORD_RESET');
@@ -415,7 +415,7 @@ test('forgotPassword: sends 6-digit OTP email, stores hashed OTP with 10m expiry
   assert.notEqual(sentMail.otp, createdOtpData.hashedCode);
 });
 
-test('forgotPassword: returns identical generic message and does not send email for unknown user (anti-enumeration)', async () => {
+test('forgotPassword: rejects unknown user with 404 USER_NOT_FOUND and does not send email', async () => {
   Object.defineProperty(authRepository, 'findByEmail', {
     configurable: true,
     value: async () => null,
@@ -427,9 +427,10 @@ test('forgotPassword: returns identical generic message and does not send email 
     value: async () => { mailSent = true; },
   });
 
-  const res = await authService.forgotPassword({ email: 'unknown@example.com' });
-  assert.equal(res.success, true);
-  assert.equal(res.message, 'If an account exists, a verification code has been sent.');
+  await assert.rejects(
+    authService.forgotPassword({ email: 'unknown@example.com' }),
+    { status: 404, code: 'USER_NOT_FOUND', message: 'Invalid user. No active account found with this email.' }
+  );
   assert.equal(mailSent, false, 'No email should be sent for unknown address');
 });
 

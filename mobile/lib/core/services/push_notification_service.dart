@@ -191,7 +191,7 @@ class PushNotificationService {
     );
 
     await _localNotifications.initialize(
-      settings: const InitializationSettings(
+      const InitializationSettings(
         android: androidSettings,
         iOS: iosSettings,
       ),
@@ -265,10 +265,10 @@ class PushNotificationService {
         .hashCode;
 
     await _localNotifications.show(
-      id: idSeed & 0x7fffffff,
-      title: title,
-      body: body,
-      notificationDetails: NotificationDetails(
+      idSeed & 0x7fffffff,
+      title,
+      body,
+      NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
           channelName,

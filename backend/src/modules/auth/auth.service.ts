@@ -802,40 +802,44 @@ export const authService = {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await authRepository.findByEmail(normalizedEmail);
 
-    if (user && user.status !== 'blocked') {
-      await authRepository.invalidateActiveOtps(user.email, 'PASSWORD_RESET');
-
-      const otp = generateSecureOtp();
-      const hashedCode = hashSecret(otp);
-      const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60_000);
-
-      await authRepository.createOtp({
-        userId: user.id,
-        identifier: user.email,
-        hashedCode,
-        purpose: 'PASSWORD_RESET',
-        expiresAt,
-      });
-
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`[DEV ONLY] Password reset OTP generated for ${maskEmail(user.email)}: ${otp}`);
+    if (!user || user.status === 'blocked') {
+      if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+        console.warn(`[DEV ONLY] forgotPassword rejected: no active user found for ${maskEmail(normalizedEmail)}`);
       }
-
-      try {
-        await mailService.sendPasswordResetOtpEmail({
-          name: user.name,
-          email: user.email,
-          otp,
-        });
-      } catch (err) {
-        console.error('Password-reset OTP email failed for user', user.id, err);
-      }
+      throw new HttpError(404, 'Invalid user. No active account found with this email.', 'USER_NOT_FOUND');
     }
 
-    // Critical security: Generic message to prevent account enumeration
+    await authRepository.invalidateActiveOtps(user.email, 'PASSWORD_RESET');
+
+    const otp = generateSecureOtp();
+    const hashedCode = hashSecret(otp);
+    const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60_000);
+
+    await authRepository.createOtp({
+      userId: user.id,
+      identifier: user.email,
+      hashedCode,
+      purpose: 'PASSWORD_RESET',
+      expiresAt,
+    });
+
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[DEV ONLY] Password reset OTP generated for ${maskEmail(user.email)}: ${otp}`);
+    }
+
+    void mailService
+      .sendPasswordResetOtpEmail({
+        name: user.name,
+        email: user.email,
+        otp,
+      })
+      .catch((err) => {
+        console.error('Password-reset OTP email failed for user', user.id, err);
+      });
+
     return {
       success: true,
-      message: 'If an account exists, a verification code has been sent.',
+      message: 'A verification code has been sent to your email.',
     };
   },
 
@@ -882,6 +886,8 @@ export const authService = {
       } catch (err) {
         console.error('Password-reset OTP email failed for user', user.id, err);
       }
+    } else if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+      console.warn(`[DEV ONLY] resendOtp skipped: no active user found for ${maskEmail(normalizedEmail)}`);
     }
 
     return {

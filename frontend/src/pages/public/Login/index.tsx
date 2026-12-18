@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldCheck, AlertCircle, AlertTriangle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldCheck, AlertCircle, AlertTriangle, Hand } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { classifyApiError } from '@/lib/apiError';
 import { ADMIN_ROLES, type AuthUser } from '@/types/auth';
@@ -254,8 +254,8 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="text-center mb-4">
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Welcome Back <span role="img" aria-label="wave">👋</span>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center justify-center gap-1.5">
+            Welcome Back <Hand className="h-5 w-5 text-amber-500" aria-hidden="true" />
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 font-medium">
             Sign in to manage your home care and book services.
@@ -305,11 +305,12 @@ export const LoginPage: React.FC = () => {
                 id="login-identifier"
                 type="text"
                 name="identifier"
+                maxLength={120}
                 autoComplete="username"
                 autoFocus
                 value={identifier}
                 onChange={(e) => {
-                  setIdentifier(e.target.value);
+                  setIdentifier(e.target.value.replace(/[^a-zA-Z0-9@._+-]/g, '').slice(0, 120));
                   if (fieldErrors.identifier) setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
                 }}
                 placeholder="Enter your email or phone number"

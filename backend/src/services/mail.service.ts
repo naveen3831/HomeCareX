@@ -1,23 +1,93 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 import nodemailer, { type Transporter } from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer';
 import { accountCreatedEmail, accountCreatedUrls, adminPartnerKycEmail, adminPartnerTrainingEmail, partnerApprovedEmail, partnerTrainingApprovedEmail, partnerCredentialsEmail, passwordResetEmail, passwordResetOtpEmail, type AccountCreatedEmailData } from './mail.templates';
 
-let transporter: Transporter | null = null;
+const ENV_FILE_PATH = path.resolve(__dirname, '../../.env');
 
-/** Created lazily so env vars are read after dotenv.config() has run. */
-function getTransporter() {
-  if (!transporter) {
-    const port = Number(process.env.SMTP_PORT || 587);
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port,
-      secure: port === 465, // 465 = SSL, 587 = STARTTLS
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    });
+/** Reads latest SMTP settings from `.env` (in non-test mode) so edits take effect without restarting. */
+function getMailEnv(): { host?: string; port: number; user?: string; pass?: string; from?: string } {
+  let fileEnv: Record<string, string> = {};
+  if (process.env.NODE_ENV !== 'test' && fs.existsSync(ENV_FILE_PATH)) {
+    try {
+      fileEnv = dotenv.parse(fs.readFileSync(ENV_FILE_PATH, 'utf8'));
+    } catch {
+      fileEnv = {};
+    }
   }
-  return transporter;
+
+  const pick = (key: string): string | undefined => {
+    const val = fileEnv[key] ?? process.env[key];
+    return val?.trim() || undefined;
+  };
+
+  return {
+    host: pick('SMTP_HOST'),
+    port: Number(pick('SMTP_PORT') || 587),
+    user: pick('SMTP_USER'),
+    pass: pick('SMTP_PASS'),
+    from: pick('MAIL_FROM'),
+  };
+}
+
+/**
+ * Creates a fresh SMTP transporter on demand so long-lived servers never get
+ * stuck on stale/closed idle connections from Gmail SMTP.
+ */
+function createTransporter(): Transporter {
+  const { host, port, user, pass } = getMailEnv();
+  if (!host || !user || !pass) {
+    throw new Error('SMTP is not configured (SMTP_HOST, SMTP_USER, SMTP_PASS required).');
+  }
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465, // 465 = SSL, 587 = STARTTLS
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 12_000,
+    auth: { user, pass },
+  });
+}
+
+function resetTransporter(): void {
+  // Connections are closed per send; kept for backwards compatibility with shutdown hooks.
+}
+
+/**
+ * Sends mail over a fresh SMTP connection with automatic retry and detailed delivery logging.
+ * Avoids stale pooled sockets so emails continue sending immediately without restarting the server.
+ */
+async function sendMailWithRetry(options: Mail.Options): Promise<void> {
+  const mailEnv = getMailEnv();
+  const from = options.from || mailEnv.from || mailEnv.user;
+  const payload: Mail.Options = { ...options, from };
+  const recipient = Array.isArray(payload.to) ? payload.to.join(', ') : payload.to;
+
+  const attemptSend = async () => {
+    const t = createTransporter();
+    try {
+      const info = await t.sendMail(payload);
+      if (info.rejected && info.rejected.length > 0) {
+        throw new Error(`SMTP rejected recipients: ${info.rejected.join(', ')}`);
+      }
+      if (process.env.NODE_ENV !== 'test') {
+        console.log(`[mail] Sent "${payload.subject}" to ${recipient} (messageId=${info.messageId})`);
+      }
+    } finally {
+      t.close();
+    }
+  };
+
+  try {
+    await attemptSend();
+  } catch (firstErr) {
+    console.warn('[mail] First send attempt failed, retrying on fresh SMTP connection:', (firstErr as Error)?.message ?? firstErr);
+    await attemptSend();
+  }
 }
 
 /** backend/assets/email/logo.png. Same relative path from src/services and dist/services. */
@@ -47,6 +117,27 @@ const _escapeHtml = (value: string) =>
   })[character]!);
 
 export const mailService = {
+  /** Verifies SMTP credentials and connectivity at startup without holding a stale idle socket. */
+  async warmUp(): Promise<void> {
+    const { host, user, pass } = getMailEnv();
+    if (!host || !user || !pass) {
+      return;
+    }
+    const t = createTransporter();
+    try {
+      await t.verify();
+      console.log('[mail] SMTP credentials verified and ready.');
+    } catch (err) {
+      console.warn('[mail] SMTP warmup check failed:', (err as Error)?.message ?? err);
+    } finally {
+      t.close();
+    }
+  },
+
+  close(): void {
+    resetTransporter();
+  },
+
   async sendAccountCreatedEmail(data: Omit<AccountCreatedEmailData, 'loginUrl' | 'profileUrl' | 'logoSrc' | 'supportEmail'>) {
     const frontendUrl = process.env.FRONTEND_URL
       || (process.env.APP_LOGIN_URL ? new URL(process.env.APP_LOGIN_URL).origin : 'http://localhost:3000');
@@ -59,7 +150,7 @@ export const mailService = {
       supportEmail: process.env.SUPPORT_EMAIL,
     });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
@@ -79,7 +170,7 @@ export const mailService = {
       supportEmail: process.env.SUPPORT_EMAIL,
     });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: to.email,
       subject,
@@ -97,7 +188,7 @@ export const mailService = {
       supportEmail: process.env.SUPPORT_EMAIL,
     });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
@@ -115,7 +206,7 @@ export const mailService = {
       supportEmail: process.env.SUPPORT_EMAIL,
     });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
@@ -130,7 +221,7 @@ export const mailService = {
     const { src, attachments } = logo();
     const { subject, html, text } = partnerApprovedEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
@@ -146,7 +237,7 @@ export const mailService = {
     const { src, attachments } = logo();
     const { subject, html, text } = adminPartnerKycEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to,
       subject,
@@ -162,7 +253,7 @@ export const mailService = {
     const { src, attachments } = logo();
     const { subject, html, text } = adminPartnerTrainingEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to,
       subject,
@@ -177,7 +268,7 @@ export const mailService = {
     const { src, attachments } = logo();
     const { subject, html, text } = partnerTrainingApprovedEmail({ ...data, logoSrc: src, supportEmail: process.env.SUPPORT_EMAIL });
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
@@ -193,7 +284,7 @@ export const mailService = {
     const text = `Hello ${data.name},\n\nYou have been invited to join HomeCareX${data.invitedBy ? ` by ${data.invitedBy}` : ''}.\nPlease accept your invite by visiting: ${data.inviteUrl}\n\nHomeCareX Team`;
     const html = `<p>Hello ${data.name},</p><p>You have been invited to join HomeCareX${data.invitedBy ? ` by ${data.invitedBy}` : ''}.</p><p><a href="${data.inviteUrl}">Accept Invite</a></p><p>HomeCareX Team</p>`;
 
-    await getTransporter().sendMail({
+    await sendMailWithRetry({
       from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to: data.email,
       subject,
