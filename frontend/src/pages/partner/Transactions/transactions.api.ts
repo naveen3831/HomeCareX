@@ -1,3 +1,4 @@
+import http from '@/lib/http';
 import type { LedgerType } from '../Wallet/wallet.api';
 
 export interface TransactionEntry {
@@ -14,14 +15,6 @@ export interface TransactionsPage {
   page: number;
   limit: number;
 }
-
-// ---- CHANGE THESE TWO TO MATCH wallet.api.ts (same base URL and token as your wallet call) ----
-// The backend mounts every route under /api/v1, so the base MUST end with /api/v1.
-const API_BASE: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:5000/api/v1';
-
-const getToken = (): string | null => localStorage.getItem('token');
-// -----------------------------------------------------------------------------------------------
 
 interface RawEntry {
   id?: string | number;
@@ -78,29 +71,6 @@ export async function getTransactions(
   if (from) params.set('from', from);
   if (to) params.set('to', to);
 
-  const token = getToken();
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}/partner/transactions?${params.toString()}`, {
-      headers: {
-        Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-  } catch {
-    throw new Error('Cannot reach the server. Check your connection.');
-  }
-
-  if (!res.ok) {
-    let message = 'Could not load transactions.';
-    try {
-      const body = (await res.json()) as { message?: string };
-      if (body.message) message = body.message;
-    } catch {
-      /* response had no JSON body */
-    }
-    throw new Error(message);
-  }
-
-  return normalise((await res.json()) as RawResponse, page, limit);
+  const { data } = await http.get<RawResponse>(`/partner/transactions?${params.toString()}`);
+  return normalise(data, page, limit);
 }
