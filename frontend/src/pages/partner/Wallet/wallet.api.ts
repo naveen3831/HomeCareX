@@ -1,3 +1,5 @@
+import http from '@/lib/http';
+
 // Partner wallet API: GET /partner/wallet
 // The balance (available / pending) is computed on the server from the ledger.
 // Nothing here ever calculates or trusts a balance on the client.
@@ -18,12 +20,6 @@ export interface WalletSummary {
   currency: 'INR';
   recent: LedgerEntry[];
 }
-
-// Same base URL and token as transactions.api.ts. The backend mounts every route under /api/v1.
-const API_BASE: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:5000/api/v1';
-
-const getToken = (): string | null => localStorage.getItem('token');
 
 interface RawEntry {
   id?: string | number;
@@ -60,29 +56,6 @@ function normalise(raw: RawSummary): WalletSummary {
 }
 
 export async function getWalletSummary(): Promise<WalletSummary> {
-  const token = getToken();
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}/partner/wallet`, {
-      headers: {
-        Accept: 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-  } catch {
-    throw new Error('Cannot reach the server. Check your connection.');
-  }
-
-  if (!res.ok) {
-    let message = "We couldn't load your wallet.";
-    try {
-      const body = (await res.json()) as { message?: string };
-      if (body.message) message = body.message;
-    } catch {
-      /* response had no JSON body */
-    }
-    throw new Error(message);
-  }
-
-  return normalise((await res.json()) as RawSummary);
+  const { data } = await http.get<RawSummary>('/partner/wallet');
+  return normalise(data);
 }
