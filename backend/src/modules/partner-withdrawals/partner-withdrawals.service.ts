@@ -1,6 +1,8 @@
 import { Types } from 'mongoose';
 import { ERROR_CODES } from '../../constants/errorCodes';
 import PartnerModel from '../../models/Partner';
+import { notifyAdmins } from '../notifications/notifications.service';
+import { getIOIfReady, rooms } from '../../sockets';
 import UserModel from '../../models/User';
 import { Errors } from '../../utils/errors';
 import { partnerWalletLedger } from '../partner-wallet/partner-wallet.ledger';
@@ -106,9 +108,37 @@ const releaseOrRevert = async (w: WithId<WithdrawalDoc>, from: WithdrawalStatus,
 export const partnerWithdrawalsService = {
   async listAccounts(userId: string): Promise<BankAccountDto[]> {
     const { id } = await requirePartner(userId);
-    const rows = await BankAccountModel.find({ partnerId: id, deletedAt: { $exists: false } })
+    let rows = await BankAccountModel.find({ partnerId: id, deletedAt: { $exists: false } })
       .sort({ isDefault: -1, createdAt: -1 })
       .lean<WithId<BankAccountDoc>[]>();
+
+    if (rows.length === 0) {
+      const partner = await PartnerModel.findById(id).select('bankDetails').lean<{
+        bankDetails?: { accountHolder?: string; accountLast4?: string; ifsc?: string; upiId?: string };
+      }>();
+      const bd = partner?.bankDetails;
+      if (bd?.accountHolder && bd?.accountLast4 && bd?.ifsc) {
+        const created = await BankAccountModel.create({
+          partnerId: id,
+          type: 'bank',
+          accountHolder: bd.accountHolder,
+          accountLast4: bd.accountLast4,
+          ifsc: bd.ifsc,
+          isDefault: true,
+        });
+        rows = [created.toObject() as WithId<BankAccountDoc>];
+      } else if (bd?.accountHolder && bd?.upiId) {
+        const created = await BankAccountModel.create({
+          partnerId: id,
+          type: 'upi',
+          accountHolder: bd.accountHolder,
+          upiId: bd.upiId,
+          isDefault: true,
+        });
+        rows = [created.toObject() as WithId<BankAccountDoc>];
+      }
+    }
+
     return rows.map(toBankDto);
   },
 
@@ -242,7 +272,25 @@ export const partnerWithdrawalsService = {
       await WithdrawalModel.deleteOne({ _id: doc._id });
       throw err;
     }
-    return toWithdrawalDto(doc.toObject() as WithId<WithdrawalDoc>);
+    const dto = toWithdrawalDto(doc.toObject() as WithId<WithdrawalDoc>);
+
+    void notifyAdmins('payout.requested', {
+      withdrawalId: dto.id,
+      partnerId: id,
+      amount: dto.amount,
+      title: 'New withdrawal request',
+      message: `Partner requested a withdrawal of ₹${dto.amount.toLocaleString('en-IN')}.`,
+    }).catch((err) => {
+      console.warn('[withdrawals] Failed to notify admins:', err);
+    });
+
+    try {
+      getIOIfReady()?.to(rooms.role('admin')).emit('withdrawal:updated', dto);
+    } catch {
+      /* sockets not initialized */
+    }
+
+    return dto;
   },
 
   async cancel(userId: string, withdrawalId: string): Promise<WithdrawalDto> {

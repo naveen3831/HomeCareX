@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import PartnerModel from '../../models/Partner';
 import PayoutModel from '../../models/Payout';
+import { WithdrawalModel } from '../partner-withdrawals/partner-withdrawals.models';
 import type { PayoutMethod, PayoutStatus } from './partner-payouts.types';
 
 export interface PayoutRowRaw {
@@ -14,6 +15,40 @@ export interface PayoutRowRaw {
   expectedDate: Date | null;
   createdAt: Date;
 }
+
+type WithdrawalLean = {
+  _id: Types.ObjectId;
+  amount: number;
+  status: string;
+  destination?: { type?: 'bank' | 'upi' };
+  utr?: string;
+  processedAt?: Date;
+  createdAt: Date;
+};
+
+const mapWithdrawalStatus = (status: string): PayoutStatus | null => {
+  if (status === 'pending') return 'pending';
+  if (status === 'processing' || status === 'approved') return 'processing';
+  if (status === 'paid') return 'paid';
+  if (status === 'failed' || status === 'rejected') return 'failed';
+  return null;
+};
+
+const mapWithdrawalRow = (w: WithdrawalLean): PayoutRowRaw | null => {
+  const mappedStatus = mapWithdrawalStatus(w.status);
+  if (!mappedStatus) return null;
+  return {
+    id: String(w._id),
+    amount: w.amount,
+    status: mappedStatus,
+    method: w.destination?.type === 'upi' ? 'upi' : 'bank_transfer',
+    transactionId: w.utr ?? null,
+    batchId: null,
+    paidAt: w.processedAt ?? null,
+    expectedDate: null,
+    createdAt: w.createdAt,
+  };
+};
 
 type PayoutLean = {
   _id: Types.ObjectId;
@@ -50,8 +85,21 @@ export const partnerPayoutsRepository = {
   listHistory: async (partnerId: string, status: PayoutStatus | undefined, limit: number): Promise<PayoutRowRaw[]> => {
     const match: Record<string, unknown> = { partnerId: new Types.ObjectId(partnerId) };
     if (status) match.status = status;
-    const rows = await PayoutModel.find(match).sort({ createdAt: -1, _id: -1 }).limit(limit).lean<PayoutLean[]>();
-    return rows.map(mapRow);
+    const [rows, withdrawals] = await Promise.all([
+      PayoutModel.find(match).sort({ createdAt: -1, _id: -1 }).limit(limit).lean<PayoutLean[]>(),
+      WithdrawalModel.find({ partnerId: new Types.ObjectId(partnerId) })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(limit)
+        .lean<WithdrawalLean[]>(),
+    ]);
+
+    const mappedWithdrawals = withdrawals
+      .map(mapWithdrawalRow)
+      .filter((w: PayoutRowRaw | null): w is PayoutRowRaw => w !== null && (!status || w.status === status));
+
+    return [...rows.map(mapRow), ...mappedWithdrawals]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit);
   },
 
   /** Oldest unfinished payout: the one the partner is waiting on. Rows without a date sort last. */
@@ -62,12 +110,21 @@ export const partnerPayoutsRepository = {
       { $sort: { _noDate: 1, expectedDate: 1, createdAt: 1, _id: 1 } },
       { $limit: 1 },
     ]);
-    return rows[0] ? mapRow(rows[0]) : null;
+    if (rows[0]) return mapRow(rows[0]);
+    const w = await WithdrawalModel.findOne({
+      partnerId: new Types.ObjectId(partnerId),
+      status: { $in: ['pending', 'processing', 'approved'] },
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean<WithdrawalLean>();
+    return w ? mapWithdrawalRow(w) : null;
   },
 
   findById: async (partnerId: string, id: string): Promise<PayoutRowRaw | null> => {
     const row = await PayoutModel.findOne({ _id: id, partnerId: new Types.ObjectId(partnerId) }).lean<PayoutLean>();
-    return row ? mapRow(row) : null;
+    if (row) return mapRow(row);
+    const w = await WithdrawalModel.findOne({ _id: id, partnerId: new Types.ObjectId(partnerId) }).lean<WithdrawalLean>();
+    return w ? mapWithdrawalRow(w) : null;
   },
 };
 

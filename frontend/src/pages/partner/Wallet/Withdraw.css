@@ -461,10 +461,22 @@
 /* ==================================================
    Redesign: withdraw sheet
 ================================================== */
-.wd-sheet { position: relative; padding-top: 28px; }
+.wd-page {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.wd-sheet {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
+}
 .wd-sheet::before {
-  content: ""; position: absolute; top: 9px; left: 50%; width: 42px; height: 4px; margin-left: -21px;
-  border-radius: 99px; background: #d9dcf0;
+  display: none;
 }
 .wd-sheet .wl-close { width: 36px; height: 36px; background: var(--wl-tint); font-size: 1.5rem; }
 .wd-sheet .wd-title { font-size: 1.3rem; }

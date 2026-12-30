@@ -425,7 +425,7 @@ export const PartnerWalletPage: React.FC = () => {
         </div>
       )}
 
-      {!loading && !error && data && (
+      {!loading && !error && data && !(showWithdraw && wd) && (
         <div className="wl-body">
           <div className="wl-side">
             {/* ---------- Balance ---------- */}
@@ -768,9 +768,7 @@ export const PartnerWalletPage: React.FC = () => {
         </div>
       )}
 
-      {selected && <EntrySheet entry={selected} onClose={closeSheet} />}
-
-      {showWithdraw && data && wd && (
+      {showWithdraw && data && wd ? (
         <WithdrawSheet
           available={data.available}
           minAmount={wd.minAmount}
@@ -778,6 +776,10 @@ export const PartnerWalletPage: React.FC = () => {
           onClose={closeWithdraw}
           onRequested={refreshAfterChange}
         />
+      ) : (
+        <>
+          {selected && <EntrySheet entry={selected} onClose={closeSheet} />}
+        </>
       )}
     </div>
   );

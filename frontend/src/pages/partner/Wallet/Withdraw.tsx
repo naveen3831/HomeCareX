@@ -171,7 +171,11 @@ export const WithdrawSheet: React.FC<SheetProps> = ({ available, minAmount, maxA
   const submit = async () => {
     setTouched(true);
     setError(null);
-    if (!canSubmit || !selected) return;
+    if (!selected) {
+      setError('Please add or select a bank account or UPI to continue.');
+      return;
+    }
+    if (!canSubmit) return;
     setSubmitting(true);
     try {
       const w = await withdrawApi.create(Math.round(amount * 100) / 100, selected.id);
@@ -199,7 +203,7 @@ export const WithdrawSheet: React.FC<SheetProps> = ({ available, minAmount, maxA
   };
 
   return (
-    <div className="wl-overlay" onClick={() => !submitting && onClose()}>
+    <div className="wd-page">
       <div
         ref={sheetRef}
         className="wl-sheet wd-sheet"

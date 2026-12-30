@@ -11,6 +11,7 @@ export const NOTIFICATION_TYPES = [
   'partner.approved',
   'partner.rejected',
   'payout.processed',
+  'payout.requested',
   'refund.updated',
   'payment.succeeded',
   'payment.failed',
