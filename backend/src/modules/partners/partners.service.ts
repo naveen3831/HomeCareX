@@ -7,6 +7,7 @@ import CategoryModel from '../../models/Category';
 import { NotificationModel } from '../../models/Notification';
 import PartnerModel from '../../models/Partner';
 import PayoutModel from '../../models/Payout';
+import { WithdrawalModel } from '../partner-withdrawals/partner-withdrawals.models';
 import ReviewModel from '../../models/Review';
 import ServiceAreaModel from '../../models/ServiceArea';
 import TicketModel from '../../models/Ticket';
@@ -670,9 +671,16 @@ export class PartnersService {
 
     const categoryIds = profile.categories ?? [];
 
+    const partnerIds = [profile._id, user._id];
     const [
       categories,
       bookings,
+      payouts,
+      withdrawals,
+      reviews,
+      tickets,
+      completedCount,
+      cancelledCount,
     ] = await Promise.all([
       categoryIds.length
         ? CategoryModel.find({
@@ -683,11 +691,18 @@ export class PartnersService {
         : Promise.resolve([]),
 
       BookingModel.find({
-        partnerId: profile._id,
+        partnerId: { $in: partnerIds },
       })
         .sort({ createdAt: -1 })
         .limit(100)
         .lean(),
+
+      PayoutModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
+      WithdrawalModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
+      ReviewModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
+      TicketModel.find({ createdBy: user._id }).sort({ createdAt: -1 }).limit(20).lean(),
+      BookingModel.countDocuments({ partnerId: { $in: partnerIds }, status: { $in: ['completed', 'rated'] } }),
+      BookingModel.countDocuments({ partnerId: { $in: partnerIds }, status: { $regex: /^cancelled/ } }),
     ]);
 
     const categoryNames = categories.map(
@@ -715,7 +730,10 @@ export class PartnersService {
         status: String(booking.status ?? 'unknown'),
         amount: Number(
           booking.amount ??
+          booking.finalAmount ??
           booking.totalAmount ??
+          booking.priceBreakdown?.total ??
+          booking.partnerEarning ??
           0,
         ),
       }),
@@ -841,17 +859,68 @@ export class PartnersService {
       training,
 
       performance: {
-        completedBookings: Number(stats.jobsCompleted ?? 0),
-        cancelledBookings: 0,
+        completedBookings: completedCount || Number(stats.jobsCompleted ?? 0),
+        cancelledBookings: cancelledCount,
         averageResponseTime: 'N/A',
-        customerSatisfaction: 0,
+        customerSatisfaction: Math.round(((profile.ratingAvg ?? 0) / 5) * 100),
       },
 
       bookings: normalizedBookings,
-      earnings: [],
-      payouts: [],
-      reviews: [],
-      support: [],
+      earnings: (() => {
+        const byMonth = new Map<string, { bookings: number; earnings: number }>();
+        for (const b of bookings as any[]) {
+          if (b.status !== 'completed' && b.status !== 'rated') continue;
+          const key = new Date(b.scheduledAt ?? b.createdAt).toLocaleDateString('en-IN', {
+            month: 'short',
+            year: 'numeric',
+            timeZone: 'Asia/Kolkata',
+          });
+          const row = byMonth.get(key) ?? { bookings: 0, earnings: 0 };
+          const rawAmount = Number(
+            b.partnerEarning ??
+              b.finalAmount ??
+              b.totalAmount ??
+              b.priceBreakdown?.total ??
+              b.amount ??
+              0,
+          );
+          row.bookings += 1;
+          row.earnings += rawAmount;
+          byMonth.set(key, row);
+        }
+        return [...byMonth.entries()].map(([month, v]) => ({
+          month,
+          bookings: v.bookings,
+          earnings: v.earnings,
+        }));
+      })(),
+      payouts: [
+        ...payouts.map((x: any) => ({
+          id: String(x._id),
+          date: x.paidAt ? new Date(x.paidAt).toISOString() : x.createdAt ? new Date(x.createdAt).toISOString() : '',
+          amount: Number(x.amount ?? 0),
+          status: String(x.status ?? 'pending'),
+        })),
+        ...withdrawals.map((w: any) => ({
+          id: String(w._id),
+          date: w.paidAt ? new Date(w.paidAt).toISOString() : w.createdAt ? new Date(w.createdAt).toISOString() : '',
+          amount: Number(w.amount ?? 0),
+          status: String(w.status ?? 'pending'),
+        })),
+      ],
+      reviews: reviews.map((r: any) => ({
+        id: String(r._id),
+        customer: r.customerName ?? 'Customer',
+        rating: Number(r.rating ?? 0),
+        comment: r.message ?? '',
+        date: r.createdAt ? new Date(r.createdAt).toISOString() : '',
+      })),
+      support: tickets.map((t: any) => ({
+        ticketId: `TCK-${String(t._id).slice(-6).toUpperCase()}`,
+        subject: t.subject ?? '',
+        status: String(t.status ?? 'open'),
+        createdAt: t.createdAt ? new Date(t.createdAt).toISOString() : '',
+      })),
       activity: [],
     };
   }
@@ -862,10 +931,11 @@ export class PartnersService {
     if (!profile) throw new HttpError(404, 'Partner not found', 'PARTNER_NOT_FOUND');
 
     const partnerIds = [profile._id, user._id];
-    const [categories, bookings, payouts, reviews, tickets, completedCount, cancelledCount] = await Promise.all([
+    const [categories, bookings, payouts, withdrawals, reviews, tickets, completedCount, cancelledCount] = await Promise.all([
       CategoryModel.find({ _id: { $in: profile.categories ?? [] } }).select('name').lean(),
       BookingModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(200).lean(),
       PayoutModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
+      WithdrawalModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
       ReviewModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
       TicketModel.find({ createdBy: user._id }).sort({ createdAt: -1 }).limit(20).lean(),
       BookingModel.countDocuments({ partnerId: { $in: partnerIds }, status: 'completed' }),
@@ -882,14 +952,21 @@ export class PartnersService {
     const city = bookings.find((b) => b.address?.city)?.address?.city ?? '';
     const categoryNames = categories.map((c) => String(c.name));
 
-    // Earnings per month from completed bookings.
+    // Earnings per month from completed/rated bookings.
     const byMonth = new Map<string, { bookings: number; earnings: number }>();
     for (const b of bookings) {
-      if (b.status !== 'completed') continue;
+      if (b.status !== 'completed' && b.status !== 'rated') continue;
       const key = new Date(b.scheduledAt ?? b.createdAt).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
       const row = byMonth.get(key) ?? { bookings: 0, earnings: 0 };
+      const rawAmount = Number(
+        b.partnerEarning ??
+          (b as { finalAmount?: number; totalAmount?: number }).finalAmount ??
+          (b as { totalAmount?: number }).totalAmount ??
+          b.priceBreakdown?.total ??
+          0,
+      );
       row.bookings += 1;
-      row.earnings += Number(b.partnerEarning ?? 0);
+      row.earnings += rawAmount;
       byMonth.set(key, row);
     }
 
@@ -943,15 +1020,28 @@ export class PartnersService {
         service: b.serviceName,
         date: day(b.scheduledAt ?? b.createdAt),
         status: String(b.status),
-        amount: Number(b.priceBreakdown?.total ?? 0),
+        amount: Number(
+          (b as { finalAmount?: number; totalAmount?: number }).finalAmount ??
+            (b as { totalAmount?: number }).totalAmount ??
+            b.priceBreakdown?.total ??
+            0,
+        ),
       })),
       earnings: [...byMonth.entries()].map(([month, v]) => ({ month, bookings: v.bookings, earnings: v.earnings })),
-      payouts: payouts.map((x) => ({
-        id: String(x._id),
-        date: day(x.paidAt ?? x.createdAt),
-        amount: Number(x.amount ?? 0),
-        status: String(x.status),
-      })),
+      payouts: [
+        ...payouts.map((x) => ({
+          id: String(x._id),
+          date: day(x.paidAt ?? x.createdAt),
+          amount: Number(x.amount ?? 0),
+          status: String(x.status),
+        })),
+        ...withdrawals.map((w) => ({
+          id: String(w._id),
+          date: day(w.paidAt ?? w.createdAt),
+          amount: Number(w.amount ?? 0),
+          status: String(w.status),
+        })),
+      ],
       reviews: reviews.map((r) => ({
         id: String(r._id),
         customer: r.customerName,
