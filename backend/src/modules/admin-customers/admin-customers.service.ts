@@ -261,13 +261,6 @@ export const adminCustomersService = {
     const user = await adminCustomersRepository.findCustomer(id);
     if (!user) throw Errors.notFound(ERROR_CODES.CUSTOMER_NOT_FOUND, 'Customer not found');
 
-    if (await adminCustomersRepository.hasBookings(id)) {
-      throw Errors.conflict(
-        ERROR_CODES.CONFLICT,
-        'This customer has bookings and cannot be removed. Block the customer instead to keep their history.',
-      );
-    }
-
     const deleted = await adminCustomersRepository.deleteCustomer(id);
     if (!deleted) throw Errors.notFound(ERROR_CODES.CUSTOMER_NOT_FOUND, 'Customer not found');
 

@@ -11,6 +11,7 @@ const REALTIME_EVENTS = [
   'booking:status',
   'payment:updated',
   'ticket:updated',
+  'partner:updated',
 ] as const;
 
 /**

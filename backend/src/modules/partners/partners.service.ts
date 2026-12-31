@@ -861,14 +861,15 @@ export class PartnersService {
     const profile = await ensurePartnerProfile(user._id);
     if (!profile) throw new HttpError(404, 'Partner not found', 'PARTNER_NOT_FOUND');
 
+    const partnerIds = [profile._id, user._id];
     const [categories, bookings, payouts, reviews, tickets, completedCount, cancelledCount] = await Promise.all([
       CategoryModel.find({ _id: { $in: profile.categories ?? [] } }).select('name').lean(),
-      BookingModel.find({ partnerId: profile._id }).sort({ createdAt: -1 }).limit(200).lean(),
-      PayoutModel.find({ partnerId: profile._id }).sort({ createdAt: -1 }).limit(20).lean(),
-      ReviewModel.find({ partnerId: profile._id }).sort({ createdAt: -1 }).limit(20).lean(),
+      BookingModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(200).lean(),
+      PayoutModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
+      ReviewModel.find({ partnerId: { $in: partnerIds } }).sort({ createdAt: -1 }).limit(20).lean(),
       TicketModel.find({ createdBy: user._id }).sort({ createdAt: -1 }).limit(20).lean(),
-      BookingModel.countDocuments({ partnerId: profile._id, status: 'completed' }),
-      BookingModel.countDocuments({ partnerId: profile._id, status: { $regex: /^cancelled/ } }),
+      BookingModel.countDocuments({ partnerId: { $in: partnerIds }, status: 'completed' }),
+      BookingModel.countDocuments({ partnerId: { $in: partnerIds }, status: { $regex: /^cancelled/ } }),
     ]);
 
     const day = (d?: Date | string | null) =>

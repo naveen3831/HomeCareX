@@ -214,8 +214,19 @@ const AdminPartnerDetailsPage: React.FC =
 
       void loadPartner();
 
+      const onRealtime = () => {
+        if (!id) return;
+        void getPartnerById(id)
+          .then((fresh) => {
+            if (mounted && fresh) setPartner(fresh);
+          })
+          .catch(() => undefined);
+      };
+      window.addEventListener("hcx:realtime-update", onRealtime);
+
       return () => {
         mounted = false;
+        window.removeEventListener("hcx:realtime-update", onRealtime);
       };
     }, [id]);
 
