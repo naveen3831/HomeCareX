@@ -657,9 +657,7 @@ export class PartnersService {
   async getById(id: string) {
     const user = await findPartnerUser(id);
 
-    const profile = await PartnerModel.findOne({
-      userId: user._id,
-    }).lean();
+    const profile = await ensurePartnerProfile(user._id);
 
     if (!profile) {
       throw new HttpError(
