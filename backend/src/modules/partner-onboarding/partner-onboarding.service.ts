@@ -35,6 +35,7 @@ export interface OnboardingStatus {
 interface Row {
   kyc?: { status?: string };
   onboarding?: { completedSteps?: number; completedAt?: Date; approvedAt?: Date };
+  trainingCompleted?: boolean;
 }
 
 const iso = (d?: Date): string | null => (d ? new Date(d).toISOString() : null);
@@ -43,7 +44,7 @@ function toStatus(row: Row): OnboardingStatus {
   const done = Math.min(row.onboarding?.completedSteps ?? 0, ONBOARDING_TOTAL_STEPS);
   const completed = done >= ONBOARDING_TOTAL_STEPS;
   const eligible = row.kyc?.status === 'approved';
-  const approved = eligible && completed && !!row.onboarding?.approvedAt;
+  const approved = eligible && completed && (!!row.onboarding?.approvedAt || Boolean(row.trainingCompleted));
   const stage: OnboardingStage = !eligible ? 'not_eligible' : approved ? 'approved' : completed ? 'awaiting_approval' : 'training';
   return {
     eligible,
@@ -58,7 +59,7 @@ function toStatus(row: Row): OnboardingStatus {
   };
 }
 
-const SELECT = 'kyc.status onboarding';
+const SELECT = 'kyc.status onboarding trainingCompleted';
 
 /** Fire-and-forget: tell the admins this partner finished the training. Never fails the partner's request. */
 function notifyTrainingCompleted(userId: string): void {
@@ -166,7 +167,7 @@ export const partnerOnboardingService = {
     if (before.approved) return before;
     const updated = await PartnerModel.findOneAndUpdate(
       { userId, 'onboarding.completedSteps': { $gte: ONBOARDING_TOTAL_STEPS } },
-      { $set: { 'onboarding.approvedAt': new Date(), 'onboarding.approvedBy': actor.id } },
+      { $set: { 'onboarding.approvedAt': new Date(), 'onboarding.approvedBy': actor.id, trainingCompleted: true } },
       { new: true },
     )
       .select(SELECT)
