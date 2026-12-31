@@ -728,14 +728,16 @@ export class PartnersService {
           ? new Date(booking.createdAt).toISOString()
           : '',
         status: String(booking.status ?? 'unknown'),
-        amount: Number(
-          booking.amount ??
-          booking.finalAmount ??
-          booking.totalAmount ??
-          booking.priceBreakdown?.total ??
-          booking.partnerEarning ??
-          0,
-        ),
+        amount:
+          [
+            booking.amount,
+            booking.finalAmount,
+            booking.totalAmount,
+            booking.priceBreakdown?.total,
+            booking.partnerEarning,
+          ]
+            .map((v) => Number(v))
+            .find((v) => Number.isFinite(v) && v > 0) ?? 0,
       }),
     );
 
@@ -876,14 +878,16 @@ export class PartnersService {
             timeZone: 'Asia/Kolkata',
           });
           const row = byMonth.get(key) ?? { bookings: 0, earnings: 0 };
-          const rawAmount = Number(
-            b.partnerEarning ??
-              b.finalAmount ??
-              b.totalAmount ??
-              b.priceBreakdown?.total ??
-              b.amount ??
-              0,
-          );
+          const rawAmount =
+            [
+              b.partnerEarning,
+              b.finalAmount,
+              b.totalAmount,
+              b.priceBreakdown?.total,
+              b.amount,
+            ]
+              .map((v) => Number(v))
+              .find((v) => Number.isFinite(v) && v > 0) ?? 0;
           row.bookings += 1;
           row.earnings += rawAmount;
           byMonth.set(key, row);
